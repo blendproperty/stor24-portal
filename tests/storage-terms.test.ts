@@ -7,6 +7,8 @@ import { STORAGE_TERMS, STORAGE_TERMS_INTRODUCTION, STORAGE_TERMS_VERSION, PREVI
 import {renderReviewLeaseDocument as renderSeptember22Edition} from "../src/lib/storage-terms-2026-09-22";
 import { renderReviewLeaseDocument as renderPreviousEdition } from "../src/lib/storage-terms-2026-09-10";
 import { renderLeaseDocument, LEASE_VERSION } from "../src/lib/lease-agreement-content";
+import { publicStorageTerms } from "../src/lib/public-storage-terms";
+import { storageTermsText } from "../src/lib/storage-terms";
 import { renderSignedLeasePdf } from "../src/lib/public-lease-pdf";
 import { db } from "../src/lib/db";
 import { completePublicReservationLease, preparePublicReservationLease } from "../src/lib/public-lease-workflow";
@@ -42,6 +44,18 @@ test("published terms match the delivered Word document extraction including its
   assert.equal(renderStorageTermsEdition(context, "unknown-edition"), null);
   assert.ok(requiresFullTermsAcceptance(PREVIOUS_STORAGE_TERMS_VERSION));
   assert.ok(requiresFullTermsAcceptance(STORAGE_TERMS_VERSION));
+});
+
+test("the public HTML and unsigned PDF use the Midpoint contact while the agreement edition retains its text", () => {
+  const oldPhone = "+27 11 380 9400";
+  const midpointPhone = "+27 87 235 7799";
+  const terms = publicStorageTerms();
+  assert.equal(terms.version, STORAGE_TERMS_VERSION);
+  assert.equal(terms.text.split(midpointPhone).length - 1, 2);
+  assert.equal(terms.text.replaceAll(midpointPhone, oldPhone), storageTermsText());
+  assert.equal(terms.introduction.join(" ").split(midpointPhone).length - 1, 1);
+  assert.equal(terms.sections.map(section => section.body).join(" ").split(midpointPhone).length - 1, 1);
+  assert.ok(renderStorageTermsEdition(context, STORAGE_TERMS_VERSION)?.includes(oldPhone));
 });
 
 test("complete review PDF is multipage with signature record and page furniture", async () => {
