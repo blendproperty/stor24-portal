@@ -9501,3 +9501,10 @@ Batch review is invalidated if the operator edits account billing terms; the syn
 - **Deployment and configuration:** Pending the normal production deployment and role migration.
 - **Live production verification:** An owner readback before the change confirmed that Carmen had no staff account or pending invitation and neither live preset met the approved scope. The new role, secure invitation, email follow-up, Carmen's acceptance and report access remain to be verified.
 - **Outstanding:** Bank access and the prepaid-rent liability reporting basis remain separate. Existing finance, provider, training, approval and UAT gates remain open.
+
+### 2026-11-30 | Midpoint financial reporting release
+
+- **Implementation and testing:** PR #924 head f4fc7adc26984b446d49a21e96c0be2014c53904 passed local typecheck and all required hosted checks. The merged revision passed CI 46395950883, security 46395950759, transaction checks 46395950838 and restricted runtime 46395950904.
+- **Commit, push and merge:** PR #924 squash merged as 77217719283d0fe1d89f34e8c1e20cf49806ca25. The implementation entry was verified on origin/main. This release evidence is a follow-up.
+- **Deployment and configuration:** The verified production deployment 46398530884 completed successfully, including its migration and container readiness steps.
+- **Live production verification and outstanding:** The owner session had expired before the post-deploy role readback. A new owner sign-in and the access-grant confirmation are required before issuing Carmen's invitation. The follow-up email, Carmen's invitation acceptance, MFA setup and reports walkthrough are pending. Preserve the bank-access, prepaid-rent reporting, provider, training and finance gates.
