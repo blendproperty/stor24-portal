@@ -9491,3 +9491,13 @@ Batch review is invalidated if the operator edits account billing terms; the syn
 - **Deployment and configuration:** Pending gated release. No migration or provider configuration is required.
 - **Live production verification:** Midpoint Task 7, reservation ST24-20261125-D2F9A7, was converted with a signed agreement, a draft tenancy, no key handover and unit 043 still reserved. The owner confirmed the R990 EFT was entered for testing and no funds were received. A full ledger reversal was submitted in Adjustments for independent approval. The preview leaves a R990 original charge to be resolved through finance. Reversal posting, charge clearance, unit release and enquiry closure remain outstanding. No refund or provider action was initiated.
 - **CI follow-up:** Older browser and server-action fixtures now stub the added action. The 13 targeted action and boundary checks, premium workspace and Move In browser runs passed locally. The Move In browser run verifies the reason and key-handover attestation are required and the action is absent after handover at all four widths.
+
+## 2026-11-30 | Midpoint financial reporting access for Carmen
+
+- **Implementation:** Added a Midpoint financial reporting role for the active Store 1 - Midpoint. It permits financial report viewing and export and Collections read access for the native unpaid-charges report. Invitation creation, acceptance and role reassignment check the facility and exact permission set. The normal secure account setup and MFA remain required.
+- **Testing:** Six focused permission and staff-boundary checks passed, along with scoped ESLint and diff validation. An isolated PostgreSQL 17 check applied the role migration twice, verified the exact permissions, and excluded an inactive Midpoint and a different store. Hosted release checks are tracked on the pull request.
+- **Commit and push:** This implementation and its evidence are tracked on codex/midpoint-financial-reporting-20261130.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** Pending the normal production deployment and role migration.
+- **Live production verification:** An owner readback before the change confirmed that Carmen had no staff account or pending invitation and neither live preset met the approved scope. The new role, secure invitation, email follow-up, Carmen's acceptance and report access remain to be verified.
+- **Outstanding:** Bank access and the prepaid-rent liability reporting basis remain separate. Existing finance, provider, training, approval and UAT gates remain open.

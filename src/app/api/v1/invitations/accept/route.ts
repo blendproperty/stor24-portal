@@ -1,3 +1,4 @@
+import { MIDPOINT_FINANCIAL_REPORTING_ROLE, validMidpointFinancialReportingScope } from "@/lib/midpoint-financial-reporting";
 import { MIDPOINT_JOB_CARD_ROLE, validMidpointJobCardRole } from "@/lib/maintenance-job-policy";
 import { db } from "@/lib/db";
 import { hashInvitationToken } from "@/lib/invitation-service";
@@ -35,6 +36,10 @@ export async function POST(request: Request) {
 
   if (role.name === MIDPOINT_JOB_CARD_ROLE && !validMidpointJobCardRole(invitation.email, role.permissions, facility)) {
     return Response.json({ error: { code: "JOB_CARD_SCOPE_REQUIRED", message: "This invitation needs the Midpoint job-card role and store." } }, { status: 409 });
+  }
+
+  if (role.name === MIDPOINT_FINANCIAL_REPORTING_ROLE && !validMidpointFinancialReportingScope(role.permissions, facility)) {
+    return Response.json({ error: { code: "REPORTING_SCOPE_REQUIRED", message: "This invitation needs the Midpoint reporting role and store." } }, { status: 409 });
   }
 
   try {
