@@ -300,6 +300,7 @@ export const createInvitationSchema = z.object({
     "Finance",
     "Auditor / read only",
     "Midpoint job card manager",
+    "Midpoint financial reporting",
   ]),
   facilityCode: z.string().trim().max(40).optional(),
 });
