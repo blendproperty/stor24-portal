@@ -9501,3 +9501,11 @@ Batch review is invalidated if the operator edits account billing terms; the syn
 - **Deployment and configuration:** Pending the normal production deployment and role migration.
 - **Live production verification:** An owner readback before the change confirmed that Carmen had no staff account or pending invitation and neither live preset met the approved scope. The new role, secure invitation, email follow-up, Carmen's acceptance and report access remain to be verified.
 - **Outstanding:** Bank access and the prepaid-rent liability reporting basis remain separate. Existing finance, provider, training, approval and UAT gates remain open.
+
+## 2026-11-30 | Public terms contact number
+
+- **Implementation:** The portal's public terms JSON and unsigned PDF now use the verified Midpoint enquiries number, +27 87 235 7799, in both contact references. The website consumes those endpoints. The contract edition text, agreement renderer, version and acceptance fingerprints retain their original values.
+- **Testing:** Fourteen focused terms and agreement tests, scoped lint and diff validation passed. The actual local endpoint handlers returned HTTP 200 using a fixture key. Both affected pages of the nine-page PDF were visually checked and text extraction found exactly two current-number references and zero old-number references.
+- **Commit and push:** Candidate recorded on codex/public-terms-phone-20261130.
+- **Merge, deployment and configuration:** Pending normal release checks and production promotion. No website rebuild or provider setting is required.
+- **Live production verification:** Before change, Contact displayed the Midpoint number and public Terms still displayed the old number. Recheck both terms references and the unsigned PDF after deployment. Contract, legal, provider and signed agreement gates remain open as previously recorded.
