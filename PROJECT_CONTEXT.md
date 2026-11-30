@@ -9501,3 +9501,10 @@ Batch review is invalidated if the operator edits account billing terms; the syn
 - **Deployment and configuration:** Pending the normal production deployment and role migration.
 - **Live production verification:** An owner readback before the change confirmed that Carmen had no staff account or pending invitation and neither live preset met the approved scope. The new role, secure invitation, email follow-up, Carmen's acceptance and report access remain to be verified.
 - **Outstanding:** Bank access and the prepaid-rent liability reporting basis remain separate. Existing finance, provider, training, approval and UAT gates remain open.
+
+### 2026-11-30 | Midpoint financial reporting release
+
+- **Implementation and testing:** PR #924 head f4fc7adc26984b446d49a21e96c0be2014c53904 passed local typecheck and all required hosted checks. The merged revision passed CI 46395950883, security 46395950759, transaction checks 46395950838 and restricted runtime 46395950904.
+- **Commit, push and merge:** PR #924 squash merged as 77217719283d0fe1d89f34e8c1e20cf49806ca25. The implementation entry was verified on origin/main. This release evidence is a follow-up.
+- **Deployment and configuration:** The verified production deployment 46398530884 completed successfully, including its migration and container readiness steps.
+- **Live production verification and outstanding:** On 30 November 2026 the signed-in owner verified the live role grants (financial reporting, report export and Collections view), selected Store 1 - Midpoint, and issued the secure invitation to Carmen Steyn. The portal reported email-provider send success and listed the invitation as pending, expiring 7 December. The separate receipt-date and report guidance email was verified in Outlook Sent Items at 15:11 SAST. Carmen's mailbox receipt, invitation acceptance, MFA setup and first report walkthrough remain unverified. Preserve the bank-access, prepaid-rent reporting, provider, training and finance gates.
