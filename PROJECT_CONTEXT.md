@@ -1,3 +1,13 @@
+## 2026-12-01 — Required unit on counter merchandise sales
+
+- **Implementation:** Brett confirmed that every sale, including a walk-in, must be attached to a specific unit. The standalone POS requires a unit before card checkout. It lists physical units at the selected store, validates the chosen unit on the server and saves its ID and sale-time number in the same stock and audit transaction. The unit number appears on the downloadable receipt and in Recent sales. The card slip retains its separate payment reference. Existing records without a known unit stay readable, and the database rejects new rows without a unit.
+- **Testing:** The additive migration applied to a populated isolated PostgreSQL database and preserved all seven legacy fixture sales. The transaction test passed missing, foreign and combined-unit denial, same-unit replay, changed-unit conflict, historical number after renumbering, database enforcement and stock rollback. Authenticated Chromium verified checkout gating, scoped choices, stock, receipt, recent sales and 320px layout. Scoped ESLint, 13 guide/dependency tests and the dependency audit passed.
+- **Commit and push:** Candidate branch `codex/merchandise-pos-unit-20261201`. The established release audit required the compatible `cross-spawn` lockfile refresh already tested in PR #933. GitHub records the exact candidate head and protected checks.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** Pending. The previously authorised POS recording setting is live on the preceding image. No provider, tenant billing, payment or role setting was changed in this candidate.
+- **Live production verification:** Pending deployed readback and a real authorised staff sale with its unit, receipt and reconciliation.
+- **Outstanding:** Staff acceptance, the first actual unit-linked sale and receipt, finance reconciliation, returns and the wider merchandise backlog remain open under issue #55.
+
 ## 2026-12-01 — Dedicated merchandise counter screen
 
 - **Implementation:** Moved the staff merchandise POS to `/pos/merchandise` with its own installable browser app identity, fullscreen control and a dedicated counter layout. The previous portal URL redirects to it. The screen shows product images where supplied, category controls, barcode input, large product tiles and a checkout basket. Adding or removing an item changes the remaining quantity shown during the current sale. The shared stock changes when the existing audited sale transaction records the payment. The terminal refreshes inventory when it regains focus and periodically while visible, with card checkout unavailable offline.

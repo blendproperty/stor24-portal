@@ -5,6 +5,7 @@ import { requirePermissionScope } from "@/lib/scope";
 
 const headers = { "Cache-Control": "private, no-store" };
 const conflicts: Record<string, string> = {
+  MERCHANDISE_POS_UNIT_UNAVAILABLE: "Select a valid unit at this store. If payment was approved, keep the slip and check the unit before retrying.",
   MERCHANDISE_UNAVAILABLE: "Stock or pricing changed. If payment was approved, keep the slip and ask a supervisor to reconcile it before charging again.",
   MERCHANDISE_POS_PRICE_CHANGED: "The recorded prices or payment amount do not match. Check the slip and the current basket before retrying.",
   MERCHANDISE_POS_REFERENCE_USED: "This terminal reference belongs to a different sale. Check Recent sales or the terminal slip before retrying.",

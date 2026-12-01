@@ -12,7 +12,7 @@ type Product = {
   id: string; name: string; sku: string; category: string; barcode: string | null;
   imageUrl: string | null; unitPrice: string; available: number;
 };
-type Facility = { id: string; name: string; products: Product[]; sales: Sale[] };
+type Facility = { id: string; name: string; units: { id: string; number: string }[]; products: Product[]; sales: Sale[] };
 type CartLine = { product: Product; quantity: number };
 
 const money = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" });
@@ -28,7 +28,8 @@ const categoryIcons = new Map([
 function downloadReceipt(store: string, sale: Sale) {
   const text = [
     "STOR24 | Merchandise sale receipt",
-    store, localDate.format(new Date(sale.createdAt)), `Sale ${sale.id}`,
+    store, ...(sale.unitNumber ? [`Unit ${sale.unitNumber}`] : []),
+    localDate.format(new Date(sale.createdAt)), `Sale ${sale.id}`,
     `Card terminal reference ${sale.terminalReference}`, "",
     ...sale.items.map(item => `${item.quantity} × ${item.name} (${item.sku}) at ${money.format(Number(item.unitPriceZar))}  ${money.format(Number(item.lineTotalZar))}`),
     "", `Total paid ${money.format(Number(sale.total))}`,
@@ -67,6 +68,7 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [unitId, setUnitId] = useState("");
   const [checkout, setCheckout] = useState(false);
   const [reference, setReference] = useState("");
   const [paid, setPaid] = useState("");
@@ -88,6 +90,7 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
   const history = needsRefresh && receipt ? [receipt, ...facility.sales].slice(0, 20) : facility.sales;
   const total = cart.reduce((sum, line) => sum + Math.round(Number(line.product.unitPrice) * 100) * line.quantity, 0) / 100;
   const itemCount = cart.reduce((count, line) => count + line.quantity, 0);
+  const unit = facility.units.find(candidate => candidate.id === unitId);
   const stock = new Map(facility.products.map(product => {
     const recentSaleQuantity = needsRefresh ? completed?.lines.find(line => line.product.id === product.id)?.quantity ?? 0 : 0;
     return [product.id, Math.max(0, product.available - recentSaleQuantity)] as const;
@@ -170,6 +173,11 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!enabled || !online || saving.current || !cart.length || total <= 0) return;
+    if (!unit) {
+      setError("Select the unit for this sale before recording payment.");
+      setCheckout(false);
+      return;
+    }
     if (!/^\d+(?:[.,]\d{1,2})?$/.test(paid.trim())) {
       setError("Enter the amount shown on the approved terminal slip.");
       return;
@@ -187,7 +195,7 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          facilityId: facility.id, terminalReference: reference, paidAmount,
+          facilityId: facility.id, unitId: unit.id, terminalReference: reference, paidAmount,
           items: cart.map(({ product, quantity }) => ({ productId: product.id, unitPrice: product.unitPrice, quantity })),
         }),
       });
@@ -197,6 +205,7 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
         : result.error?.message);
       setCompleted({ receipt: result.data, lines: cart });
       setCart([]);
+      setUnitId("");
       setReference("");
       setPaid("");
       setQuery("");
@@ -215,6 +224,7 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
 
   function resetBasket() {
     setCart([]);
+    setUnitId("");
     setCheckout(false);
     setReference("");
     setPaid("");
@@ -294,10 +304,16 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
           </li>
         )}</ul> : <div className={styles.empty}><Boxes size={34} aria-hidden="true" /><p>Scan or tap a product to start.</p></div>}
         <div className={styles.basketFooter}>
+          <label className={styles.unit}>Unit number
+            <select value={unit?.id ?? ""} disabled={pending || checkout} onChange={event => setUnitId(event.target.value)} required>
+              <option value="">Select a unit</option>
+              {facility.units.map(candidate => <option value={candidate.id} key={candidate.id}>{candidate.number}</option>)}
+            </select>
+          </label>
           <div className={styles.total}><span>Total due</span><strong aria-live="polite">{money.format(total)}</strong></div>
           {staleBasket && <p className={styles.warning} role="status">Stock or prices have changed. Check the basket before taking payment.</p>}
           {!checkout ? <>
-            <button type="button" className={styles.pay} disabled={!enabled || !online || staleBasket || !cart.length || total <= 0}
+            <button type="button" className={styles.pay} disabled={!enabled || !online || !unit || staleBasket || !cart.length || total <= 0}
               onClick={() => { setCheckout(true); setError(""); }}><CreditCard size={21} aria-hidden="true" />{enabled ? "Card checkout" : "Sales paused"}</button>
             {Boolean(cart.length) && <button className={styles.secondary} type="button" onClick={resetBasket}>Clear basket</button>}
           </> : <form onSubmit={save} className={styles.payment}>
@@ -320,7 +336,7 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
         <details className={styles.history} id="pos-history">
           <summary><History size={17} aria-hidden="true" />Recent sales</summary>
           {history.length ? <ul>{history.map(sale => <li key={sale.id}>
-            <div><strong>{money.format(Number(sale.total))}</strong><small>{localDate.format(new Date(sale.createdAt))} · {sale.terminalReference}</small></div>
+            <div><strong>{money.format(Number(sale.total))}</strong><small>{sale.unitNumber ? `Unit ${sale.unitNumber} · ` : ""}{localDate.format(new Date(sale.createdAt))} · {sale.terminalReference}</small></div>
             <button type="button" aria-label={`Download receipt for ${sale.terminalReference}`} onClick={() => downloadReceipt(facility.name, sale)}>Receipt</button>
           </li>)}</ul> : <p>No recorded sales for this store.</p>}
         </details>

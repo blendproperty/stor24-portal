@@ -364,6 +364,7 @@ model Unit {
   maintenanceRequests MaintenanceRequest[]
   scheduledTasks      Task[]
   mapElements         MapElement[]
+  merchandisePosSales MerchandisePosSale[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -1849,6 +1850,9 @@ model MerchandisePosSale {
   organisation      Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
   facilityId        String
   facility          Facility     @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  unitId            String?
+  unit              Unit?        @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  unitNumber        String?
   operatorId        String
   operator          User         @relation(fields: [operatorId], references: [id], onDelete: Restrict)
   terminalReference String
@@ -1859,6 +1863,7 @@ model MerchandisePosSale {
 
   @@unique([facilityId, terminalReference])
   @@index([organisationId, facilityId, createdAt])
+  @@index([unitId])
 }
 
 model MerchandiseOrder {

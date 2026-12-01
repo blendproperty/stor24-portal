@@ -12,6 +12,11 @@ export default async function MerchandisePosPage() {
     orderBy: { name: "asc" },
     select: {
       id: true, name: true,
+      units: {
+        where: { combinedIntoUnitId: null },
+        orderBy: { number: "asc" },
+        select: { id: true, number: true },
+      },
       products: {
         where: { organisationId: scope.organisationId, active: true },
         orderBy: { name: "asc" },
@@ -28,6 +33,7 @@ export default async function MerchandisePosPage() {
   return <MerchandisePos enabled={merchandisePosEnabled()} facilities={facilities.map(facility => ({
       id: facility.id,
       name: facility.name,
+      units: facility.units.filter(unit => unit.number.trim()),
       products: facility.products.map(({ sellingPrice, quantityOnHand, quantityReserved, ...product }) => ({
         ...product, unitPrice: sellingPrice.toFixed(2), available: Math.max(0, quantityOnHand - quantityReserved),
       })),
