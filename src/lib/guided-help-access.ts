@@ -1,5 +1,5 @@
 import { workflowGuides, pageHelp } from "./guided-help";
-import { hasPermission } from "./permissions";
+import { hasPermission, MERCHANDISE_POS_PERMISSION, scopedRolePermissions } from "./permissions";
 import type { GuideCatalogue } from "./guided-help-state";
 
 export type GuideAssignment = { facilityId: string | null; role: { name: string; permissions: string[] } };
@@ -74,7 +74,7 @@ export const guideAccessRules: Record<string, Rule> = {
   units: rule("inventory.view", ["", "inventory.manage", "inventory.manage", "inventory.manage", "operations.manage", "inventory.manage", "@owner"]),
   map: rule("facility_map.view", ["", "", "inventory.manage", "inventory.manage", "inventory.manage"]),
   merchandise: rule("operations.view", ["", "inventory.manage", "inventory.manage", "inventory.manage"]),
-  "merchandise-pos": rule("inventory.manage", ["", "", "", ""]),
+  "merchandise-pos": rule(MERCHANDISE_POS_PERMISSION, ["", "", "", ""]),
   packages: rule("operations.view,inventory.manage", ["", "", "", ""]),
   fulfilment: rule("operations.view,inventory.manage", ["", "", "", ""]),
   insurance: rule("operations.view", ["", "operations.manage", "operations.manage", ""]),
@@ -107,7 +107,7 @@ function permitted(assignments: GuideAssignment[], requirement: string, organisa
   const scopes = organisation ? [null] : [null, ...new Set(assignments.flatMap(a => a.facilityId ? [a.facilityId] : []))];
   return scopes.some(facility => {
     const relevant = assignments.filter(a => a.facilityId === null || (facility !== null && a.facilityId === facility));
-    const grants = relevant.flatMap(a => a.role.permissions);
+    const grants = relevant.flatMap(scopedRolePermissions);
     return requirement.split(",").filter(Boolean).every(all => all.split("|").some(permission =>
       permission === "@owner" ? relevant.some(a => a.facilityId === null && a.role.name === "Organisation owner" && hasPermission(a.role.permissions, "*")) : permission === "@custom-move-in" ? relevant.some(a => a.role.name.startsWith("Custom access · ") && hasPermission(a.role.permissions, "move_in.create")) : permission === "@manager" ? relevant.some(a => a.role.name === "Facility manager") : hasPermission(grants, permission)));
   });

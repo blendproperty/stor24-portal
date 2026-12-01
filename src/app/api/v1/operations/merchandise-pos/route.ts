@@ -1,5 +1,6 @@
 import { authErrorResponse } from "@/lib/auth-guards";
 import { merchandisePosEnabled, merchandisePosSchema, recordMerchandiseSale, serializePosSale } from "@/lib/merchandise-pos";
+import { MERCHANDISE_POS_PERMISSION } from "@/lib/permissions";
 import { sameOrigin } from "@/lib/request-security";
 import { requirePermissionScope } from "@/lib/scope";
 
@@ -14,7 +15,7 @@ const conflicts: Record<string, string> = {
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return Response.json({ error: { message: "Request not allowed." } }, { status: 403, headers });
   try {
-    const scope = await requirePermissionScope("inventory.manage");
+    const scope = await requirePermissionScope(MERCHANDISE_POS_PERMISSION);
     if (!merchandisePosEnabled()) {
       return Response.json({ error: { message: "Merchandise sales are paused at this terminal." } }, { status: 403, headers });
     }

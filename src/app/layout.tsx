@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { AppShell } from "@/components/app-shell";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { scopedRolePermissions } from "@/lib/permissions";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import "./globals.css";
 import "../styles/stor24-brand.css";
@@ -56,7 +57,7 @@ export default async function RootLayout({
   const session = await getSession();
   const user = session ? await db.user.findUnique({ where: { id: session.userId }, include: { roleAssignments: { include: { role: true, facility: true } } } }) : null;
   const assignments = session?.mfaVerified === true && user?.active && user.sessionVersion === session?.sessionVersion ? user.roleAssignments : [];
-  const access = { owner: assignments.some(a => a.facilityId === null && a.role.name === "Organisation owner"), permissions: assignments.flatMap(a => a.role.permissions) };
+  const access = { owner: assignments.some(a => a.facilityId === null && a.role.name === "Organisation owner"), permissions: assignments.flatMap(scopedRolePermissions) };
   const scopedNames = [...new Set(assignments.flatMap(a => a.facility ? [a.facility.name] : []))];
   const facilityLabel = assignments.some(a => a.facilityId === null) ? "All facilities" : scopedNames.length === 1 ? scopedNames[0] : scopedNames.length ? `${scopedNames.length} assigned facilities` : "No facility assigned";
   return (

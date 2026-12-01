@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { currentRoleAccess } from "../src/lib/current-role-access.ts";
+import { MERCHANDISE_POS_PERMISSION, scopedRolePermissions } from "../src/lib/permissions.ts";
+import { canVisit } from "../src/lib/navigation-access.ts";
 const assignment = (name: string, facilityId: string | null, permissions: string[] = []) => ({facilityId, role:{name,permissions}});
 test("removing owner assignment removes owner bypass immediately", () => {
  assert.equal(currentRoleAccess([assignment("Organisation owner",null)],"billing.manage").allowed,true);
@@ -29,4 +31,21 @@ test("personal export requires owner or exact explicit grant and retains facilit
   assert.deepEqual(currentRoleAccess(delegated,"data.personal_export").allowedFacilityIds,["a"]);
   assert.equal(currentRoleAccess(delegated,"data.personal_export","b").allowed,false);
   assert.equal(currentRoleAccess([],"data.personal_export").allowed,false);
+});
+
+test("standalone POS delegates only to assigned stores and preserves existing manager access", () => {
+  const operator = assignment("Customer service operator", "a", [MERCHANDISE_POS_PERMISSION, "operations.manage"]);
+  const unscoped = assignment("Customer service operator", null, [MERCHANDISE_POS_PERMISSION, "operations.manage"]);
+  const unrelated = assignment("Sales / leasing", "b", ["operations.manage"]);
+  const manager = assignment("Facility manager", "b", ["inventory.*"]);
+  assert.deepEqual(currentRoleAccess([operator, unrelated, unscoped], MERCHANDISE_POS_PERMISSION).allowedFacilityIds, ["a"]);
+  assert.equal(currentRoleAccess([operator, unrelated], MERCHANDISE_POS_PERMISSION, "b").allowed, false);
+  assert.equal(currentRoleAccess([unscoped], MERCHANDISE_POS_PERMISSION).allowed, false);
+  assert.equal(currentRoleAccess([operator], "inventory.manage").allowed, false);
+  assert.equal(currentRoleAccess([operator], "payments.manage").allowed, false);
+  assert.deepEqual(currentRoleAccess([manager], MERCHANDISE_POS_PERMISSION).allowedFacilityIds, ["b"]);
+  assert.equal(currentRoleAccess([assignment("Read only", "a", ["*.view"])], MERCHANDISE_POS_PERMISSION).allowed, false);
+  assert.equal(currentRoleAccess([assignment("Organisation owner", null)], MERCHANDISE_POS_PERMISSION).allowed, true);
+  assert.equal(canVisit("/pos/merchandise", { owner: false, permissions: scopedRolePermissions(operator) }), true);
+  assert.equal(canVisit("/pos/merchandise", { owner: false, permissions: scopedRolePermissions(unscoped) }), false);
 });

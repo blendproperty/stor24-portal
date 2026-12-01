@@ -1,3 +1,13 @@
+## 2026-12-01 — Store-scoped staff access to the merchandise POS
+
+- **Implementation:** Brett authorised POS access for Customer service operator and Facility manager roles. Added the `merchandise.pos` grant to STOR24's standard Customer service operator role and future role provisioning. It requires a store assignment and applies only to the POS page, guide and sale endpoint. Existing Facility manager access through inventory management is preserved. The owner can see the distinct POS grant in the permission catalogue.
+- **Testing:** All 23 focused role, navigation, guide and MFA tests passed. An isolated PostgreSQL bootstrap applied the migration. A populated fixture verified the grant is idempotent and limited to the STOR24 operator role. Signed-in browser and API fixtures verified operator and manager access, their unit-linked sales, cross-store and unassigned denial, and operator denial for inventory administration. Scoped lint and the dependency audit passed.
+- **Commit and push:** Candidate branch `codex/scoped-pos-staff-access-20261201`. GitHub records the exact head and protected checks.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** Pending. No payment-provider, tenant billing, POS activation or individual role-assignment change was made.
+- **Live production verification:** Pending deployment, role migration and staff acceptance. The signed-in transactions used isolated data.
+- **Outstanding:** Real staff sign-in and a unit-linked sale, receipt and reconciliation remain open under issue #55. The tenant billing hold and existing provider, approval and training gates remain in place.
+
 ## 2026-12-01 — Required unit on counter merchandise sales
 
 - **Implementation:** Brett confirmed that every sale, including a walk-in, must be attached to a specific unit. The standalone POS requires a unit before card checkout. It lists physical units at the selected store, validates the chosen unit on the server and saves its ID and sale-time number in the same stock and audit transaction. The unit number appears on the downloadable receipt and in Recent sales. The card slip retains its separate payment reference. Existing records without a known unit stay readable, and the database rejects new rows without a unit.

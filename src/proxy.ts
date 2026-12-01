@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookieName, verifySessionToken } from "@/lib/session";
 import { canVisit } from "@/lib/navigation-access";
+import { scopedRolePermissions } from "@/lib/permissions";
 import { jobCardManagerRouteAllowed, MIDPOINT_JOB_CARD_PAGE, MIDPOINT_JOB_CARD_PERMISSION, MIDPOINT_JOB_CARD_ROLE } from "@/lib/maintenance-job-policy";
 import { db } from "@/lib/db";
 import { pageSecurityHeaders } from "@/lib/content-security-policy";
@@ -76,7 +77,7 @@ async function authorize(request: NextRequest, next: () => NextResponse) {
   }
   if (!pathname.startsWith("/api/") && user && !canVisit(pathname, {
     owner: user.roleAssignments.some(a => a.facilityId === null && a.role.name === "Organisation owner"),
-    permissions: user.roleAssignments.flatMap(a => a.role.permissions),
+    permissions: user.roleAssignments.flatMap(scopedRolePermissions),
   })) return NextResponse.redirect(new URL("/access-restricted", request.url));
   return next();
 }

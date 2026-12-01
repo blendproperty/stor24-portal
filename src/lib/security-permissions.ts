@@ -1,3 +1,5 @@
+import { MERCHANDISE_POS_PERMISSION } from "./permissions";
+
 export const securityPermissionGroups = [
   { label: "Scheduled collection letters", permissions: [["collection_schedules.view", "View scoped schedules and exact run letters"], ["collection_schedules.manage", "Prepare or cancel collection schedules and runs"], ["collection_schedules.approve", "Independently review each collection run"]] },
   { label: "Staff event email review", permissions: [["staff_event_emails.view", "View scoped staff email policies and outbox"], ["staff_event_emails.manage", "Prepare or cancel staff event email policies"], ["staff_event_emails.approve", "Independently review staff event email policies"]] },
@@ -28,7 +30,7 @@ export const securityPermissionGroups = [
     ["identity.review", "Privately review customer identity documents"], ["access.view", "View physical access"], ["access.manage", "Enrol and revoke physical access"], ["access.suspend", "Suspend access"], ["access.restore", "Restore access"],
   ] },
   { label: "Store operations", permissions: [
-    ["facility.*", "Manage store setup"], ["inventory.view", "View units and inventory"], ["inventory.*", "Manage units and inventory"], ["daily_close.*", "Perform daily close"], ["facility_map.view", "View facility map"], ["phone.view", "Use phone workspace"],
+    ["facility.*", "Manage store setup"], ["inventory.view", "View units and inventory"], ["inventory.*", "Manage units and inventory"], [MERCHANDISE_POS_PERMISSION, "Record merchandise POS sales at assigned stores"], ["daily_close.*", "Perform daily close"], ["facility_map.view", "View facility map"], ["phone.view", "Use phone workspace"],
   ] },
   { label: "Reports and communications", permissions: [
     ["reports.view", "View reports"], ["reports.financial", "View financial reports"], ["reports.sales", "View sales reports"], ["reports.collections", "View collections reports"], ["reports.export", "Export reports"], ["data.personal_export", "Export personal data (Super Admin authorisation)"], ["reports.schedule", "Schedule reports"], ["communications.view", "View communications"],
