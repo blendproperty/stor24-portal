@@ -1,3 +1,13 @@
+## 2026-12-01 — Midpoint WhatsApp booking reminder candidate
+
+- **Implementation:** A separately opted-in, phone-verified public Midpoint storage checkout becomes eligible once inactive for one hour while its hold remains valid. The protected scheduled worker checks eligibility again and claims one attempt per booking before handing the approved Marketing template to WhatChimp. Signed leases, payment sessions, expired and cancelled bookings, Counter and viewing visits are excluded. The expiring return link opens the existing booking verification workflow. WhatsApp STOP uses WhatChimp's marketing unsubscribe action.
+- **Testing:** TypeScript, scoped lint and 11 booking tests passed, including a PostgreSQL fixture for consent, eligibility, concurrent claims, invalid signatures and expired/cancelled links. An isolated empty database applied the additive migration. The outbound fixture intercepted all provider calls.
+- **Commit and push:** Candidate branch `codex/whatsapp-booking-reminder-20261201`. The pull request tracks the exact head.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** Meta approved `stor24_continue_booking` on the connected WhatChimp WhatsApp account ending 6824. Production application deployment and sender activation remain pending. The worker is disabled by default.
+- **Live production verification:** WhatChimp displayed Approved. The public Midpoint booking endpoint reported `payNowEnabled=false`. No customer message, live return link, delivery or STOP was tested.
+- **Outstanding:** A restricted WhatChimp credential, production secret configuration, provider preview, live handset delivery and STOP, and an eligible public checkout are open. The production payment hold and existing provider, UAT, finance, data, training and approval gates apply.
+
 ## 2026-12-01 — Store-scoped staff access to the merchandise POS
 
 - **Implementation:** Brett authorised POS access for Customer service operator and Facility manager roles. Added the `merchandise.pos` grant to STOR24's standard Customer service operator role and future role provisioning. It requires a store assignment and applies only to the POS page, guide and sale endpoint. Existing Facility manager access through inventory management is preserved. The owner can see the distinct POS grant in the permission catalogue.

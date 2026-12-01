@@ -324,6 +324,9 @@ export async function createPublicReservation(input: PublicReservationInput, ipH
           viewingAt: input.viewingAt,
           verificationExpiresAt: verificationEnabled ? holdExpiresAt : null,
           verificationCodeHash: verificationEnabled ? "PENDING" : null,
+          whatsappReminderConsentAt: input.whatsappBookingReminder && verificationEnabled &&
+            source === "PUBLIC_WEBSITE" && input.facilitySlug === "midpoint" &&
+            (input.productLine ?? "STORAGE") === "STORAGE" ? new Date() : undefined,
           publicReference: createPublicReference(),
           idempotencyKey: input.idempotencyKey,
           source,
