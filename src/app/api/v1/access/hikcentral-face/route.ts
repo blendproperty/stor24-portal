@@ -1,6 +1,6 @@
 import { protectDlpResponse } from "@/lib/dlp-transfer-service";
 import { facialPhotoError } from "@/lib/facial-photo-response";
-import { decideHikCentralFace, issueHikCentralFaceHandoff, previewHikCentralFace } from "@/lib/hikcentral-face-capture";
+import { decideHikCentralFace, emailHikCentralFaceHandoff, issueHikCentralFaceHandoff, previewHikCentralFace } from "@/lib/hikcentral-face-capture";
 import { rateLimit, sameOrigin } from "@/lib/request-security";
 import { requirePermissionScope } from "@/lib/scope";
 import { tenantPrivateHeaders } from "@/lib/tenant-portal-response";
@@ -25,6 +25,11 @@ export async function POST(request: Request) {
     const body = await request.text();
     if (body.length > 2048) throw Error("PHOTO_INVALID");
     const input = JSON.parse(body);
+    if (input?.action === "email-photo") {
+      if (typeof input.customerId !== "string" || typeof input.facilityId !== "string" || !Number.isSafeInteger(input.version) || input.version < 0) throw Error("PHOTO_CHANGED");
+      const data = await emailHikCentralFaceHandoff(scope, { customerId: input.customerId, facilityId: input.facilityId, version: input.version });
+      return Response.json({ data }, { headers: tenantPrivateHeaders });
+    }
     if (input?.action === "prepare") {
       if (typeof input.customerId !== "string" || typeof input.facilityId !== "string" || !Number.isSafeInteger(input.version) || input.version < 0 || (input.identityChecked !== true && input.syntheticTest !== true)) throw Error("PHOTO_IDENTITY_REQUIRED");
       if (input.syntheticTest === true) {
@@ -36,7 +41,7 @@ export async function POST(request: Request) {
     }
     if (!input || typeof input.id !== "string" || !Number.isSafeInteger(input.version) || input.version < 1 || !["SEND", "REJECT"].includes(input.action)) throw Error("PHOTO_CHANGED");
     if (input.action === "SEND") await requirePermissionScope("integrations.manage");
-    const data = await decideHikCentralFace(scope, input.id, input.version, input.action);
+    const data = await decideHikCentralFace(scope, input.id, input.version, input.action, input.identityConfirmed === true);
     return Response.json({ data }, { headers: tenantPrivateHeaders });
   } catch (error) { return facialPhotoError(error); }
 }
