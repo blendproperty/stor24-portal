@@ -69,8 +69,8 @@ test("Customer service operator is valid and its seeded permissions exclude appr
   await loaded.exports.ensureStor24Workspace();
   const role = roles.find(r => r.name === "Customer service operator")!;
   assert.ok(role);
-  for (const permission of ["operations.view", "operations.manage", "reservations.manage", "reservation_prices.view", "reservation_prices.propose", "customer_history.export"]) assert.equal(hasPermission(role.permissions, permission), true, permission);
-  for (const permission of ["reservation_prices.approve", "payments.manage", "payments.refund_prepare", "ledger.manage", "adjustments.approve", "users.manage", "access.suspend", "data.personal_export"]) assert.equal(hasPermission(role.permissions, permission), false, permission);
+  for (const permission of ["operations.view", "operations.manage", "reservations.manage", "reservation_prices.view", "reservation_prices.propose", "customer_history.export", "merchandise.pos"]) assert.equal(hasPermission(role.permissions, permission), true, permission);
+  for (const permission of ["reservation_prices.approve", "payments.manage", "payments.refund_prepare", "ledger.manage", "adjustments.approve", "users.manage", "access.suspend", "data.personal_export", "inventory.manage"]) assert.equal(hasPermission(role.permissions, permission), false, permission);
 });
 
 test("enrolment verifies TOTP, revokes other password sessions and issues a verified session only on success", async t => {

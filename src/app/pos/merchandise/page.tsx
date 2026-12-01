@@ -1,12 +1,13 @@
 import { MerchandisePos } from "@/components/merchandise-pos";
 import { db } from "@/lib/db";
 import { merchandisePosEnabled, posSaleSelect, serializePosSale } from "@/lib/merchandise-pos";
+import { MERCHANDISE_POS_PERMISSION } from "@/lib/permissions";
 import { facilityWhere, requirePermissionScope } from "@/lib/scope";
 
 export const metadata = { title: "Merchandise POS", manifest: "/merchandise-pos.webmanifest" };
 
 export default async function MerchandisePosPage() {
-  const scope = await requirePermissionScope("inventory.manage");
+  const scope = await requirePermissionScope(MERCHANDISE_POS_PERMISSION);
   const facilities = await db.facility.findMany({
     where: { ...facilityWhere(scope), active: true, organisation: { currency: "ZAR" } },
     orderBy: { name: "asc" },

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
+import { MERCHANDISE_POS_PERMISSION } from "@/lib/permissions";
 
 const organisationSlug = "stor24";
 
@@ -31,7 +32,7 @@ export async function ensureStor24Workspace() {
       { name: "Organisation owner", permissions: ["*"] },
       { name: "Facility manager", permissions: ["facility.*", "reports.view", "leads.*", "reservations.*", "move_in.create", "operations.view", "operations.manage", "inventory.view", "inventory.*", "facility_map.view", "reservation_prices.view", "reservation_prices.propose", "billing.view", "billing.schedule.manage", "billing.documents.send", "ledger.view", "reports.financial", "reports.sales", "reports.collections", "reports.export", "communications.view", "payments.view", "payments.manage", "collections.*", "collections.view", "collections.manage", "collections.policy", "collections.export"] },
       { name: "Sales / leasing", permissions: ["leads.*", "reservations.*", "move_in.create", "operations.view", "facility_map.view", "phone.view", "reports.sales", "communications.view"] },
-      { name: "Customer service operator", permissions: ["leads.*", "reservations.*", "move_in.create", "operations.view", "operations.manage", "facility_map.view", "phone.view", "communications.view", "customer_history.export", "reservation_prices.view", "reservation_prices.propose"] },
+      { name: "Customer service operator", permissions: ["leads.*", "reservations.*", "move_in.create", "operations.view", "operations.manage", "facility_map.view", "phone.view", "communications.view", "customer_history.export", "reservation_prices.view", "reservation_prices.propose", MERCHANDISE_POS_PERMISSION] },
       { name: "Collections", permissions: ["collections.*", "access.suspend", "access.restore", "reports.collections", "communications.view"] },
       { name: "Finance", permissions: ["ledger.*", "payments.*", "daily_close.*", "configuration.view", "reports.view", "reports.financial", "reports.export", "reports.schedule", "integrations.view"] },
       { name: "Auditor / read only", permissions: ["*.view", "reports.financial", "reports.export"] },
