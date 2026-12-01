@@ -74,6 +74,7 @@ export const guideAccessRules: Record<string, Rule> = {
   units: rule("inventory.view", ["", "inventory.manage", "inventory.manage", "inventory.manage", "operations.manage", "inventory.manage", "@owner"]),
   map: rule("facility_map.view", ["", "", "inventory.manage", "inventory.manage", "inventory.manage"]),
   merchandise: rule("operations.view", ["", "inventory.manage", "inventory.manage", "inventory.manage"]),
+  "merchandise-pos": rule("inventory.manage", ["", "", "", ""]),
   packages: rule("operations.view,inventory.manage", ["", "", "", ""]),
   fulfilment: rule("operations.view,inventory.manage", ["", "", "", ""]),
   insurance: rule("operations.view", ["", "operations.manage", "operations.manage", ""]),

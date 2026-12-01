@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { db } from "../../src/lib/db";
 import { merchandisePosSchema, recordMerchandiseSale, serializePosSale } from "../../src/lib/merchandise-pos";
+import { userRemovalDependencies } from "../../src/lib/staff-user-removal";
 
 test("counter sales enforce store, terminal reference, price, stock and atomic posting", async t => {
   assert.equal(process.env.MERCHANDISE_DB_TEST, "isolated-ci");
@@ -69,4 +70,11 @@ test("counter sales enforce store, terminal reference, price, stock and atomic p
   assert.equal(await db.stockMovement.count({ where: { productId: rollbackProduct.id } }), 0);
   assert.equal(await db.merchandisePosSale.count({ where: { organisationId: org.id } }), 2);
   assert.equal(await db.auditEvent.count({ where: { organisationId: org.id, action: "merchandise_pos.recorded" } }), 2);
+  const staffDependencies = await db.$transaction(tx => userRemovalDependencies(tx, operator.id));
+  assert.ok(staffDependencies.includes("MerchandisePosSale"));
+
+  await db.$executeRaw`INSERT INTO "DeletedStaffIdentity" ("id") VALUES (${prefix})`;
+  await assert.rejects(db.merchandisePosSale.update({
+    where: { id: sale.id }, data: { items: [{ name: prefix }] },
+  }), /deleted staff identity/);
 });
