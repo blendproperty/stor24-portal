@@ -1,3 +1,13 @@
+## 2026-12-01 — Unit requirement deployed to the merchandise POS
+
+- **Implementation:** Every new counter card sale requires a specific physical unit at the selected store, including walk-ins. The POS saves the unit and its sale-time number with the payment record, stock movements and audit event. The number appears on the receipt and in Recent sales. Previously recorded sales remain readable with their original details.
+- **Testing:** The populated isolated PostgreSQL migration preserved seven legacy fixture sales. Database and signed-in Chromium checks covered a missing or cross-store unit, checkout, replay, receipt, stock and sale history. Exact PR #934 head `a43a003a` passed CI 46583937368, security 46583937396, transactions 46583937404 and restricted runtime 46583937351. Exact-main CI 46585824079, security 46585824086, transactions 46585824027 and restricted runtime 46585824008 all passed.
+- **Commit and push:** The implementation and candidate context were pushed on `codex/merchandise-pos-unit-20261201`. Verified `PROJECT_CONTEXT.md` and the unit migration on remote main. This release evidence is a separate context update.
+- **Merge:** PR #934 squash merged as `99f128495c46758764e5fcecf58449732ebab9d4`.
+- **Deployment and configuration:** VPS deployment 46587674303 applied `20261201100000_merchandise_pos_required_unit` and reported healthy cutover at 08:10 SAST. The release used the existing runtime configuration and changed no payment-provider, role or tenant billing settings.
+- **Live production verification:** At 08:11 SAST portal and database health reported OK. The POS route reached staff sign-in and anonymous sale submission returned HTTP 401. Deployment evidence verified the production migration and exact image. The signed-in cashier tests used isolated data. No real card sale, receipt or stock movement was recorded as part of this release.
+- **Outstanding:** Real unit-linked staff sale, receipt and settlement reconciliation, counter acceptance and broader returns and finance gates remain open in issue #55.
+
 ## 2026-12-01 — Required unit on counter merchandise sales
 
 - **Implementation:** Brett confirmed that every sale, including a walk-in, must be attached to a specific unit. The standalone POS requires a unit before card checkout. It lists physical units at the selected store, validates the chosen unit on the server and saves its ID and sale-time number in the same stock and audit transaction. The unit number appears on the downloadable receipt and in Recent sales. The card slip retains its separate payment reference. Existing records without a known unit stay readable, and the database rejects new rows without a unit.
