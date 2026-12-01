@@ -6,7 +6,7 @@ export function scopedRolePermissions(assignment: { facilityId: string | null; r
     : assignment.role.permissions;
 }
 
-export function permissionMatches(granted: string, required: string) {
+export function permissionMatches(granted: string, required: string): boolean {
   if (required === MERCHANDISE_POS_PERMISSION) {
     return granted === MERCHANDISE_POS_PERMISSION || permissionMatches(granted, "inventory.manage");
   }
