@@ -542,6 +542,8 @@ model Reservation {
   verificationExpiresAt DateTime?
   verificationAttempts Int             @default(0)
   contactVerifiedAt  DateTime?
+  whatsappReminderConsentAt DateTime?
+  whatsappReminderClaimedAt DateTime?
   convertedTenancyId String?           @unique
   convertedTenancy   Tenancy?          @relation(fields: [convertedTenancyId], references: [id])
   publicPaymentSessions PublicPaymentSession[]
