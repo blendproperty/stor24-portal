@@ -13,9 +13,9 @@ const policySchema = z.object({
 });
 
 /** No built-in consent text or retention default: these are legal decisions. */
-export function facialPhotoPolicy(organisationId: string) {
+export function facialPhotoPolicy(organisationId: string, policiesJson = process.env.FACIAL_ACCESS_POLICIES_JSON ?? "{}") {
   try {
-    const policies = JSON.parse(process.env.FACIAL_ACCESS_POLICIES_JSON ?? "{}");
+    const policies = JSON.parse(policiesJson);
     const parsed = policySchema.safeParse(policies[organisationId]);
     if (!parsed.success) return null;
     return { ...parsed.data, hash: createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex") };

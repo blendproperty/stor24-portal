@@ -7,7 +7,8 @@ import { isPublicPathname, proxy } from "../src/proxy.ts";
 test("additional photo handoff exempts only the token page and upload handler", () => {
   assert.equal(isPublicPathname(`/access/capture/${"a".repeat(43)}`), true);
   assert.equal(isPublicPathname("/api/access/capture"), true);
-  for (const path of ["/access/capture/short", `/access/capture/${"a".repeat(43)}/admin`, "/api/access/capture/admin", "/api/v1/access/additional-people/handoff"]) assert.equal(isPublicPathname(path), false);
+  assert.equal(isPublicPathname("/access/capture/email"), true);
+  for (const path of ["/access/capture/short", "/access/capture/email/admin", `/access/capture/${"a".repeat(43)}/admin`, "/api/access/capture/admin", "/api/v1/access/additional-people/handoff"]) assert.equal(isPublicPathname(path), false);
 });
 import { NextRequest } from "next/server";
 
