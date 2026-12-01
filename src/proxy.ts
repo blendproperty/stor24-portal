@@ -12,6 +12,7 @@ export function isPublicPathname(pathname: string) {
   // Exact customer quote routes require approved booking evidence and fresh OTP
   // in their handler; no surrounding reservation/staff routes are exempted.
   if (pathname === "/booking-price-review" || pathname === "/my/booking-price-review" || pathname === "/api/booking-price-review") return true;
+  if (pathname === "/merchandise-pos.webmanifest") return true;
   if (pathname === "/privacy" || pathname === "/paia") return true;
   // Static instructions contain no business data and must load after session expiry.
   if (pathname === "/offline-guided-help.js" || pathname === "/offline-guided-help.css" || pathname === "/offline-recovery.js") return true;

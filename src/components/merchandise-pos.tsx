@@ -1,15 +1,16 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Barcode, PackageOpen } from "lucide-react";
+import Image from "next/image";
+import { Barcode, Box, Boxes, CreditCard, History, LockKeyhole, LogOut, Maximize, PackageCheck, PackageOpen, Plus, ShoppingBag, WrapText } from "lucide-react";
 import type { serializePosSale } from "@/lib/merchandise-pos";
 import styles from "./merchandise-pos.module.css";
 
 type Sale = ReturnType<typeof serializePosSale>;
 type Product = {
   id: string; name: string; sku: string; category: string; barcode: string | null;
-  unitPrice: string; available: number;
+  imageUrl: string | null; unitPrice: string; available: number;
 };
 type Facility = { id: string; name: string; products: Product[]; sales: Sale[] };
 type CartLine = { product: Product; quantity: number };
@@ -18,6 +19,11 @@ const money = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR
 const localDate = new Intl.DateTimeFormat("en-ZA", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Johannesburg",
 });
+const login = "/login?next=%2Fpos%2Fmerchandise";
+const categoryIcons = new Map([
+  ["Moving boxes", Box], ["Boxes", Box], ["Padlocks", LockKeyhole], ["Locks", LockKeyhole],
+  ["Protection materials", WrapText], ["Packing accessories", PackageCheck], ["Packing", PackageCheck],
+]);
 
 function downloadReceipt(store: string, sale: Sale) {
   const text = [
@@ -36,43 +42,107 @@ function downloadReceipt(store: string, sale: Sale) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function MerchandisePos({ facilities, enabled }: { facilities: Facility[]; enabled: boolean }) {
-  const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? "");
-  const [pending, setPending] = useState(false);
-  const facility = facilities.find(store => store.id === facilityId);
-  if (!facility) return <p className="panel">No active store is available for your account.</p>;
-
-  return <>
-    {facilities.length > 1 && <label className={styles.store}>Store
-      <select disabled={pending} value={facility.id} onChange={event => setFacilityId(event.target.value)}>
-        {facilities.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
-      </select>
-    </label>}
-    <Terminal key={facility.id} facility={facility} enabled={enabled} pending={pending} setPending={setPending} />
-  </>;
+function subscribeOnline(callback: () => void) {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
 }
 
-function Terminal({ facility, enabled, pending, setPending }: { facility: Facility; enabled: boolean; pending: boolean; setPending: (value: boolean) => void }) {
+export function MerchandisePos({ facilities, enabled }: { facilities: Facility[]; enabled: boolean }) {
+  const [facilityId, setFacilityId] = useState(facilities[0]?.id);
+  const facility = facilities.find(store => store.id === facilityId) ?? facilities[0];
+  if (!facility) return <main className={styles.noStore}><h1>Merchandise POS</h1><p>No active store is assigned to your account.</p><a href={login}>Return to sign-in</a></main>;
+
+  return <Terminal key={facility.id} facility={facility} facilities={facilities} enabled={enabled} selectStore={setFacilityId} />;
+}
+
+function Terminal({ facility, facilities, enabled, selectStore }: {
+  facility: Facility; facilities: Facility[]; enabled: boolean; selectStore: (id: string) => void;
+}) {
   const router = useRouter();
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [checkout, setCheckout] = useState(false);
   const [reference, setReference] = useState("");
   const [paid, setPaid] = useState("");
   const [error, setError] = useState("");
-  const [receipt, setReceipt] = useState<Sale | null>(null);
+  const [scanMessage, setScanMessage] = useState("");
+  const [pending, setPending] = useState(false);
+  const [fullScreen, setFullScreen] = useState(false);
+  const [completed, setCompleted] = useState<{ receipt: Sale; lines: CartLine[] } | null>(null);
   const saving = useRef(false);
   const search = useRef<HTMLInputElement>(null);
+  const slip = useRef<HTMLInputElement>(null);
   const term = query.trim().toLowerCase();
+  const categories = [...new Set(facility.products.map(product => product.category).filter(Boolean))].sort();
   const matches = facility.products.filter(product =>
-    [product.name, product.sku, product.barcode, product.category].some(value => value?.toLowerCase().includes(term)));
-  const history = receipt ? [receipt, ...facility.sales.filter(sale => sale.id !== receipt.id)].slice(0, 20) : facility.sales;
+    (!category || category === product.category || Boolean(term)) &&
+    (!term || [product.name, product.sku, product.barcode].some(value => value?.toLowerCase().includes(term))));
+  const receipt = completed?.receipt;
+  const needsRefresh = Boolean(receipt && !facility.sales.some(sale => sale.id === receipt.id));
+  const history = needsRefresh && receipt ? [receipt, ...facility.sales].slice(0, 20) : facility.sales;
   const total = cart.reduce((sum, line) => sum + Math.round(Number(line.product.unitPrice) * 100) * line.quantity, 0) / 100;
+  const itemCount = cart.reduce((count, line) => count + line.quantity, 0);
+  const stock = new Map(facility.products.map(product => {
+    const recentSaleQuantity = needsRefresh ? completed?.lines.find(line => line.product.id === product.id)?.quantity ?? 0 : 0;
+    return [product.id, Math.max(0, product.available - recentSaleQuantity)] as const;
+  }));
+  const staleBasket = cart.some(line => {
+    const current = facility.products.find(product => product.id === line.product.id);
+    return !current || current.unitPrice !== line.product.unitPrice || line.quantity > (stock.get(line.product.id) ?? 0);
+  });
+
+  useEffect(() => {
+    function refresh() {
+      if (document.visibilityState === "visible" && navigator.onLine && !checkout && !saving.current) router.refresh();
+    }
+    const timer = window.setInterval(refresh, 45_000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [checkout, router]);
+
+  useEffect(() => {
+    if (window.matchMedia("(pointer: fine)").matches) (checkout ? slip : search).current?.focus();
+  }, [checkout]);
+
+  useEffect(() => {
+    const update = () => setFullScreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+
+  async function toggleFullScreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch { setError("Fullscreen is unavailable in this window. You can still leave the terminal open."); }
+  }
+
+  async function signOut() {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok && response.status !== 401) throw new Error();
+      window.location.replace(login);
+    } catch { setError("Could not sign out. Check your connection and try again."); }
+  }
 
   function changeQuantity(product: Product, adjustment: 1 | -1) {
     setCart(current => {
       const line = current.find(item => item.product.id === product.id);
       const quantity = (line?.quantity ?? 0) + adjustment;
-      if (adjustment === 1 && (quantity > Math.min(product.available, 100) || (!line && current.length >= 50))) return current;
+      if (adjustment === 1 && (quantity > Math.min(stock.get(product.id) ?? 0, 100) || (!line && current.length >= 50))) return current;
       if (!quantity) return current.filter(item => item.product.id !== product.id);
       if (!line) return [...current, { product, quantity }];
       return current.map(item => item === line ? { ...item, quantity } : item);
@@ -81,17 +151,25 @@ function Terminal({ facility, enabled, pending, setPending }: { facility: Facili
 
   function scan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!term || pending) return;
-    const exact = matches.filter(product => product.barcode?.toLowerCase() === term || product.sku.toLowerCase() === term);
+    if (!term || pending || checkout) return;
+    const exact = facility.products.filter(product => product.barcode?.toLowerCase() === term || product.sku.toLowerCase() === term);
     if (exact.length === 1) {
-      changeQuantity(exact[0], 1);
+      const product = exact[0];
+      const quantity = cart.find(line => line.product.id === product.id)?.quantity ?? 0;
+      if (quantity >= Math.min(stock.get(product.id) ?? 0, 100) || (!quantity && cart.length >= 50)) {
+        setScanMessage(`Cannot add another ${product.name}.`);
+        return;
+      }
+      changeQuantity(product, 1);
+      setScanMessage(`${product.name} added to the basket.`);
       setQuery("");
-    }
+    } else if (!exact.length) setScanMessage("No exact barcode or SKU match. Select a product below.");
+    else setScanMessage("More than one product matches this code. Select the correct product below.");
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!enabled || saving.current || !cart.length || total <= 0) return;
+    if (!enabled || !online || saving.current || !cart.length || total <= 0) return;
     if (!/^\d+(?:[.,]\d{1,2})?$/.test(paid.trim())) {
       setError("Enter the amount shown on the approved terminal slip.");
       return;
@@ -117,85 +195,136 @@ function Terminal({ facility, enabled, pending, setPending }: { facility: Facili
       if (!response.ok) throw new Error(response.status === 422
         ? "Enter the transaction reference from the terminal slip. Use 6–32 letters, numbers or hyphens."
         : result.error?.message);
-      setReceipt(result.data);
+      setCompleted({ receipt: result.data, lines: cart });
       setCart([]);
       setReference("");
       setPaid("");
       setQuery("");
+      setCheckout(false);
       router.refresh();
-      search.current?.focus();
     } catch (failure) {
       setError(failure instanceof Error && failure.message && !(failure instanceof SyntaxError) && !(failure instanceof TypeError)
         ? failure.message
         : "Could not confirm the sale. Keep the slip and retry with the same reference or check Recent sales before charging again.");
+      router.refresh();
     } finally {
       saving.current = false;
       setPending(false);
     }
   }
 
-  return <>
-    {!enabled && <p className={styles.notice} role="status"><strong>Catalogue preview.</strong> Sale recording is paused. Use the existing store process for payments.</p>}
+  function resetBasket() {
+    setCart([]);
+    setCheckout(false);
+    setReference("");
+    setPaid("");
+    setError("");
+    search.current?.focus();
+  }
+
+  return <main className={styles.screen}>
+    <header className={styles.top}>
+      <div className={styles.identity}>
+        <Image src="/brand/stor24-logo-white.svg" alt="STOR24" width={138} height={36} unoptimized />
+        <h1>Merchandise POS</h1>
+      </div>
+      <label className={styles.store}><span>Store</span>
+        <select aria-label="Store" disabled={Boolean(cart.length) || pending} value={facility.id} onChange={event => selectStore(event.target.value)}>
+          {facilities.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
+        </select>
+      </label>
+      <div className={styles.tools}>
+        <span className={styles.state} data-open={online && enabled}>{!online ? "Offline" : enabled ? "Ready to sell" : "Sales paused"}</span>
+        <button type="button" onClick={toggleFullScreen}><Maximize size={17} aria-hidden="true" />{fullScreen ? "Exit full screen" : "Full screen"}</button>
+        <button type="button" disabled={pending || Boolean(cart.length)} onClick={signOut}><LogOut size={17} aria-hidden="true" />Sign out</button>
+      </div>
+    </header>
+
     <div className={styles.terminal}>
-      <section className={`panel ${styles.catalogue}`} aria-labelledby="pos-catalogue">
-        <div className={styles.heading}><div><h2 id="pos-catalogue">Products</h2><p>{facility.name}</p></div><PackageOpen aria-hidden="true" /></div>
+      <section className={styles.catalogue} aria-labelledby="pos-catalogue">
+        <div className={styles.heading}><h2 id="pos-catalogue">Products</h2><p>Tap a product or scan its barcode</p></div>
         <form onSubmit={scan}>
-          <label className={styles.field}>Search or scan a barcode
-            <span className={styles.search}><Barcode size={20} aria-hidden="true" />
-              <input ref={search} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Product name, SKU or barcode" />
-            </span>
+          <label className={styles.search}>
+            <Barcode size={24} aria-hidden="true" />
+            <input aria-label="Search or scan a barcode" ref={search} type="search" disabled={checkout} value={query}
+              onChange={event => { setQuery(event.target.value); setScanMessage(""); }} placeholder="Scan barcode, search product or SKU" />
           </label>
         </form>
+        <p className={styles.scanStatus} role="status">{scanMessage}</p>
+        <div className={styles.categories} role="group" aria-label="Product categories">
+          <button type="button" aria-pressed={!category} onClick={() => { setCategory(""); setQuery(""); }}>All products</button>
+          {categories.map(value => <button key={value} type="button" aria-pressed={category === value} onClick={() => { setCategory(value); setQuery(""); }}>{value}</button>)}
+        </div>
         {matches.length ? <div className={styles.products}>
           {matches.map(product => {
             const quantity = cart.find(item => item.product.id === product.id)?.quantity ?? 0;
+            const available = stock.get(product.id) ?? 0;
+            const remaining = Math.max(0, available - quantity);
+            const photo = product.imageUrl?.startsWith("https://") || product.imageUrl?.startsWith("/") && !product.imageUrl.startsWith("//") ? product.imageUrl : null;
+            const ProductIcon = categoryIcons.get(product.category) ?? PackageOpen;
             return <button type="button" className={styles.product} key={product.id}
-              disabled={pending || quantity >= Math.min(product.available, 100) || (!quantity && cart.length >= 50)}
-              onClick={() => changeQuantity(product, 1)} aria-label={`Add ${product.name} to sale`}>
-              <small>{product.sku}</small>
-              <strong>{product.name}</strong>
-              <span className={styles.productPrice}><b>{money.format(Number(product.unitPrice))}</b><span>{product.available ? `${product.available} in stock` : "Out of stock"}</span></span>
+              disabled={pending || checkout || quantity >= Math.min(available, 100) || (!quantity && cart.length >= 50)}
+              onClick={event => {
+                changeQuantity(product, 1);
+                setScanMessage("");
+                if (event.detail && window.matchMedia("(pointer: fine)").matches) search.current?.focus();
+              }} aria-label={`Add ${product.name} to sale`}>
+              <span className={styles.image}>
+                {photo ? <Image src={photo} alt="" width={220} height={130} unoptimized /> : <ProductIcon size={44} aria-hidden="true" />}
+                <span className={styles.stock} data-low={remaining <= 3}>{remaining ? `${remaining} left` : "0 left"}</span>
+              </span>
+              <span className={styles.productText}><small>{product.sku}</small><strong>{product.name}</strong></span>
+              <span className={styles.price}><b>{money.format(Number(product.unitPrice))}</b><span aria-hidden="true"><Plus size={20} /></span></span>
             </button>;
           })}
-        </div> : <p>No products match your search.</p>}
+        </div> : <p className={styles.empty}>No products match your search.</p>}
       </section>
-      <section className={`panel ${styles.basket}`} aria-labelledby="pos-basket">
-        <h2 id="pos-basket">Current sale</h2>
-        {cart.length ? <ul className={styles.lines}>{cart.map(({ product, quantity }) => {
-          const available = facility.products.find(item => item.id === product.id)?.available ?? 0;
-          return <li key={product.id}>
+
+      <section className={styles.basket} aria-labelledby="pos-basket">
+        <div className={styles.basketTitle}><ShoppingBag size={22} aria-hidden="true" /><h2 id="pos-basket">Current sale</h2><span>{itemCount} {itemCount === 1 ? "item" : "items"}</span></div>
+        {cart.length ? <ul className={styles.lines}>{cart.map(({ product, quantity }) =>
+          <li key={product.id}>
             <div><strong>{product.name}</strong><small>{money.format(Number(product.unitPrice))} each</small></div>
+            <b>{money.format(Number(product.unitPrice) * quantity)}</b>
             <div className={styles.quantity}>
-              <button type="button" disabled={pending} aria-label={`Remove one ${product.name}`} onClick={() => changeQuantity(product, -1)}>−</button>
+              <button type="button" disabled={pending || checkout} aria-label={`Remove one ${product.name}`} onClick={() => changeQuantity(product, -1)}>−</button>
               <span>{quantity}</span>
-              <button type="button" disabled={pending || quantity >= Math.min(available, 100)} aria-label={`Add one ${product.name}`} onClick={() => changeQuantity({ ...product, available }, 1)}>+</button>
+              <button type="button" disabled={pending || checkout || quantity >= Math.min(stock.get(product.id) ?? 0, 100)} aria-label={`Add one ${product.name}`} onClick={() => changeQuantity(product, 1)}>+</button>
             </div>
-          </li>;
-        })}</ul> : <p className={styles.empty}>Add products to start a sale.</p>}
-        <div className={styles.total}><span>Total</span><strong>{money.format(total)}</strong></div>
-        {enabled && <form onSubmit={save} className={styles.payment}>
-          <h3>Card payment</h3>
-          <p>After approval on the store card terminal, enter the transaction reference and amount from the slip.</p>
-          <fieldset disabled={pending || !cart.length}>
-            <label className={styles.field}>Terminal transaction reference
-              <input value={reference} onChange={event => setReference(event.target.value)} autoComplete="off" maxLength={32} minLength={6} required />
-            </label>
-            <label className={styles.field}>Approved amount (R)
-              <input value={paid} onChange={event => setPaid(event.target.value)} inputMode="decimal" autoComplete="off" maxLength={10} required />
-            </label>
-            <button type="submit" className="button button-primary" disabled={total <= 0}>{pending ? "Recording…" : "Record card sale"}</button>
-          </fieldset>
-        </form>}
-        {error && <p className={styles.notice} role="alert">{error}</p>}
-        {receipt && <p className={styles.saved} role="status"><strong>Sale recorded.</strong> <button type="button" className="button button-secondary" onClick={() => downloadReceipt(facility.name, receipt)}>Download receipt</button></p>}
+          </li>
+        )}</ul> : <div className={styles.empty}><Boxes size={34} aria-hidden="true" /><p>Scan or tap a product to start.</p></div>}
+        <div className={styles.basketFooter}>
+          <div className={styles.total}><span>Total due</span><strong aria-live="polite">{money.format(total)}</strong></div>
+          {staleBasket && <p className={styles.warning} role="status">Stock or prices have changed. Check the basket before taking payment.</p>}
+          {!checkout ? <>
+            <button type="button" className={styles.pay} disabled={!enabled || !online || staleBasket || !cart.length || total <= 0}
+              onClick={() => { setCheckout(true); setError(""); }}><CreditCard size={21} aria-hidden="true" />{enabled ? "Card checkout" : "Sales paused"}</button>
+            {Boolean(cart.length) && <button className={styles.secondary} type="button" onClick={resetBasket}>Clear basket</button>}
+          </> : <form onSubmit={save} className={styles.payment}>
+            <p>Enter the reference and amount from the approved card-terminal slip.</p>
+            <fieldset disabled={pending}>
+              <label>Terminal transaction reference
+                <input ref={slip} value={reference} onChange={event => setReference(event.target.value)} autoComplete="off" maxLength={32} minLength={6} required />
+              </label>
+              <label>Approved amount (R)
+                <input value={paid} onChange={event => setPaid(event.target.value)} inputMode="decimal" autoComplete="off" maxLength={10} required />
+              </label>
+              <button type="submit" className={styles.pay} disabled={!enabled || !online}>{pending ? "Recording…" : "Record card sale"}</button>
+            </fieldset>
+            <button className={styles.secondary} type="button" disabled={pending} onClick={() => { setCheckout(false); setError(""); }}>Back to basket</button>
+          </form>}
+          {!enabled && <p className={styles.pause}>Use the existing store payment process while recording is paused.</p>}
+          {error && <p className={styles.warning} role="alert">{error}</p>}
+          {receipt && !cart.length && <div className={styles.saved} role="status"><strong>Sale recorded</strong><button type="button" onClick={() => downloadReceipt(facility.name, receipt)}>Download receipt</button></div>}
+        </div>
+        <details className={styles.history} id="pos-history">
+          <summary><History size={17} aria-hidden="true" />Recent sales</summary>
+          {history.length ? <ul>{history.map(sale => <li key={sale.id}>
+            <div><strong>{money.format(Number(sale.total))}</strong><small>{localDate.format(new Date(sale.createdAt))} · {sale.terminalReference}</small></div>
+            <button type="button" aria-label={`Download receipt for ${sale.terminalReference}`} onClick={() => downloadReceipt(facility.name, sale)}>Receipt</button>
+          </li>)}</ul> : <p>No recorded sales for this store.</p>}
+        </details>
       </section>
     </div>
-    <section className="panel" aria-labelledby="pos-history">
-      <div className={styles.heading}><h2 id="pos-history">Recent sales</h2><button type="button" className="button button-secondary" disabled={pending} onClick={() => router.refresh()}>Refresh</button></div>
-      {history.length ? <ul className={styles.history}>{history.map(sale => <li key={sale.id}>
-        <div><strong>{money.format(Number(sale.total))}</strong><small>{localDate.format(new Date(sale.createdAt))} · {sale.terminalReference}</small></div>
-        <button type="button" className="button button-secondary" aria-label={`Download receipt for ${sale.terminalReference}`} onClick={() => downloadReceipt(facility.name, sale)}>Download receipt</button>
-      </li>)}</ul> : <p>No recorded counter sales for this store.</p>}
-    </section>
-  </>;
+  </main>;
 }

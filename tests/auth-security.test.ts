@@ -78,6 +78,10 @@ test("session proxy allows the unauthenticated Netcash Pay Now webhook path", ()
 test("PWA shell assets are public without exposing protected application routes", () => {
   assert.equal(isPublicPathname("/sw.js"), true);
   assert.equal(isPublicPathname("/manifest.webmanifest"), true);
+  assert.equal(isPublicPathname("/merchandise-pos.webmanifest"), true);
+  assert.equal(isPublicPathname("/merchandise-pos.webmanifest/private"), false);
+  assert.equal(isPublicPathname("/pos/merchandise"), false);
+  assert.equal(isPublicPathname("/api/v1/operations/merchandise-pos"), false);
   assert.equal(isPublicPathname("/offline.html"), true);
   assert.equal(isPublicPathname("/offline-workspace.html"), true);
   assert.equal(isPublicPathname("/icons/icon-192.png"), true);
