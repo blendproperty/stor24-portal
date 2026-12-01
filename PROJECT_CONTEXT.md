@@ -1,3 +1,12 @@
+## 2026-12-01 — Zaid Midpoint access and transfer follow-up
+
+- **Implementation:** Compared Zaid Strydom's assigned permissions with Katlego Makhubele's live selection and applied the 43 additional permissions to Zaid's individual access. Faeez's separately requested permission match remains pending confirmation.
+- **Testing:** The production permission editor showed Katlego's 71 selections. Reopening Zaid's editor after saving confirmed identical checked and unchecked selections. His row showed Custom access, Active, MFA enabled and Store 1 - Midpoint. The current main transfer code requires ledger view to open Transfers and operational management to submit. Zaid already had those permissions before the change. The transfer button requires an Active tenancy.
+- **Commit and push:** Evidence recorded on `codex/zaid-midpoint-access-evidence-20261201`. Git tracks the documentation commit and push.
+- **Merge:** Documentation promotion follows the repository's protected PR checks.
+- **Deployment and configuration:** Applied through the live owner permission editor on 1 December. The editor states that saving invalidates Zaid's current sessions. This was a configuration-only change.
+- **Live production verification:** Permission readback verified from the owner session. Zaid's fresh sign-in, the status of the reported tenancy and a transfer under his account remain unverified. Existing provider, data, staff UAT, training and approval gates remain open.
+
 ## 2026-12-01 — Midpoint WhatsApp booking reminder candidate
 
 - **Implementation:** A separately opted-in, phone-verified public Midpoint storage checkout becomes eligible once inactive for one hour while its hold remains valid. The protected scheduled worker checks eligibility again and claims one attempt per booking before handing the approved Marketing template to WhatChimp. Signed leases, payment sessions, expired and cancelled bookings, Counter and viewing visits are excluded. The expiring return link opens the existing booking verification workflow. WhatsApp STOP uses WhatChimp's marketing unsubscribe action.
