@@ -1,0 +1,97 @@
+name: Configure merchandise POS sale recording
+on:
+  workflow_dispatch:
+    inputs:
+      recording:
+        description: Enable or pause recording sales approved on the store card terminal
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: stor24-crm-production
+  cancel-in-progress: false
+jobs:
+  configure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 8
+    steps:
+      - name: Apply and verify sale recording setting
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          RECORDING: ${{ inputs.recording }}
+        run: |
+          set -eu
+          case "$RECORDING" in true|false) ;; *) exit 1 ;; esac
+          test -n "$VPS_HOST"; test -n "$VPS_USER"; test -n "$VPS_KNOWN_HOSTS"; test -n "$VPS_SSH_KEY"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/stor24_crm
+          chmod 600 ~/.ssh/stor24_crm
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+            -i ~/.ssh/stor24_crm "$VPS_USER@$VPS_HOST" /bin/bash -s -- "$RECORDING" <<'POS_CONFIG'
+          set -euo pipefail
+          cd /opt/stor24-crm
+          umask 077
+          recording=$1
+          case "$recording" in true|false) ;; *) exit 1 ;; esac
+          live_tag=$(git -c safe.directory=/opt/stor24-crm rev-parse --short HEAD)
+          git -c safe.directory=/opt/stor24-crm cat-file -e HEAD:src/app/pos/merchandise/page.tsx
+          compose=(docker compose --env-file .env -f compose.prod.yml)
+          container=$("${compose[@]}" ps -q app)
+          test -n "$container"
+          image=$(docker inspect --format '{{.Config.Image}}' "$container")
+          if [ "$image" != "stor24-crm:$live_tag" ]; then
+            echo "The running image does not match the deployed checkout."
+            exit 1
+          fi
+          flag_matches() {
+            docker exec "$1" node -e 'process.exit((process.env.MERCHANDISE_POS_ENABLED === "true") === (process.argv[1] === "true") ? 0 : 1)' "$recording"
+          }
+          test "$(docker inspect --format '{{.State.Health.Status}}' "$container")" = healthy
+          backup=$(mktemp .env.pos-original.XXXXXX)
+          next=$(mktemp .env.pos-next.XXXXXX)
+          cp -p .env "$backup"
+          changed=0
+          success=0
+          apply_app() { IMAGE_TAG="${image##*:}" "${compose[@]}" up -d --no-deps --force-recreate app; }
+          cleanup() {
+            status=$?
+            trap - EXIT
+            if [ "$changed" -eq 1 ] && [ "$success" -eq 0 ]; then
+              echo 'Activation failed. Restoring the preceding POS configuration.'
+              mv -f "$backup" .env
+              apply_app || echo 'Automatic app restart failed; inspect production health.'
+            fi
+            rm -f -- "$next" "$backup"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          awk '!/^[[:space:]]*(export[[:space:]]+)?MERCHANDISE_POS_ENABLED[[:space:]]*=/' .env > "$next"
+          printf 'MERCHANDISE_POS_ENABLED=%s\n' "$recording" >> "$next"
+          chmod --reference=.env "$next"
+          chown --reference=.env "$next"
+          if ! cmp -s .env "$next"; then
+            mv -f "$next" .env
+            changed=1
+          fi
+          if [ "$changed" -eq 1 ] || ! flag_matches "$container"; then
+            apply_app
+            container=$("${compose[@]}" ps -q app)
+          fi
+          for attempt in $(seq 1 40); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' "$container")" = healthy ]; then break; fi
+            sleep 2
+          done
+          test "$(docker inspect --format '{{.State.Health.Status}}' "$container")" = healthy
+          flag_matches "$container"
+          curl --fail --silent --show-error --max-time 10 http://127.0.0.1:3014/api/health
+          printf '\nPOS sale-recording flag is %s on the healthy running application.\n' "$recording"
+          success=1
+          POS_CONFIG

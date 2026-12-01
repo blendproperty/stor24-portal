@@ -1,3 +1,13 @@
+## 2026-12-01 — Merchandise counter sale activation candidate
+
+- **Implementation:** Brett authorised enabling live counter sale recording. Added a main-only operational workflow using the existing protected production environment and deployment lock. It changes only `MERCHANDISE_POS_ENABLED`, verifies the currently deployed image, restarts that image, checks the running app and restores the preceding configuration if activation fails.
+- **Testing:** YAML validation and a disposable Linux fixture passed enablement, idempotent repeat, pause and automatic rollback while preserving an unrelated setting. The existing checkout, stock and audit transaction was already validated under PR #931. Protected checks for this configuration workflow remain pending.
+- **Commit and push:** Candidate branch `codex/merchandise-pos-production-config-20261201`. GitHub records the exact reviewed head.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** The named SSH account required normal sudo authentication. A local prompt was opened and was still waiting at this checkpoint. Production activation via the new workflow remains pending.
+- **Live production verification:** Portal and database health returned OK at the baseline check. A true POS flag in the running app and a staff counter check remain pending. No sale or stock movement was posted during this work.
+- **Outstanding:** The requested scope is recording card sales already approved on the physical terminal. Tender and receipt acceptance, a real sale and return, finance reconciliation and MRI posting, training and the wider merchandise backlog remain open in issue #55. The tenant billing production hold remains in place.
+
 ## 2026-12-01 — Dedicated merchandise counter screen
 
 - **Implementation:** Moved the staff merchandise POS to `/pos/merchandise` with its own installable browser app identity, fullscreen control and a dedicated counter layout. The previous portal URL redirects to it. The screen shows product images where supplied, category controls, barcode input, large product tiles and a checkout basket. Adding or removing an item changes the remaining quantity shown during the current sale. The shared stock changes when the existing audited sale transaction records the payment. The terminal refreshes inventory when it regains focus and periodically while visible, with card checkout unavailable offline.
