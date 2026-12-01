@@ -1,0 +1,40 @@
+import { MerchandisePos } from "@/components/merchandise-pos";
+import { PageHeader } from "@/components/page-header";
+import { db } from "@/lib/db";
+import { merchandisePosEnabled, posSaleSelect, serializePosSale } from "@/lib/merchandise-pos";
+import { facilityWhere, requirePermissionScope } from "@/lib/scope";
+
+export const metadata = { title: "Merchandise POS" };
+
+export default async function MerchandisePosPage() {
+  const scope = await requirePermissionScope("inventory.manage");
+  const facilities = await db.facility.findMany({
+    where: { ...facilityWhere(scope), active: true, organisation: { currency: "ZAR" } },
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true,
+      products: {
+        where: { organisationId: scope.organisationId, active: true },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, sku: true, category: true, barcode: true, sellingPrice: true, quantityOnHand: true, quantityReserved: true },
+      },
+      merchandisePosSales: {
+        where: { organisationId: scope.organisationId },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: posSaleSelect,
+      },
+    },
+  });
+  return <div className="page-stack">
+    <PageHeader eyebrow="Facility operations" title="Merchandise POS" description="Record a walk-in sale of packing supplies and accessories." />
+    <MerchandisePos enabled={merchandisePosEnabled()} facilities={facilities.map(facility => ({
+      id: facility.id,
+      name: facility.name,
+      products: facility.products.map(({ sellingPrice, quantityOnHand, quantityReserved, ...product }) => ({
+        ...product, unitPrice: sellingPrice.toFixed(2), available: Math.max(0, quantityOnHand - quantityReserved),
+      })),
+      sales: facility.merchandisePosSales.map(serializePosSale),
+    }))} />
+  </div>;
+}
