@@ -3,7 +3,20 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 
 test("permanent deletion inventory covers staff references and structured records in the schema", async () => {
-  const schema=await readFile("prisma/schema.prisma","utf8"), source=await readFile("src/lib/staff-user-removal.ts","utf8"), migration=(await Promise.all(["20261110130000_staff_deletion_fence", "20261113150000_additional_photo_handoff", "20261117100000_legacy_photo_handoff", "20261118100000_hikcentral_customer_face_capture", "20261119120000_hikcentral_customer_access_approval"].map(name => readFile(`prisma/migrations/${name}/migration.sql`,"utf8")))).join("\n");
+  const fences = [
+    "20261110130000_staff_deletion_fence",
+    "20261113150000_additional_photo_handoff",
+    "20261117100000_legacy_photo_handoff",
+    "20261118100000_hikcentral_customer_face_capture",
+    "20261119120000_hikcentral_customer_access_approval",
+    "20261201070000_merchandise_pos_sales",
+  ];
+  const [schema, source, ...sql] = await Promise.all([
+    "prisma/schema.prisma",
+    "src/lib/staff-user-removal.ts",
+    ...fences.map(name => `prisma/migrations/${name}/migration.sql`),
+  ].map(path => readFile(path, "utf8")));
+  const migration = sql.join("\n");
   const excluded=new Set(["MfaCredential","PasswordResetToken","RoleAssignment","AuditEvent"]);
   for (const model of schema.matchAll(/model\s+(\w+)\s*\{([\s\S]*?)\n\}/g)) {
     const [,name,body]=model;
