@@ -77,6 +77,7 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
   const [completed, setCompleted] = useState<{ receipt: Sale; lines: CartLine[] } | null>(null);
   const saving = useRef(false);
   const search = useRef<HTMLInputElement>(null);
+  const slip = useRef<HTMLInputElement>(null);
   const term = query.trim().toLowerCase();
   const categories = [...new Set(facility.products.map(product => product.category).filter(Boolean))].sort();
   const matches = facility.products.filter(product =>
@@ -113,7 +114,10 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
   }, [checkout, router]);
 
   useEffect(() => {
-    if (window.matchMedia("(pointer: fine)").matches) search.current?.focus();
+    if (window.matchMedia("(pointer: fine)").matches) (checkout ? slip : search).current?.focus();
+  }, [checkout]);
+
+  useEffect(() => {
     const update = () => setFullScreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", update);
     return () => document.removeEventListener("fullscreenchange", update);
@@ -300,7 +304,7 @@ function Terminal({ facility, facilities, enabled, selectStore }: {
             <p>Enter the reference and amount from the approved card-terminal slip.</p>
             <fieldset disabled={pending}>
               <label>Terminal transaction reference
-                <input value={reference} onChange={event => setReference(event.target.value)} autoComplete="off" maxLength={32} minLength={6} required />
+                <input ref={slip} value={reference} onChange={event => setReference(event.target.value)} autoComplete="off" maxLength={32} minLength={6} required />
               </label>
               <label>Approved amount (R)
                 <input value={paid} onChange={event => setPaid(event.target.value)} inputMode="decimal" autoComplete="off" maxLength={10} required />
