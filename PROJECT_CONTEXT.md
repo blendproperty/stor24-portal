@@ -2,6 +2,7 @@
 
 - **Implementation:** Brett authorised enabling live counter sale recording. Added a main-only operational workflow using the existing protected production environment and deployment lock. It changes only `MERCHANDISE_POS_ENABLED`, verifies the currently deployed image, restarts that image, checks the running app and restores the preceding configuration if activation fails.
 - **Testing:** YAML validation and a disposable Linux fixture passed enablement, idempotent repeat, pause and automatic rollback while preserving an unrelated setting. The existing checkout, stock and audit transaction was already validated under PR #931. Protected checks for this configuration workflow remain pending.
+- **Release dependency:** The first PR #933 security run found the existing critical Windows `cross-spawn` advisory GHSA-ghv9-86vm-4v8m. Only the lockfile resolution changed, from 7.0.6 to 7.1.2 within the declared ESLint and foreground-child ranges. The repository audit passed with no advisories after the refresh. The protected check remains mandatory.
 - **Commit and push:** Candidate branch `codex/merchandise-pos-production-config-20261201`. GitHub records the exact reviewed head.
 - **Merge:** Pending protected checks.
 - **Deployment and configuration:** The named SSH account required normal sudo authentication. A local prompt was opened and was still waiting at this checkpoint. Production activation via the new workflow remains pending.
