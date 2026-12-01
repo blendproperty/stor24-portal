@@ -390,7 +390,7 @@ export const extendedGuides: WorkflowGuide[] = [
   ]),
   guide("merchandise-pos", "Record a counter merchandise sale", "Facility operations", "/pos/merchandise", "Merchandise POS", "Build a basket and record an approved store card payment.", [
     ["Check the store and find products", "Confirm the store shown under Products. Type the product name or scan a barcode and press Enter. Only available stock can be added to the sale.", "#pos-catalogue"],
-    ["Check quantities and the total", "Review the quantities and total in Current sale. If Catalogue preview is shown, use the existing store payment process. The preview does not take payments.", "#pos-basket"],
+    ["Select the unit and check the total", "Choose the unit linked to the sale, then review the quantities and total in Current sale. Every sale needs a unit at the selected store before card checkout.", "#pos-basket"],
     ["Record the approved terminal slip", "When recording is available, enter the transaction reference and amount after the store card terminal approves payment. Match the amount to Current sale before recording. If recording fails, check Recent sales and keep the slip for reconciliation before charging again.", "#pos-basket", undefined, "Record card sale updates actual stock. Review the steps without recording a practice sale."],
     ["Download the sale receipt", "Use Download receipt after recording or in Recent sales. Confirm the receipt and slip match. Recent sales only shows the selected store.", "#pos-history"],
   ]),
