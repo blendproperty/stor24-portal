@@ -19,7 +19,7 @@ const server = createServer((req, res) => {
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {});
-const base = `http://127.0.0.1:${server.address().port}`, writes = [], errors = [];
+const base = `http://127.0.0.1:${server.address().port}`, writes = [], errors = [], invitations = [];
 try {
   const page = await browser.newPage();
   page.on("pageerror", error => errors.push(error.message));
@@ -29,8 +29,13 @@ try {
     return route.fulfill({ json: { data: { ok: true } } });
   });
   await page.route("**/api/tenant/additional-access-people**", route => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { data: [] } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { data: [], emailInvitesAvailable: new URL(page.url()).searchParams.has("invites") } });
     writes.push(route.request().method());
+    const body = route.request().postDataJSON();
+    if (body.email) {
+      invitations.push(body);
+      return route.fulfill({ json: { data: { sent: true } } });
+    }
     return route.fulfill({ json: { data: { id: "test-person", name: "Second Person", status: "NOMINATED" } } });
   });
   await page.goto(base);
@@ -70,6 +75,15 @@ try {
   await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.getByText("Second Person", { exact: false })).toBeVisible();
   assert.deepEqual(writes, ["PATCH", "POST", "POST"]);
+  await expect(page.getByRole("button", { name: "Send photo invitation" })).toHaveCount(0);
+  await page.goto(base + "?tenant&invites");
+  await page.getByLabel("Full name").fill("Second Person");
+  await page.getByRole("button", { name: "Add person" }).click();
+  await page.getByLabel("Email for Second Person").fill("manager@example.invalid");
+  await page.getByRole("button", { name: "Send photo invitation" }).click();
+  await expect(page.getByRole("status")).toHaveText("Photo invitation sent to Second Person. The link expires in 24 hours.");
+  assert.deepEqual(invitations, [{ reservationId: "synthetic-booking", personId: "test-person", email: "manager@example.invalid" }]);
+  assert.deepEqual(writes, ["PATCH", "POST", "POST", "POST", "POST"]);
   assert.deepEqual(errors, []);
-  console.log("Additional access browser fixture: default-off, scoped controls, review and nomination passed.");
+  console.log("Additional access browser fixture: default-off, scoped controls, review, nomination and email invitation passed.");
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

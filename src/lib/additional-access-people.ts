@@ -3,15 +3,17 @@ import { tenantCustomerScope } from "@/lib/tenant-portal-security";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { decryptPhoto, encryptPhoto, normaliseFacialPhoto } from "@/lib/facial-photo-security";
-import { facilityWhere, type RequestScope } from "@/lib/scope";
+import { facilityWhere, type FacilityScope, type RequestScope } from "@/lib/scope";
 import { integrationEncryptionConfigured } from "@/lib/integrations/integration-secret-vault";
 import type { Prisma } from "@/generated/prisma/client";
+import { emailProvider, escapeEmailHtml } from "@/lib/email";
+import { tenantEmailHtml } from "@/lib/tenant-portal-auth";
 import { lockBooking, requireBookingEligible } from "@/lib/facial-photo-service";
 
 type Tenant = { organisationId: string; email: string; customerIds: string[] };
 
-async function booking(session: Tenant, reservationId: string) {
-  const result = await db.reservation.findFirst({
+async function booking(session: Tenant, reservationId: string, database: Prisma.TransactionClient = db) {
+  const result = await database.reservation.findFirst({
     where: { id: reservationId, customer: tenantCustomerScope(session), facility: { organisationId: session.organisationId }, status: { in: ["ACTIVE", "CONVERTED"] }, OR: [{ convertedTenancyId: null }, { convertedTenancy: { status: { notIn: ["CLOSED", "CANCELLED"] } } }] },
     select: { id: true, facilityId: true, customerId: true },
   });
@@ -62,6 +64,7 @@ export async function removeAdditionalAccessPerson(session: Tenant, reservationI
 
 const policySchema = z.object({
   enabled: z.literal(true),
+  allowEmailInvites: z.literal(true).optional(),
   version: z.string().trim().min(1).max(100),
   notice: z.string().trim().min(40).max(12000),
   consentLabel: z.string().trim().min(15).max(1000),
@@ -83,7 +86,7 @@ export function additionalPersonPolicy(organisationId: string) {
 export async function listAdditionalPeopleForStaff(scope: RequestScope, reservationId?: string) {
   return db.additionalAccessPerson.findMany({
     where: { status: { not: "REMOVED" }, ...(reservationId ? { reservationId } : {}), reservation: { facility: facilityWhere(scope) } },
-    select: { id: true, reservationId: true, name: true, status: true, photoVersion: true, expiresAt: true, reservation: { select: { facilityId: true, facility: { select: { name: true } }, unit: { select: { number: true } } } } },
+    select: { id: true, reservationId: true, name: true, status: true, photoVersion: true, photoFromInvite: true, expiresAt: true, reservation: { select: { facilityId: true, facility: { select: { name: true } }, unit: { select: { number: true } } } } },
     orderBy: { createdAt: "asc" }, take: 200,
   });
 }
@@ -117,7 +120,7 @@ export async function captureAdditionalPhoto(scope: RequestScope, input: { id: s
   } finally { bytes.fill(0); }
 }
 
-async function saveAdditionalPhoto(tx: Prisma.TransactionClient, scope: RequestScope, input: { id: string; version: number; policyHash: string; consent: boolean; identityConfirmed: boolean }, bytes: Buffer, policy: NonNullable<ReturnType<typeof additionalPersonPolicy>>) {
+async function saveAdditionalPhoto(tx: Prisma.TransactionClient, scope: FacilityScope & { userId: string | null }, input: { id: string; version: number; policyHash: string; consent: boolean }, bytes: Buffer, policy: NonNullable<ReturnType<typeof additionalPersonPolicy>>) {
   const candidate = await tx.additionalAccessPerson.findFirst({ where: { id: input.id, reservation: { facility: facilityWhere(scope) } }, select: { reservationId: true } });
   if (!candidate) throw new Error("NOT_FOUND");
   await lockBooking(tx, candidate.reservationId);
@@ -125,17 +128,18 @@ async function saveAdditionalPhoto(tx: Prisma.TransactionClient, scope: RequestS
   if (!person || person.status === "REMOVED" || person.photoVersion !== input.version) throw new Error("PHOTO_CHANGED");
   const currentPolicy = await requireAdditionalCollection(scope.organisationId, tx);
   if (currentPolicy.hash !== input.policyHash || !input.consent) throw new Error("PHOTO_CONSENT_REQUIRED");
-  if (!input.identityConfirmed) throw new Error("PHOTO_IDENTITY_REQUIRED");
+  const photoFromInvite = scope.userId === null;
+  if (photoFromInvite && (!currentPolicy.allowEmailInvites || currentPolicy.trialReservationId || !["NOMINATED", "REJECTED", "EXPIRED"].includes(person.status))) throw new Error("PHOTO_CHANGED");
   await requireAdditionalBookingEligible(tx, scope.organisationId, candidate.reservationId, currentPolicy);
   const version = person.photoVersion + 1, now = new Date();
   await tx.additionalAccessPerson.update({ where: { id: person.id }, data: {
-    photoVersion: version, status: "WAITING_REVIEW",
+    photoVersion: version, photoFromInvite, status: "WAITING_REVIEW",
     encryptedImage: encryptPhoto(bytes, `additional-person:${person.id}:photo:${version}`),
     imageSha256: createHash("sha256").update(bytes).digest("hex"), policyVersion: policy.version, policyHash: policy.hash,
     consentNotice: JSON.stringify(policy), consentAt: now, expiresAt: new Date(now.getTime() + policy.retentionHours * 3600000),
     reviewedAt: null, reviewedById: null, erasedAt: null,
   } });
-  await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: person.reservation.facilityId, actorId: scope.userId, action: "additional_access.photo_captured", entityType: "AdditionalAccessPerson", entityId: person.id, after: { version, policyHash: policy.hash, policyVersion: policy.version, consentPolicy: policy, consentAt: now.toISOString(), identityConfirmedByStaff: true } } });
+  await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: person.reservation.facilityId, actorId: scope.userId, action: "additional_access.photo_captured", entityType: "AdditionalAccessPerson", entityId: person.id, after: { version, policyHash: policy.hash, policyVersion: policy.version, consentPolicy: policy, consentAt: now.toISOString(), identityConfirmedByStaff: !photoFromInvite, source: photoFromInvite ? "EMAIL_INVITE" : "STAFF" } } });
 }
 
 function handoffHash(token: string) { return createHash("sha256").update(token).digest("hex"); }
@@ -158,15 +162,49 @@ export async function issueAdditionalPhotoHandoff(scope: RequestScope, id: strin
   return { token, expiresAt };
 }
 
+export async function emailAdditionalPhotoInvite(session: Tenant, reservationId: string, personId: string, rawEmail: string) {
+  const email = z.email().max(254).parse(rawEmail.trim().toLowerCase());
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60_000);
+  const link = new URL("/access/capture/" + token, process.env.APP_URL || "https://portal.stor24.co.za").href;
+  const handoff = await db.$transaction(async tx => {
+    await lockBooking(tx, reservationId);
+    const reservation = await booking(session, reservationId, tx);
+    const policy = await requireAdditionalCollection(session.organisationId, tx);
+    if (!policy.allowEmailInvites || policy.trialReservationId) throw new Error("PHOTO_INVITE_UNAVAILABLE");
+    await requireAdditionalBookingEligible(tx, session.organisationId, reservationId, policy);
+    const person = await tx.additionalAccessPerson.findFirst({ where: { id: personId, reservationId, status: { in: ["NOMINATED", "REJECTED", "EXPIRED"] } }, select: { photoVersion: true } });
+    if (!person) throw new Error("PHOTO_CHANGED");
+    await tx.additionalPhotoHandoff.deleteMany({ where: { personId, issuedById: null, usedAt: null } });
+    const invite = await tx.additionalPhotoHandoff.create({ data: { tokenHash: handoffHash(token), personId, photoVersion: person.photoVersion, organisationId: session.organisationId, facilityId: reservation.facilityId, expiresAt } });
+    await tx.auditEvent.create({ data: { organisationId: session.organisationId, facilityId: reservation.facilityId, action: "additional_access.email_invite_created", entityType: "AdditionalAccessPerson", entityId: personId, after: { reservationId, requestedByCustomerId: reservation.customerId, expiresAt: expiresAt.toISOString() } } });
+    return invite;
+  });
+  try {
+    await emailProvider().send({
+      to: email,
+      dlp: { organisationId: session.organisationId, resourceId: handoff.id, approvedRecipient: email },
+      subject: "STOR24 access photo invitation",
+      text: "You have been nominated to request access to a STOR24 unit. Use this private link to submit your own photo for staff review: " + link + "\n\nThe link expires in 24 hours. Please do not forward it. If you were not expecting it, ignore this email.",
+      html: tenantEmailHtml("Your access photo invitation", '<p>You have been nominated to request access to a STOR24 unit.</p><p><a href="' + escapeEmailHtml(link) + '">Submit your access photo</a></p><p>The link expires in 24 hours. Please do not forward it. If you were not expecting it, ignore this email.</p>'),
+    });
+  } catch {
+    await db.additionalPhotoHandoff.deleteMany({ where: { id: handoff.id, usedAt: null } });
+    throw new Error("PHOTO_INVITE_DELIVERY_FAILED");
+  }
+}
+
 export async function additionalPhotoHandoff(token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("PHOTO_CHANGED");
   const handoff = await db.additionalPhotoHandoff.findUnique({ where: { tokenHash: handoffHash(token) } });
   if (!handoff || handoff.usedAt || handoff.expiresAt <= new Date()) throw new Error("PHOTO_CHANGED");
   const policy = await requireAdditionalCollection(handoff.organisationId);
+  const emailInvite = handoff.issuedById === null;
+  if (emailInvite && (!policy.allowEmailInvites || policy.trialReservationId)) throw new Error("PHOTO_CHANGED");
   const person = await db.additionalAccessPerson.findFirst({ where: { id: handoff.personId, photoVersion: handoff.photoVersion, status: { in: ["NOMINATED", "REJECTED", "EXPIRED", "APPROVED"] }, reservation: { facilityId: handoff.facilityId, facility: { organisationId: handoff.organisationId } } }, select: { name: true, reservationId: true } });
   if (!person) throw new Error("PHOTO_CHANGED");
   await requireAdditionalBookingEligible(db, handoff.organisationId, person.reservationId, policy);
-  return { name: person.name, notice: policy.notice, consentLabel: policy.consentLabel, retentionHours: policy.retentionHours, policyHash: policy.hash };
+  return { emailInvite, name: person.name, notice: policy.notice, consentLabel: policy.consentLabel, retentionHours: policy.retentionHours, policyHash: policy.hash };
 }
 
 export async function captureAdditionalPhotoHandoff(token: string, input: { policyHash: string; consent: boolean; image: File }) {
@@ -181,14 +219,14 @@ export async function captureAdditionalPhotoHandoff(token: string, input: { poli
       if (!person) throw new Error("PHOTO_CHANGED");
       await lockBooking(tx, person.reservationId);
       await tx.$queryRaw`SELECT "id" FROM "AdditionalPhotoHandoff" WHERE "id" = ${handoff.id} FOR UPDATE`;
-      const current = await tx.additionalPhotoHandoff.findUniqueOrThrow({ where: { id: handoff.id } });
-      if (current.usedAt || current.expiresAt <= new Date()) throw new Error("PHOTO_CHANGED");
+      const current = await tx.additionalPhotoHandoff.findUnique({ where: { id: handoff.id } });
+      if (!current || current.usedAt || current.expiresAt <= new Date()) throw new Error("PHOTO_CHANGED");
       const policy = await requireAdditionalCollection(current.organisationId, tx);
       if (policy.hash !== input.policyHash) throw new Error("PHOTO_CONSENT_REQUIRED");
       const scope = { userId: current.issuedById, organisationId: current.organisationId, facilityIds: [current.facilityId], unrestrictedFacilities: false };
-      await saveAdditionalPhoto(tx, scope, { id: current.personId, version: current.photoVersion, policyHash: input.policyHash, consent: true, identityConfirmed: true }, bytes, policy);
+      await saveAdditionalPhoto(tx, scope, { id: current.personId, version: current.photoVersion, policyHash: input.policyHash, consent: true }, bytes, policy);
       await tx.additionalPhotoHandoff.update({ where: { id: current.id }, data: { usedAt: new Date() } });
-      await tx.auditEvent.create({ data: { organisationId: current.organisationId, facilityId: current.facilityId, actorId: current.issuedById, action: "additional_access.handoff_completed", entityType: "AdditionalAccessPerson", entityId: current.personId, after: { version: current.photoVersion + 1, customerConsent: true } } });
+      await tx.auditEvent.create({ data: { organisationId: current.organisationId, facilityId: current.facilityId, actorId: current.issuedById, action: "additional_access.handoff_completed", entityType: "AdditionalAccessPerson", entityId: current.personId, after: { version: current.photoVersion + 1, customerConsent: true, source: current.issuedById === null ? "EMAIL_INVITE" : "STAFF" } } });
     });
   } finally { bytes.fill(0); }
 }
@@ -208,7 +246,7 @@ export async function previewAdditionalPhoto(scope: RequestScope, id: string, ve
   });
 }
 
-export async function reviewAdditionalPhoto(scope: RequestScope, id: string, version: number, decision: "APPROVE" | "REJECT") {
+export async function reviewAdditionalPhoto(scope: RequestScope, id: string, version: number, decision: "APPROVE" | "REJECT", identityConfirmed = false) {
   await db.$transaction(async tx => {
     const candidate = await tx.additionalAccessPerson.findFirst({ where: { id, reservation: { facility: facilityWhere(scope) } }, select: { reservationId: true } });
     if (!candidate) throw new Error("NOT_FOUND");
@@ -217,9 +255,10 @@ export async function reviewAdditionalPhoto(scope: RequestScope, id: string, ver
     const policy = additionalPersonPolicy(scope.organisationId);
     if (!person || person.status !== "WAITING_REVIEW" || person.photoVersion !== version || !person.encryptedImage || !person.expiresAt || person.expiresAt <= new Date() || !policy || policy.hash !== person.policyHash) throw new Error("PHOTO_CHANGED");
     await requireAdditionalBookingEligible(tx, scope.organisationId, person.reservationId, policy);
+    if (decision === "APPROVE" && person.photoFromInvite && !identityConfirmed) throw new Error("PHOTO_INVITE_IDENTITY_REQUIRED");
     if (decision === "APPROVE" && !await tx.auditEvent.findFirst({ where: { organisationId: scope.organisationId, actorId: scope.userId, entityId: id, action: "additional_access.photo_previewed", after: { path: ["version"], equals: version } } })) throw new Error("PHOTO_PREVIEW_REQUIRED");
     await tx.additionalAccessPerson.update({ where: { id }, data: { status: decision === "APPROVE" ? "APPROVED" : "REJECTED", reviewedAt: new Date(), reviewedById: scope.userId, ...(decision === "REJECT" ? { encryptedImage: null, erasedAt: new Date() } : {}) } });
-    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: person.reservation.facilityId, actorId: scope.userId, action: `additional_access.photo_${decision.toLowerCase()}`, entityType: "AdditionalAccessPerson", entityId: id, after: { version, providerState: "NOT_CONNECTED" } } });
+    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: person.reservation.facilityId, actorId: scope.userId, action: `additional_access.photo_${decision.toLowerCase()}`, entityType: "AdditionalAccessPerson", entityId: id, after: { version, providerState: "NOT_CONNECTED", identityConfirmedByStaff: decision === "APPROVE" && (identityConfirmed || !person.photoFromInvite) } } });
   });
 }
 

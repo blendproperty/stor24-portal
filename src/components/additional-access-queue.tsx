@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 
-type Person = { id: string; reservationId: string; name: string; status: string; photoVersion: number; expiresAt: string | null; facilityId: string; facilityName: string; unitNumber: string };
+type Person = { id: string; reservationId: string; name: string; status: string; photoVersion: number; photoFromInvite?: boolean; expiresAt: string | null; facilityId: string; facilityName: string; unitNumber: string };
 type Policy = { hash: string; notice: string; consentLabel: string; retentionHours: number; trialReservationId?: string };
 
 export function AdditionalAccessQueue({ people, policy, manageableFacilities }: { people: Person[]; policy: Policy | null; manageableFacilities: string[] | null }) {
@@ -36,9 +36,11 @@ export function AdditionalAccessQueue({ people, policy, manageableFacilities }: 
     finally { setBusy(false); }
   }
   async function review(person: Person, decision: "APPROVE" | "REJECT") {
+    const needsIdCheck = decision === "APPROVE" && person.photoFromInvite;
+    if (needsIdCheck && !window.confirm("I checked this person’s original ID in person and matched it to the submitted photo.")) return;
     setBusy(true); setMessage("");
     try {
-      const response = await fetch(`/api/v1/access/additional-people?${new URLSearchParams({ id: person.id, version: String(person.photoVersion), decision })}`, { method: "PATCH" });
+      const response = await fetch(`/api/v1/access/additional-people?${new URLSearchParams({ id: person.id, version: String(person.photoVersion), decision, ...(needsIdCheck ? { identityConfirmed: "true" } : {}) })}`, { method: "PATCH" });
       const result = await response.json(); if (!response.ok) throw new Error(result.error);
       setMessage(decision === "APPROVE" ? "Photo reviewed. Hikvision access is not active." : "Photo rejected and removed.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not save review."); }
@@ -69,7 +71,7 @@ export function AdditionalAccessQueue({ people, policy, manageableFacilities }: 
   }
   return <section className="panel panel-spacious face-additional">
     <h2>Additional people</h2>
-    <p>Customers nominate people against their booking. Each person must be present to read the notice and consent. Photo review does not activate Hikvision access.</p>
+    <p>Customers nominate people against their booking. Each person reads the notice and gives their own consent. Check original ID before approving an emailed photo. Photo review does not activate Hikvision access.</p>
     {!policy && <p>Additional-person photo collection is unavailable until its separate policy is configured.</p>}
     {policy?.trialReservationId && <p>Photo-only trial for one test booking. This does not enable Hikvision access.</p>}
     {message && <p role="status">{message}</p>}
