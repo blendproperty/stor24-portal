@@ -1,3 +1,13 @@
+## 2026-12-01 — Live merchandise card-sale recording enabled
+
+- **Implementation:** Brett authorised activation of recording card sales already approved on the physical store terminal. The deployed checkout, stock and receipt implementation remains PR #931.
+- **Testing:** The deployed image had already passed the browser and database checks recorded below. The activation script checked the current image, its container health and the POS setting inside the running app. A disposable fixture exercised the alternative configuration workflow's enable, repeat, pause and rollback paths.
+- **Commit and push:** Activation was a production settings change. This evidence updates the release record in PR #932. The deployed code and candidate context were verified on remote main at `4099cbec90a972ce96bc0ab0720b40d845154e70`.
+- **Merge:** No application code merge was needed to activate the setting. The alternative configuration workflow in PR #933 was superseded by the authenticated direct change.
+- **Deployment and configuration:** At 07:24 SAST, Brett authenticated the named `stor24-admin` sudo session. It set `MERCHANDISE_POS_ENABLED=true`, recreated only the app service on its existing image and exited successfully. The running container confirmed the true value. No changes to the payment provider, staff roles or the tenant billing hold were made.
+- **Live production verification:** The restarted app and database reported healthy over both the server-local and public health endpoints. The public POS route preserved the target through staff sign-in. No production charge, sale, stock movement or receipt was created as part of activation.
+- **Outstanding:** A real counter sale and receipt, stock ledger and settlement reconciliation, end-to-end workstation and staff acceptance, returns, VAT/receipt treatment and MRI remain open in issue #55. The separate Windows `cross-spawn` dependency advisory uncovered by the fallback PR is tracked independently of activation. Its candidate lockfile refresh was not deployed.
+
 ## 2026-12-01 — Standalone merchandise counter deployed
 
 - **Implementation:** The separate merchandise terminal opens at `/pos/merchandise` without the staff dashboard. It has an installable browser app identity, full screen, product tiles, barcode input, a running total and per-product remaining counts. Basket changes update the display immediately. A recorded card sale commits the shared stock deduction and audit together. The previous URL redirects to the counter.
