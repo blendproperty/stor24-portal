@@ -1065,6 +1065,7 @@ model AdditionalAccessPerson {
   name          String
   status        String @default("NOMINATED")
   photoVersion  Int @default(0)
+  photoFromInvite Boolean @default(false)
   encryptedImage String?
   imageSha256   String?
   policyVersion String?
@@ -1087,7 +1088,7 @@ model AdditionalPhotoHandoff {
   tokenHash    String @unique
   personId     String
   photoVersion Int
-  issuedById   String
+  issuedById   String?
   organisationId String
   facilityId   String
   expiresAt    DateTime

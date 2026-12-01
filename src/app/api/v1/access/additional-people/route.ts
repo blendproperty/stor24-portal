@@ -34,7 +34,7 @@ export async function PATCH(request: Request) {
     if (!sameOrigin(request)) throw new Error("FORBIDDEN");
     const scope = await requirePermissionScope("access.manage"), url = new URL(request.url), decision = url.searchParams.get("decision");
     if (decision !== "APPROVE" && decision !== "REJECT") throw new Error("PHOTO_CHANGED");
-    await reviewAdditionalPhoto(scope, url.searchParams.get("id") ?? "", Number(url.searchParams.get("version")), decision);
+    await reviewAdditionalPhoto(scope, url.searchParams.get("id") ?? "", Number(url.searchParams.get("version")), decision, url.searchParams.get("identityConfirmed") === "true");
     return Response.json({ data: { reviewed: true } }, { headers: tenantPrivateHeaders });
   } catch (error) { return facialPhotoError(error); }
 }

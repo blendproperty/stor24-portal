@@ -3,7 +3,7 @@
 import { useState } from "react";
 import "@/styles/facial-access.css";
 
-export function AdditionalPhotoCapture({ token, details }: { token: string; details: { name: string; notice: string; consentLabel: string; retentionHours: number; policyHash: string } }) {
+export function AdditionalPhotoCapture({ token, details }: { token: string; details: { emailInvite?: boolean; name: string; notice: string; consentLabel: string; retentionHours: number; policyHash: string } }) {
   const [file, setFile] = useState<File | null>(null), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [error, setError] = useState("");
   async function submit(form: HTMLFormElement) {
     if (!file) return;
@@ -19,7 +19,7 @@ export function AdditionalPhotoCapture({ token, details }: { token: string; deta
   }
   return <main className="tenant-card face-tenant" style={{ maxWidth: 650, margin: "2rem auto" }}>
     <h1>Photograph for {details.name}</h1>
-    {done ? <p role="status">Your photo was saved for staff review. This has not activated door access. Please hand the tablet back to staff.</p> : <form onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
+    {done ? <p role="status">Your photo was saved for staff review. This has not activated door access. {details.emailInvite ? "The store will confirm the next steps." : "Please hand the tablet back to staff."}</p> : <form onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
       <p>This step is for {details.name} only. Please read the notice and choose whether to provide your own photograph.</p>
       <p>{details.notice}</p>
       <p>Photo retention: up to {details.retentionHours} hours.</p>

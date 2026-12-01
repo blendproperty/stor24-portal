@@ -1,8 +1,9 @@
 import { requireTenantSession, tenantRateLimit } from "@/lib/tenant-portal-auth";
 import { tenantPrivateHeaders } from "@/lib/tenant-portal-response";
 import { sameOrigin } from "@/lib/request-security";
+import { z } from "zod";
 import { facialPhotoError } from "@/lib/facial-photo-response";
-import { listAdditionalAccessPeople, nominateAdditionalAccessPerson, removeAdditionalAccessPerson } from "@/lib/additional-access-people";
+import { additionalPersonPolicy, emailAdditionalPhotoInvite, listAdditionalAccessPeople, nominateAdditionalAccessPerson, removeAdditionalAccessPerson } from "@/lib/additional-access-people";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const session = await requireTenantSession();
-    return Response.json({ data: await listAdditionalAccessPeople(session, new URL(request.url).searchParams.get("reservationId") ?? "") }, { headers: tenantPrivateHeaders });
+    const policy = additionalPersonPolicy(session.organisationId);
+    return Response.json({ data: await listAdditionalAccessPeople(session, new URL(request.url).searchParams.get("reservationId") ?? ""), emailInvitesAvailable: Boolean(policy?.allowEmailInvites && !policy.trialReservationId) }, { headers: tenantPrivateHeaders });
   } catch (error) { return facialPhotoError(error); }
 }
 
@@ -32,6 +34,13 @@ export async function POST(request: Request) {
     }
     let data: unknown;
     try { data = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new Error("PERSON_INVALID"); }
+    if (data && typeof data === "object" && "email" in data) {
+      const input = z.object({ reservationId: z.string().min(1).max(100), personId: z.string().min(1).max(100), email: z.email().max(254) }).safeParse(data);
+      if (!input.success) throw new Error("PHOTO_INVITE_INVALID");
+      if (await tenantRateLimit("additional-photo-email:" + session.organisationId + ":" + session.email.toLowerCase(), 10, 60 * 60_000)) throw new Error("PHOTO_INVITE_RATE_LIMITED");
+      await emailAdditionalPhotoInvite(session, input.data.reservationId, input.data.personId, input.data.email);
+      return Response.json({ data: { sent: true } }, { status: 201, headers: tenantPrivateHeaders });
+    }
     if (!data || typeof data !== "object" || !("reservationId" in data) || !("name" in data) || typeof data.reservationId !== "string" || typeof data.name !== "string") throw new Error("PERSON_INVALID");
     return Response.json({ data: await nominateAdditionalAccessPerson(session, data.reservationId, data.name) }, { status: 201, headers: tenantPrivateHeaders });
   } catch (error) { return facialPhotoError(error); }

@@ -8,7 +8,7 @@ import { db } from "../../src/lib/db";
 import { confirmReservationMoveIn, getReservationMoveInReadiness } from "../../src/lib/reservation-move-in";
 import { facialPhotoPolicy } from "../../src/lib/facial-photo-security";
 import { submitTenantPhoto, tenantPhotoStatus, withdrawTenantPhoto, listFacialPhotos, previewFacialPhoto, reviewFacialPhoto, expireFacialPhotos } from "../../src/lib/facial-photo-service";
-import { additionalPersonPolicy, additionalPhotoHandoff, captureAdditionalPhoto, captureAdditionalPhotoHandoff, issueAdditionalPhotoHandoff, listAdditionalAccessPeople, nominateAdditionalAccessPerson, previewAdditionalPhoto, removeAdditionalAccessPerson, reviewAdditionalPhoto, withdrawAdditionalPhoto } from "../../src/lib/additional-access-people";
+import { additionalPersonPolicy, additionalPhotoHandoff, captureAdditionalPhoto, captureAdditionalPhotoHandoff, emailAdditionalPhotoInvite, issueAdditionalPhotoHandoff, listAdditionalAccessPeople, nominateAdditionalAccessPerson, previewAdditionalPhoto, removeAdditionalAccessPerson, reviewAdditionalPhoto, withdrawAdditionalPhoto } from "../../src/lib/additional-access-people";
 import { startTenantChallenge, tenantSessionForToken, verifyTenantChallenge } from "../../src/lib/tenant-portal-auth";
 
 test("isolated PostgreSQL private facial photo lifecycle", async t => {
@@ -134,6 +134,76 @@ test("isolated PostgreSQL private facial photo lifecycle", async t => {
       assert.equal(await db.biometricEnrollment.count({ where: { customerId: f.customer.id } }), 0);
       delete process.env.ADDITIONAL_ACCESS_POLICIES_JSON;
     });
+
+    await t.test("emailed photo invites are single-use, scoped and require staff identity verification", async () => {
+      const f = await fixture(), other = await fixture();
+      const person = await nominateAdditionalAccessPerson(f.session, f.reservation.id, "Warehouse Manager");
+      const policy = { enabled: true, version: "ci-invite", notice: "Synthetic remote capture notice for isolated CI only, never a production policy.", consentLabel: "I agree to the synthetic photo test", approvalReference: "CI", retentionHours: 24 };
+      const policyEnv = process.env.ADDITIONAL_ACCESS_POLICIES_JSON;
+      const mailEnv = { AUTH_SECRET: process.env.AUTH_SECRET, EMAIL_PROVIDER: process.env.EMAIL_PROVIDER, RESEND_API_KEY: process.env.RESEND_API_KEY, EMAIL_FROM: process.env.EMAIL_FROM, APP_URL: process.env.APP_URL };
+      Object.assign(process.env, { AUTH_SECRET: "synthetic-only-invite-auth-secret-20261201", EMAIL_PROVIDER: "resend", RESEND_API_KEY: "synthetic", EMAIL_FROM: "Synthetic <test@example.invalid>", APP_URL: "https://portal.stor24.co.za" });
+      const sent: { to: string; token: string }[] = [];
+      let deliveryFails = false;
+      const transport = t.mock.method(globalThis, "fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const mail = JSON.parse(String(init?.body));
+        sent.push({ to: mail.to, token: mail.text.match(/\/access\/capture\/([A-Za-z0-9_-]{43})/)?.[1] ?? "" });
+        return Response.json({ id: "synthetic" }, { status: deliveryFails ? 503 : 200 });
+      });
+      const recipient = "manager@example.invalid";
+      const invite = () => emailAdditionalPhotoInvite(f.session, f.reservation.id, person.id, recipient);
+      try {
+        process.env.ADDITIONAL_ACCESS_POLICIES_JSON = JSON.stringify({ [f.org.id]: policy });
+        await assert.rejects(invite(), /PHOTO_INVITE_UNAVAILABLE/);
+        process.env.ADDITIONAL_ACCESS_POLICIES_JSON = JSON.stringify({ [f.org.id]: { ...policy, allowEmailInvites: true } });
+        await assert.rejects(emailAdditionalPhotoInvite(other.session, f.reservation.id, person.id, recipient), /TENANT_NOT_FOUND/);
+        const unrelated = await nominateAdditionalAccessPerson(other.session, other.reservation.id, "Someone Else");
+        await assert.rejects(emailAdditionalPhotoInvite(f.session, f.reservation.id, unrelated.id, recipient), /PHOTO_CHANGED/);
+        assert.equal(sent.length, 0);
+
+        deliveryFails = true;
+        await assert.rejects(invite(), /PHOTO_INVITE_DELIVERY_FAILED/);
+        await assert.rejects(additionalPhotoHandoff(sent[0].token), /PHOTO_CHANGED/);
+        deliveryFails = false;
+        await invite();
+        const first = sent[1].token;
+        assert.equal(sent[1].to, recipient);
+        assert.equal((await additionalPhotoHandoff(first)).emailInvite, true);
+        await invite();
+        await assert.rejects(additionalPhotoHandoff(first), /PHOTO_CHANGED/);
+
+        const token = sent[2].token;
+        const view = await additionalPhotoHandoff(token);
+        assert.equal(view.name, "Warehouse Manager");
+        const upload = { policyHash: view.policyHash, consent: true, image: f.upload.image };
+        await assert.rejects(captureAdditionalPhotoHandoff(token, { ...upload, consent: false }), /PHOTO_CONSENT_REQUIRED/);
+        const results = await Promise.allSettled([captureAdditionalPhotoHandoff(token, upload), captureAdditionalPhotoHandoff(token, upload)]);
+        assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+        await assert.rejects(additionalPhotoHandoff(token), /PHOTO_CHANGED/);
+        const photo = await db.additionalAccessPerson.findUniqueOrThrow({ where: { id: person.id } });
+        assert.equal(photo.status, "WAITING_REVIEW");
+        assert.equal(photo.photoFromInvite, true);
+        assert.ok(photo.encryptedImage);
+        await previewAdditionalPhoto(f.scope, person.id, 1);
+        await assert.rejects(reviewAdditionalPhoto(f.scope, person.id, 1, "APPROVE"), /PHOTO_INVITE_IDENTITY_REQUIRED/);
+        await reviewAdditionalPhoto(f.scope, person.id, 1, "APPROVE", true);
+        assert.equal(await db.biometricEnrollment.count({ where: { customerId: f.customer.id } }), 0);
+
+        const cancelled = await nominateAdditionalAccessPerson(f.session, f.reservation.id, "Cancelled Person");
+        await emailAdditionalPhotoInvite(f.session, f.reservation.id, cancelled.id, recipient);
+        await removeAdditionalAccessPerson(f.session, f.reservation.id, cancelled.id);
+        await assert.rejects(additionalPhotoHandoff(sent[3].token), /PHOTO_CHANGED/);
+        const expired = await nominateAdditionalAccessPerson(f.session, f.reservation.id, "Expired Person");
+        await emailAdditionalPhotoInvite(f.session, f.reservation.id, expired.id, recipient);
+        await db.additionalPhotoHandoff.updateMany({ where: { personId: expired.id }, data: { expiresAt: new Date(0) } });
+        await assert.rejects(additionalPhotoHandoff(sent[4].token), /PHOTO_CHANGED/);
+      } finally {
+        transport.mock.restore();
+        for (const [name, value] of Object.entries({ ...mailEnv, ADDITIONAL_ACCESS_POLICIES_JSON: policyEnv })) {
+          if (value === undefined) delete process.env[name]; else process.env[name] = value;
+        }
+      }
+    });
+
     await t.test("unpaid photo trial is confined to one signed BlendSign tenancy and expires", async () => {
       const f = await fixture();
       const another = await db.reservation.create({ data: { facilityId: f.facility.id, customerId: f.customer.id, unitId: f.unit.id, quotedRate: 100, intendedMoveIn: new Date(), status: "ACTIVE" } });
