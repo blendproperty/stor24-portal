@@ -81,7 +81,7 @@ const navigation = [
   { group: "Facility operations", href: "/access", label: "Facial access", icon: ShieldCheck },
   { group: "Facility operations", href: MIDPOINT_JOB_CARD_PAGE, label: "Midpoint job cards", icon: Building2 },
   { group: "Facility operations", href: "/operations", label: "Operations", icon: Building2 },
-  { group: "Facility operations", href: "/operations/merchandise/pos", label: "Merchandise POS", icon: CreditCard },
+  { group: "Facility operations", href: "/pos/merchandise", label: "Merchandise POS", icon: CreditCard },
   { group: "Facility operations", href: "/operations/merchandise", label: "Merchandise", icon: PackageOpen },
   { group: "Finance", href: "/insurance", label: "Insurance", icon: ShieldCheck },
   { group: "Finance", href: "/adjustments", label: "Adjustments", icon: SlidersHorizontal },
@@ -106,7 +106,7 @@ export function AppShell({ children, session, facilityLabel = "Your facilities",
   const router = useRouter();
   const [signOutError, setSignOutError] = useState("");
   const publicPage = pathname === "/mfa-setup" || pathname === "/login" || pathname === "/forgot-password" || pathname.startsWith("/reset-password/") || pathname.startsWith("/invite/") || pathname.startsWith("/setup/");
-  if (publicPage || pathname.startsWith("/access/capture/") || pathname === "/booking-price-review" || pathname === "/privacy" || pathname === "/paia" || pathname === "/my" || pathname.startsWith("/my/")) return children;
+  if (publicPage || pathname === "/pos/merchandise" || pathname.startsWith("/access/capture/") || pathname === "/booking-price-review" || pathname === "/privacy" || pathname === "/paia" || pathname === "/my" || pathname.startsWith("/my/")) return children;
 
   async function signOut() {
     setSignOutError("");

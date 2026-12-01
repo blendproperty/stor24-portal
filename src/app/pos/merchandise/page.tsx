@@ -1,10 +1,9 @@
 import { MerchandisePos } from "@/components/merchandise-pos";
-import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
 import { merchandisePosEnabled, posSaleSelect, serializePosSale } from "@/lib/merchandise-pos";
 import { facilityWhere, requirePermissionScope } from "@/lib/scope";
 
-export const metadata = { title: "Merchandise POS" };
+export const metadata = { title: "Merchandise POS", manifest: "/merchandise-pos.webmanifest" };
 
 export default async function MerchandisePosPage() {
   const scope = await requirePermissionScope("inventory.manage");
@@ -16,7 +15,7 @@ export default async function MerchandisePosPage() {
       products: {
         where: { organisationId: scope.organisationId, active: true },
         orderBy: { name: "asc" },
-        select: { id: true, name: true, sku: true, category: true, barcode: true, sellingPrice: true, quantityOnHand: true, quantityReserved: true },
+        select: { id: true, name: true, sku: true, category: true, barcode: true, imageUrl: true, sellingPrice: true, quantityOnHand: true, quantityReserved: true },
       },
       merchandisePosSales: {
         where: { organisationId: scope.organisationId },
@@ -26,15 +25,12 @@ export default async function MerchandisePosPage() {
       },
     },
   });
-  return <div className="page-stack">
-    <PageHeader eyebrow="Facility operations" title="Merchandise POS" description="Record a walk-in sale of packing supplies and accessories." />
-    <MerchandisePos enabled={merchandisePosEnabled()} facilities={facilities.map(facility => ({
+  return <MerchandisePos enabled={merchandisePosEnabled()} facilities={facilities.map(facility => ({
       id: facility.id,
       name: facility.name,
       products: facility.products.map(({ sellingPrice, quantityOnHand, quantityReserved, ...product }) => ({
         ...product, unitPrice: sellingPrice.toFixed(2), available: Math.max(0, quantityOnHand - quantityReserved),
       })),
       sales: facility.merchandisePosSales.map(serializePosSale),
-    }))} />
-  </div>;
+    }))} />;
 }
