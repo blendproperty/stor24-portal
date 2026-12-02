@@ -181,3 +181,18 @@ export async function fetchBlendSignSigningSession(envelopeId: string) {
   if (session.envelopeId !== envelopeId || !Array.isArray(session.signers)) throw new Error("BLENDSIGN_SESSION_INVALID");
   return { ...session, signers: session.signers.map(signer => ({ ...signer, signingUrl: signer.signingUrl ? absoluteBlendSignUrl(base, signer.signingUrl) : null })) };
 }
+
+export async function closeBlendSignForPaperAgreement(envelopeId: string, tenancyId: string) {
+  const base = process.env.BLENDSIGN_BASE_URL?.replace(/\/$/, "");
+  const apiKey = process.env.BLENDSIGN_API_KEY;
+  if (!base || !apiKey) throw new Error("PAPER_SIGNING_CLOSE_UNAVAILABLE");
+  const response = await fetch(`${base}/api/v1/envelopes/${encodeURIComponent(envelopeId)}/paper-agreement`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+    body: JSON.stringify({ tenancyId }),
+    signal: AbortSignal.timeout(6000),
+  }).catch(() => { throw new Error("PAPER_SIGNING_CLOSE_UNAVAILABLE"); });
+  if (response.status === 409) throw new Error("PAPER_ELECTRONIC_SIGNATURE_REVIEW");
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.envelopeId !== envelopeId || result.status !== "VOIDED") throw new Error("PAPER_SIGNING_CLOSE_UNAVAILABLE");
+}

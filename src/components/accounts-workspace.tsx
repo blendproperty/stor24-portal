@@ -485,8 +485,12 @@ export function AccountsWorkspace({
                   </strong>
                 </div>
               </div>
-              {selected.tenancy?.status === "DRAFT" && selected.tenancy.documents.filter(d => ["BLENDSIGN", "PAPER"].includes(d.provider ?? "") && !d.signedAt && !["SIGNED", "CANCELLED", "DECLINED", "EXPIRED", "VOIDED"].includes(d.status)).slice(0, 1).map(d => (
-                <div className="account-actions" key={d.id}><Link className="button button-primary" href={`/operations/lease-signing?document=${encodeURIComponent(d.id)}`}>{d.provider === "PAPER" ? "Upload signed agreement" : "Review and sign now"}</Link><p>Complete the agreement during this visit or call.</p></div>
+              {selected.tenancy?.status === "DRAFT" && selected.tenancy.documents.filter(d => ["BLENDSIGN", "PAPER"].includes(d.provider ?? "") && !d.signedAt && !["SIGNED", "CANCELLED"].includes(d.status) && (!["DECLINED", "EXPIRED", "VOIDED"].includes(d.status) || (d.provider === "BLENDSIGN" && d.externalId))).slice(0, 1).map(d => (
+                <div className="account-actions" key={d.id}>
+                  {!["DECLINED", "EXPIRED", "VOIDED"].includes(d.status) && <Link className="button button-primary" href={`/operations/lease-signing?document=${encodeURIComponent(d.id)}`}>{d.provider === "PAPER" ? "Upload signed agreement" : "Review and sign now"}</Link>}
+                  {d.provider === "BLENDSIGN" && d.externalId && <Link className="button button-secondary" href={`/operations/lease-signing?document=${encodeURIComponent(d.id)}&mode=paper`}>Upload signed paper agreement</Link>}
+                  <p>Complete the agreement during this visit or call.</p>
+                </div>
               ))}
               {selected.tenancy?.documents.some(
                 (document) => document.status === "SIGNED",

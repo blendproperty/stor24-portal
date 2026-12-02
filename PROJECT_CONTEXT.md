@@ -1,3 +1,11 @@
+## 2026-12-02 — Upload signed paper agreements to existing draft leases
+
+- **Implementation** adds an Accounts action for an existing draft with an attached unsigned BlendSign request. Staff can confirm the customer and unit, upload the signed PDF, and continue to payment and account. The portal saves the PDF against the same document after BlendSign confirms closure of its unsigned request. It retains the envelope reference for audit and protects the scan against subsequent provider events.
+- **Testing** passed TypeScript, nine focused signing, PDF, charge and account checks, isolated PostgreSQL signing and handover tests, and Chromium at 1440, 390 and 320 pixels. The database tests verified same-record storage, scoped access, electronic-signature refusal, duplicate submissions and late provider completion. Browser checks covered the direct paper form and switching back to electronic signing.
+- **Commit and push** use branch `codex/stor24-paper-existing-lease-20261202`. **Merge** is pending protected checks.
+- **Deployment and configuration** depend on BlendSign PR #20 deploying first. The portal carries no new environment settings or migrations for this change.
+- **Live production verification** is pending read-only confirmation on the existing Unit 075 draft after release. Customer scan upload and staff acceptance remain open. Prior finance, signing provider, data, retention, training and approval gates remain in effect.
+
 ## 2026-12-02 — Paper agreement release and invoice issuer follow-up
 
 - **Implementation:** The deployed release offers the paper agreement PDF option and the staff-triggered invoice delivery flow. The follow-up keeps the verified legal issuer, registration, VAT number and invoicing address in the store's invoice banking profile. Invoice PDFs and emails use these details instead of the legacy Store information record. The saved send fingerprint binds the issuer as well as the bank account. Missing issuer details or a changed issuer keep previously saved PDFs on the Finance review path.
