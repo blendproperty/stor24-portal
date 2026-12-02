@@ -1,3 +1,13 @@
+## 2026-12-02 — Midpoint invoice review and payment follow-up
+
+- **Implementation:** Revised the private Midpoint invoice review copy with the STOR24 Nedbank account from the bank confirmation and removed the sample administration fee. The worked example shows R1,200.00 storage rental excluding VAT, R180.00 VAT and R1,380.00 total. The sample customer and EFT reference remain fictional. No banking values are embedded in source.
+- **Implementation:** After successful Accounts payment capture or confirmed replay, staff with billing view and document-send access at that store see Review invoices to email. It opens the same account's saved monthly invoices. Staff choose the invoice and confirm the customer's written request before the existing audited email action. Payment capture does not initiate an invoice send or create an invoice. STOR24's published terms provide for sending invoices on written request.
+- **Testing:** Rendered and visually checked the one-page A4 review PDF. Browser tests covered lost-response payment retry, correct account link, out-of-scope hiding, scoped invoice preselection, unknown account handling and explicit PDF delivery. Eighteen focused account, billing and signing tests passed. TypeScript and scoped lint passed.
+- **Commit and push:** Draft PR #948 tracks the exact candidate on `codex/stor24-paper-agreement-invoice-20261202`.
+- **Merge:** Pending review and protected checks.
+- **Deployment and configuration:** Pending. The bank details in the private review copy were not written to the production facility profile. Confirm the approved EFT reference and banking profile before customer delivery. Existing billing and provider gates apply.
+- **Live production verification:** Pending. No customer invoice was sent. The staff counter rehearsal, Finance PDF approval and controlled inbox receipt remain open.
+
 ## 2026-12-02 — Walk-in signed paper agreements and invoice PDF review
 
 - **Implementation:** Added Upload a signed paper agreement to the single-unit staff Move in workflow. Staff check the displayed customer and unit, attest that all required parties signed and save one complete static PDF. STOR24 preserves the original scan and its SHA-256, records the operator and advances the lease to the payment and handover checks. The approved phone, identity, photo, payment, separate debit-order mandate and key-handover checks continue to apply where relevant. Existing BlendSign envelopes retain their own signing workflow.

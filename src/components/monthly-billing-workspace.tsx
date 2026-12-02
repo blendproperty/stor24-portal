@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { currentBillingPeriod, nextBillingPeriod, type BillingPlan, type BillingLine } from "@/lib/monthly-billing-policy";
 
 type Account = { id: string; accountNumber: string; customer: { email: string | null; companyName: string | null; firstName: string | null; lastName: string | null }; tenancy: { facilityId: string; facility: { name: string }; status: string } | null };
@@ -17,7 +17,7 @@ type MultiPreview = { periods: string[]; bills: Array<{ lines: BillingLine[]; to
 type BatchReview = { accountId: string; draft: (Preview & { period: string; accountNumber: string }) | null; error: string | null };
 type BatchResult = { accountId: string; posted: { invoiceNumber: string } | null; error: string | null };
 type PlanHistory={versions:Array<{recordNumber:number;kind:string;recordedAt:string;sourcePlanUpdatedAt:string|null;actorId:string|null;plan:BillingPlan;hash:string}>;nextBefore:number|null;coverage:string};
-export function MonthlyBillingWorkspace() {
+export function MonthlyBillingWorkspace({ initialAccountId }: { initialAccountId?: string } = {}) {
   const [batchIds, setBatchIds] = useState<string[]>([]);
   const [batchReview, setBatchReview] = useState<BatchReview[] | null>(null);
   const [batchResult, setBatchResult] = useState<BatchResult[] | null>(null);
@@ -44,15 +44,27 @@ export function MonthlyBillingWorkspace() {
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<{ documentId: string; invoiceNumber: string } | null>(null);
   const [invoices, setInvoices] = useState<{ id: string; externalId: string; pdfAvailable?: boolean }[]>([]);
-  useEffect(() => { request("/api/v1/billing/monthly").then(setAccounts).catch(e => setError(e.message)); }, []);
   function edit(next: BillingPlan) { setBatchReview(null); setBatchConfirmed(false); setMulti(null); setMultiConfirmed(false); setNextPreview(null); setPlan(next); setApproved(false); setPreview(null); setReviewed(false); setResult(null); }
-  async function select(id: string) {
+  const select = useCallback(async (id: string, availableAccounts: Account[]) => {
     setHistory(null);
     setAccountId(id); setMulti(null); setMultiConfirmed(false); setNotice(""); setDraft(null); setDraftConfirmed(false); setScheduleDate(""); setNextPreview(null); setPreview(null); setResult(null); setReviewed(false); setApproved(false); setPlan(blankPlan()); setInvoices([]);
     if (!id) return;
     setBusy(true); setError("");
-    try { const selected = accounts.find(item => item.id === id); const [saved, schedule] = await Promise.all([request(`/api/v1/billing/monthly?accountId=${encodeURIComponent(id)}`), selected?.tenancy?.facilityId ? request(`/api/v1/billing/invoice-schedule?facilityId=${encodeURIComponent(selected.tenancy.facilityId)}`) : Promise.resolve(null)]); setPlan(saved.plan || blankPlan()); setApproved(Boolean(saved.plan)); setInvoices(saved.invoices); setScheduleDate(schedule?.date || ""); } catch(e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
+    try { const selected = availableAccounts.find(item => item.id === id); const [saved, schedule] = await Promise.all([request(`/api/v1/billing/monthly?accountId=${encodeURIComponent(id)}`), selected?.tenancy?.facilityId ? request(`/api/v1/billing/invoice-schedule?facilityId=${encodeURIComponent(selected.tenancy.facilityId)}`) : Promise.resolve(null)]); setPlan(saved.plan || blankPlan()); setApproved(Boolean(saved.plan)); setInvoices(saved.invoices); setScheduleDate(schedule?.date || ""); } catch(e) { setError((e as Error).message); } finally { setBusy(false); }
+  }, []);
+  useEffect(() => {
+    let active = true;
+    request("/api/v1/billing/monthly").then((availableAccounts: Account[]) => {
+      if (!active) return;
+      setAccounts(availableAccounts);
+      if (initialAccountId && availableAccounts.some(account => account.id === initialAccountId)) {
+        void select(initialAccountId, availableAccounts).then(() => {
+          if (active && window.location.hash === "#saved-invoices") document.getElementById("saved-invoices")?.scrollIntoView();
+        });
+      }
+    }).catch(error => { if (active) setError(error.message); });
+    return () => { active = false; };
+  }, [initialAccountId, select]);
   async function loadHistory(before?:number){setHistoryBusy(true);setError("");try{const data=await request(`/api/v1/billing/monthly?accountId=${encodeURIComponent(accountId)}&history=true${before?`&before=${before}`:""}`);setHistory(previous=>before&&previous?{...data,versions:[...previous.versions,...data.versions]}:data)}catch(e){setError((e as Error).message)}finally{setHistoryBusy(false)}}
   async function saveSchedule() {
     const facilityId = accounts.find(item => item.id === accountId)?.tenancy?.facilityId;
@@ -105,7 +117,7 @@ export function MonthlyBillingWorkspace() {
     if (!email) { setError("Add the customer's email address before sending."); return; }
     let allowNotice = false;
     if (account?.tenancy?.status === "NOTICE_GIVEN") { allowNotice = window.confirm("This customer is on notice. Confirm they still need this invoice before sending."); if (!allowNotice) return; }
-    if (!window.confirm(`Send the saved invoice to ${email}? This does not post another charge.`)) return;
+    if (!window.confirm(`Confirm the customer requested this invoice in writing and send the saved PDF to ${email}?`)) return;
     setBusy(true); setError("");
     try { await request(`/api/v1/billing/monthly/invoice/${encodeURIComponent(id)}/send`, { requestId:crypto.randomUUID(), email, allowNotice, confirm:true }); setNotice("The email provider accepted the invoice. Inbox delivery is not confirmed."); }
     catch(e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -126,7 +138,7 @@ export function MonthlyBillingWorkspace() {
   }
   return <div className="page-stack monthly-billing">
     <section className="panel"><p>Posting creates an account charge and a saved invoice. It does not collect money or email the customer. Charges are VAT-inclusive where marked taxable. Confirm the tax treatment, contract and first unbilled month with finance.</p>
-      <div className="form-grid"><label>Customer account<select value={accountId} disabled={busy||historyBusy} onChange={e => void select(e.target.value)}><option value="">Select account</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.accountNumber} · {a.customer.companyName || [a.customer.firstName, a.customer.lastName].filter(Boolean).join(" ")} · {a.tenancy?.facility.name}</option>)}</select></label><label>Billing month<input type="month" value={period} max={currentBillingPeriod()} disabled={busy||historyBusy} onChange={e => { setPeriod(e.target.value); setPreview(null); setResult(null); setReviewed(false); }}/></label></div>
+      <div className="form-grid"><label>Customer account<select value={accountId} disabled={busy||historyBusy} onChange={e => void select(e.target.value, accounts)}><option value="">Select account</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.accountNumber} · {a.customer.companyName || [a.customer.firstName, a.customer.lastName].filter(Boolean).join(" ")} · {a.tenancy?.facility.name}</option>)}</select></label><label>Billing month<input type="month" value={period} max={currentBillingPeriod()} disabled={busy||historyBusy} onChange={e => { setPeriod(e.target.value); setPreview(null); setResult(null); setReviewed(false); }}/></label></div>
     </section>
     <section className="panel"><h2>Review multiple customer accounts</h2><p>Select up to 50 accounts to review their prepared invoices together. Each approved account is posted separately; accounts needing attention are held. No email is sent.</p><div>{accounts.map(account => <label key={account.id} style={{display:"block"}}><input type="checkbox" checked={batchIds.includes(account.id)} disabled={busy || (!batchIds.includes(account.id) && batchIds.length >= 50)} onChange={e => selectBatch(account.id,e.target.checked)}/> {account.accountNumber} · {account.customer.companyName || [account.customer.firstName,account.customer.lastName].filter(Boolean).join(" ")} · {account.tenancy?.facility.name}</label>)}</div><button type="button" className="button button-secondary" disabled={busy || !batchIds.length} onClick={() => void reviewBatch()}>Review selected accounts</button>{batchReview && <div><h3>Review selected invoices</h3>{batchReview.map(item => <div key={item.accountId}><strong>{accounts.find(account=>account.id===item.accountId)?.accountNumber}</strong>{item.draft ? <><p>{item.draft.period} · {money(item.draft.total)}</p><ul>{item.draft.lines.map(line=><li key={line.key}>{line.description}: {line.type === "CREDIT" ? "−" : ""}{money(line.amount)}</li>)}</ul></> : <p>Held for review: {batchReason(item.error)}</p>}</div>)}<label><input type="checkbox" checked={batchConfirmed} disabled={busy} onChange={e=>setBatchConfirmed(e.target.checked)}/> I reviewed the listed charges and notice status.</label><button type="button" className="button button-primary" disabled={busy || !batchConfirmed || !batchReview.some(item=>item.draft)} onClick={() => void postBatch()}>Approve reviewed accounts</button></div>}{batchResult && <div role="status"><h3>Batch results</h3>{batchResult.map(item=><p key={item.accountId}>{accounts.find(account=>account.id===item.accountId)?.accountNumber}: {item.posted ? `Posted ${item.posted.invoiceNumber}` : `Held for review: ${batchReason(item.error)}`}</p>)}<p>Each account was processed separately. Check held accounts before retrying.</p></div>}</section>
     {accountId && <section className="panel"><h2>Invoice generation date</h2><p>The usual date is the 17th. A manager can choose a different date in the current month for this store. Changing the date does not activate automatic invoicing or send invoices.</p><label>Generation date<input type="date" value={scheduleDate} disabled={busy || historyBusy} onChange={e => setScheduleDate(e.target.value)}/></label><button type="button" className="button button-secondary" disabled={busy || historyBusy || !scheduleDate} onClick={() => void saveSchedule()}>Save generation date</button></section>}
@@ -149,6 +161,6 @@ export function MonthlyBillingWorkspace() {
     {accountId && <button className="button button-primary" disabled={busy || !approved} onClick={() => void act("preview")}>{busy ? "Working…" : "Preview monthly invoice"}</button>}
     {preview && <section className="panel monthly-preview"><h2>Review {period} · {preview.customerName}</h2><div className="table-wrap"><table className="data-table"><thead><tr><th>Item</th><th>Amount</th><th>Included tax</th></tr></thead><tbody>{preview.lines.map(line => <tr key={line.key}><td>{line.description}</td><td>{line.type === "CREDIT" ? "−" : ""}{money(line.amount)}</td><td>{line.type === "CREDIT" ? "−" : ""}{money(line.taxAmount)}</td></tr>)}</tbody></table></div><p><strong>Invoice total: {money(preview.total)}</strong> · Included tax: {money(preview.taxTotal)}</p><label><input type="checkbox" checked={reviewed} disabled={busy||historyBusy} onChange={e => setReviewed(e.target.checked)}/> I have checked the charges, tax and period against the approved agreement.</label><button className="button button-primary" disabled={!reviewed || busy} onClick={() => void act("post")}>Post charges and save invoice</button></section>}
     {result && <section className="panel" role="status">Posted {result.invoiceNumber}. <a href={`/api/v1/billing/monthly/invoice/${result.documentId}`} target="_blank" rel="noreferrer">Open saved invoice</a></section>}
-    {invoices.length > 0 && <section className="panel"><h2>Saved monthly invoices</h2><p>Latest 60 invoices for this account. These remain available after you reload the page.</p>{invoices.map(invoice => <div key={invoice.id}><a href={`/api/v1/billing/monthly/invoice/${invoice.id}`} target="_blank" rel="noreferrer">{invoice.externalId}</a> {invoice.pdfAvailable && <a className="button button-secondary" href={`/api/v1/billing/monthly/invoice/${invoice.id}?format=pdf`}>Download PDF</a>} <button type="button" className="button button-secondary" disabled={busy} onClick={() => void sendInvoice(invoice.id)}>Email invoice PDF</button></div>)}</section>}
+    {accountId && <section id="saved-invoices" className="panel"><h2>Saved monthly invoices</h2>{!busy && !invoices.length && <p>No saved monthly invoices for this account.</p>}{invoices.map(invoice => <div key={invoice.id}><a href={`/api/v1/billing/monthly/invoice/${invoice.id}`} target="_blank" rel="noreferrer">{invoice.externalId}</a> {invoice.pdfAvailable && <a className="button button-secondary" href={`/api/v1/billing/monthly/invoice/${invoice.id}?format=pdf`}>Download PDF</a>} <button type="button" className="button button-secondary" disabled={busy} onClick={() => void sendInvoice(invoice.id)}>Email invoice PDF</button></div>)}</section>}
   </div>;
 }
