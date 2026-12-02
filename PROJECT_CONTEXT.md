@@ -1,3 +1,11 @@
+## 2026-12-02 — Signed paper agreement form redesign
+
+- **Implementation** gives paper upload a dedicated layout with the customer and unit, a labelled PDF picker, signature confirmation, an explicit notice about closing the electronic link and the save action. Staff can return to the account or switch signing methods. Electronic signer statuses and refresh actions appear in the electronic workflow.
+- **Testing** passed TypeScript, scoped ESLint and Chromium at 1440, 390 and 320 pixels. Browser checks covered layout, the native PDF selection, the disabled and enabled save states, a failed save followed by successful retry, and the continue-to-account action. Screenshots were inspected using the workspace font. Test records and PDF bytes were synthetic.
+- **Commit and push** use branch `codex/stor24-paper-lease-form-20261202`. **Merge** is pending protected checks.
+- **Deployment and configuration** follow the existing portal release workflow. This presentation change adds no environment or schema changes.
+- **Live production verification** is pending on the existing Unit 075 draft after deployment. Staff upload of the original customer PDF and the prior business acceptance, finance, provider, retention, training and approval gates remain open.
+
 ## 2026-12-02 — Upload signed paper agreements to existing draft leases
 
 - **Implementation** adds an Accounts action for an existing draft with an attached unsigned BlendSign request. Staff can confirm the customer and unit, upload the signed PDF, and continue to payment and account. The portal saves the PDF against the same document after BlendSign confirms closure of its unsigned request. It retains the envelope reference for audit and protects the scan against subsequent provider events.
