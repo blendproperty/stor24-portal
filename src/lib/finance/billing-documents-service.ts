@@ -246,7 +246,7 @@ export async function sendStatementEmail(input: { accountId: string; organisatio
   const statement = buildAccountStatement(entries.map(entry => ({ ...entry, amount: entry.amount.toString() })), from, period.endExclusive);
   const openingBalance = Number(statement.openingBalance), closingBalance = Number(statement.closingBalance);
 
-  const company = await getBillingDocumentCompanyDetails(context.organisationId, context.facilityId);
+  const company = await getBillingDocumentCompanyDetails(context.organisationId, context.facilityId, db, false);
   const lines: StatementLedgerLine[] = statement.rows.map(row => ({ id: row.id, type: row.type as StatementLedgerLine["type"], description: row.description, effectiveAt: new Date(row.date), amount: Math.abs(Number(row.debit) - Number(row.credit)), signedAmount: Number(row.debit) - Number(row.credit) }));
   const idempotencyKey = `STATEMENT:${context.account.id}:${periodKey}`;
   const idempotencyKeyHash = createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32);

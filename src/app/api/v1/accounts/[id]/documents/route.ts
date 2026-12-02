@@ -34,7 +34,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         INVALID_INVOICE_ENTRIES: "Select each charge once from this account. Payments, credits, refunds, reversals and write-offs cannot be issued as invoice lines.",
         INVALID_STATEMENT_PERIOD: "Choose valid statement dates, with the start date on or before the end date.",
         NO_CUSTOMER_EMAIL: "This customer has no email address on file.",
-        INVOICE_BANKING_REVIEW: "Finance must confirm the facility banking details before the invoice can be sent.",
+        INVOICE_BANKING_REVIEW: "Finance must confirm the invoice issuer and facility banking details before the invoice can be sent.",
         EMAIL_FAILED: "Email delivery could not be confirmed. Check the delivery record before attempting another send.",
         DOCUMENT_DELIVERY_REVIEW_REQUIRED: "This document already has a delivery attempt. Ask finance to check its delivery record before arranging another send.",
         TEST_PAYMENT_RECONCILIATION_REQUIRED: "Historical sandbox entries must be reconciled before issuing a financial statement.",
