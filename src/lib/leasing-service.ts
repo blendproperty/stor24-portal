@@ -24,6 +24,7 @@ import {
 import {
   blendSignTemplateKey,
   type BlendSignEnvelope,
+  closeBlendSignForPaperAgreement,
 } from "@/lib/blendsign-client";
 import { formatSouthAfricaDate } from "@/lib/south-africa-time";
 
@@ -821,7 +822,7 @@ export async function completeBlendSignEnvelope(envelopeId: string) {
     });
     if (!document) throw new Error("NOT_FOUND");
     if (document.tenancy.facilityId !== initial.tenancy.facilityId) throw new Error("CONFLICT");
-    if (document.status === "SIGNED")
+    if (document.provider === "PAPER" || document.status === "SIGNED")
       return {
         tenancyId: document.tenancyId,
         idempotent: true,
@@ -874,33 +875,45 @@ export async function completeBlendSignEnvelope(envelopeId: string) {
   });
 }
 
-export async function recordPaperAgreement(scope: RequestScope, id: string, bytes: Uint8Array) {
+export async function recordPaperAgreement(scope: RequestScope, id: string, bytes: Uint8Array, closeSigning = closeBlendSignForPaperAgreement) {
   const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const where = { id, type: "LEASE_AGREEMENT", provider: { in: ["PAPER", "BLENDSIGN"] }, tenancy: { facility: facilityWhere(scope), customer: { organisationId: scope.organisationId } } };
+  const include = { tenancy: { include: { account: { select: { customerId: true } }, occupancies: { where: { status: "PENDING" as const } }, documents: { where: { id: { not: id }, type: "LEASE_AGREEMENT", signedAt: { not: null } }, select: { id: true }, take: 1 } } } };
+  const initial = await db.document.findFirst({ where, include });
+  if (!initial) throw new Error("NOT_FOUND");
+  if (initial.provider === "PAPER" && initial.status === "SIGNED" && initial.sha256 === sha256) return { id };
+
+  const existingElectronic = initial.provider === "BLENDSIGN";
+  const eligibleStatuses = existingElectronic ? ["SENT", "PARTIALLY_SIGNED", "EXPIRED", "DECLINED", "VOIDED"] : ["PENDING"];
+  const { tenancy } = initial;
+  if (initial.signedAt || !eligibleStatuses.includes(initial.status) || tenancy.status !== "DRAFT" ||
+    tenancy.account.customerId !== tenancy.customerId || tenancy.occupancies.length !== 1 || tenancy.documents.length) throw new Error("CONFLICT");
+  const [occupancy] = tenancy.occupancies;
+
   return db.$transaction(async tx => {
-    const where = { id, type: "LEASE_AGREEMENT", provider: "PAPER", tenancy: { facility: facilityWhere(scope), customer: { organisationId: scope.organisationId } } };
-    const document = await tx.document.findFirst({ where, include: { tenancy: { include: { account: { select: { customerId: true } }, occupancies: { where: { status: "PENDING" } } } } } });
-    if (!document) throw new Error("NOT_FOUND");
-    const { tenancy } = document;
-    const [occupancy] = tenancy.occupancies;
-    if (document.status === "SIGNED" && document.sha256 === sha256) return { id };
-    if (tenancy.status !== "DRAFT" || tenancy.account.customerId !== tenancy.customerId || !occupancy || tenancy.occupancies.length !== 1) throw new Error("CONFLICT");
     await requireOperationalUnit(tx, tenancy.facilityId, occupancy.unitId);
     await tx.$queryRaw`SELECT "id" FROM "Tenancy" WHERE "id" = ${tenancy.id} FOR UPDATE`;
-    const signedAt = new Date();
-    const changed = await tx.document.updateMany({
-      where: { ...where, status: "PENDING", signedAt: null, tenancy: { ...where.tenancy, status: "DRAFT", occupancies: { some: { id: occupancy.id, status: "PENDING" } } } },
-      data: { status: "SIGNED", signedAt, sha256, storageKey: `inline:${sha256}` },
-    });
-    if (!changed.count) {
-      const current = await tx.document.findFirst({ where, select: { status: true, sha256: true } });
-      if (current?.status === "SIGNED" && current.sha256 === sha256) return { id };
-      throw new Error("CONFLICT");
+    const current = await tx.document.findFirst({ where, include });
+    if (current?.provider === "PAPER" && current.status === "SIGNED" && current.sha256 === sha256) return { id };
+    if (!current || current.tenancy.status !== "DRAFT" || current.tenancy.account.customerId !== tenancy.customerId ||
+      current.tenancy.occupancies.length !== 1 || current.tenancy.occupancies[0].id !== occupancy.id || current.tenancy.documents.length) throw new Error("CONFLICT");
+    if (current.provider !== initial.provider || current.externalId !== initial.externalId || current.signedAt || !eligibleStatuses.includes(current.status)) throw new Error("CONFLICT");
+
+    // Close the provider request only after rechecking the locked draft and unit.
+    if (existingElectronic) {
+      if (!current.externalId) throw new Error("PAPER_SIGNING_CLOSE_UNAVAILABLE");
+      await closeSigning(current.externalId, tenancy.id);
     }
+    const changed = await tx.document.updateMany({
+      where: { ...where, provider: initial.provider, externalId: initial.externalId, status: { in: eligibleStatuses }, signedAt: null },
+      data: { provider: "PAPER", status: "SIGNED", signedAt: new Date(), sha256, storageKey: `inline:${sha256}` },
+    });
+    if (!changed.count) throw new Error("CONFLICT");
     await tx.documentPdf.create({ data: { documentId: id, bytes: new Uint8Array(bytes), sha256 } });
     await completeMoveInCharge(tx, tenancy.accountId);
-    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: tenancy.facilityId, actorId: scope.userId, action: "tenancy.paper_lease_uploaded", entityType: "Document", entityId: id, after: { sha256, signedPaperAgreementConfirmed: true } } });
+    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: tenancy.facilityId, actorId: scope.userId, action: "tenancy.paper_lease_uploaded", entityType: "Document", entityId: id, after: { sha256, signedPaperAgreementConfirmed: true, ...(existingElectronic ? { closedBlendSignEnvelopeId: initial.externalId } : {}) } } });
     return { id };
-  });
+  }, { timeout: 12000 });
 }
 
 /**

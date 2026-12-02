@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHmac, randomUUID } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 import { db } from "../../src/lib/db";
-import { moveIn, completeBlendSignEnvelope } from "../../src/lib/leasing-service";
+import { moveIn, completeBlendSignEnvelope, recordPaperAgreement } from "../../src/lib/leasing-service";
 import { POST } from "../../src/app/api/webhooks/blendsign/route";
 
 test.after(async () => { await db.$disconnect(); });
@@ -28,6 +29,33 @@ test("BlendSign webhook replay, failure recovery and concurrent completion", asy
     return new Request("http://localhost/api/webhooks/blendsign", { method: "POST", body, headers: { "x-blendsign-event": "envelope.completed", "x-blendsign-signature": signature ? `sha256=${createHmac("sha256", "isolated-test-secret").update(body).digest("hex")}` : "bad" } });
   };
   try {
+    const paperUnit = await db.unit.create({ data: { facilityId: facility.id, unitTypeId: unitType.id, number: `paper-${key}`, monthlyRate: 100 } });
+    const paper = await moveIn(scope, { facilityId: facility.id, customerId: customer.id, unitId: paperUnit.id, startDate: new Date(), initialCharge: 100, accessState: "PENDING", paymentMethod: "EFT" });
+    const paperEnvelope = `paper-${key}`;
+    await db.document.update({ where: { id: paper.document.id }, data: { status: "SENT", externalId: paperEnvelope } });
+    const pdf = await PDFDocument.create();
+    pdf.addPage().drawText("Synthetic signed scan");
+    const scan = await pdf.save();
+    let closes = 0;
+    const close = async (envelopeId: string, tenancyId: string) => {
+      closes++;
+      assert.equal(envelopeId, paperEnvelope);
+      assert.equal(tenancyId, paper.tenancy.id);
+    };
+    await assert.rejects(recordPaperAgreement({ ...scope, facilityIds: [] }, paper.document.id, scan, close), /NOT_FOUND/);
+    assert.equal(closes, 0);
+    await assert.rejects(recordPaperAgreement(scope, paper.document.id, scan, async () => { throw new Error("PAPER_ELECTRONIC_SIGNATURE_REVIEW"); }), /PAPER_ELECTRONIC_SIGNATURE_REVIEW/);
+    assert.equal((await db.document.findUniqueOrThrow({ where: { id: paper.document.id } })).status, "SENT");
+    await Promise.all([recordPaperAgreement(scope, paper.document.id, scan, close), recordPaperAgreement(scope, paper.document.id, scan, close)]);
+    assert.equal(closes, 1);
+    const saved = await db.document.findUniqueOrThrow({ where: { id: paper.document.id }, include: { pdf: true } });
+    assert.equal(saved.provider, "PAPER"); assert.equal(saved.status, "SIGNED");
+    assert.equal(saved.tenancyId, paper.tenancy.id); assert.equal(saved.externalId, paperEnvelope);
+    assert.deepEqual(Buffer.from(saved.pdf!.bytes), Buffer.from(scan));
+    assert.equal((await completeBlendSignEnvelope(paperEnvelope)).idempotent, true);
+    assert.equal((await db.unit.findUniqueOrThrow({ where: { id: paperUnit.id } })).status, "RESERVED");
+    assert.equal((await db.tenancy.findUniqueOrThrow({ where: { id: paper.tenancy.id } })).status, "DRAFT");
+    assert.equal(await db.auditEvent.count({ where: { entityId: paper.document.id, action: "tenancy.paper_lease_uploaded" } }), 1);
     assert.equal((await POST(request("invalid", false) as never)).status, 401);
     assert.equal((await db.document.findUniqueOrThrow({ where: { id: draft.document.id } })).status, "SENT");
     await db.occupancy.updateMany({ where: { tenancyId: draft.tenancy.id }, data: { status: "ACTIVE" } });

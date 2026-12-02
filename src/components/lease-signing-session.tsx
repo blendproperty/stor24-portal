@@ -5,16 +5,17 @@ import { PageHeader } from "@/components/page-header";
 
 type Session = {
   accountId: string; reservationId: string | null; leadId: string | null;
-  completed: boolean; paperAgreement?: boolean; paperCustomer?: string; paperUnit?: string; reconciling?: boolean; dispatchRequired?: boolean;
+  completed: boolean; paperAgreement?: boolean; paperUploadAvailable?: boolean; signingUnavailable?: boolean; paperCustomer?: string; paperUnit?: string; reconciling?: boolean; dispatchRequired?: boolean;
   paymentMethod?: string | null; mandate?: { status: string; signedPdfSha256: string | null } | null;
   signers: { name: string; order: number; status: string; signingUrl: string | null }[];
 };
 
-export function LeaseSigningSession({ documentId }: { documentId: string }) {
+export function LeaseSigningSession({ documentId, preferPaper = false }: { documentId: string; preferPaper?: boolean }) {
   const [session, setSession] = useState<Session | null>(null);
   const [uploading, setUploading] = useState(false);
   const [scan, setScan] = useState<File | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [showPaper, setShowPaper] = useState(preferPaper);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -78,15 +79,17 @@ export function LeaseSigningSession({ documentId }: { documentId: string }) {
     } catch (error) { setError(error instanceof Error ? error.message : "Mandate setup is unavailable."); }
     finally { setBusy(false); }
   }
+  const paperForm = !session?.completed && (session?.paperAgreement || (showPaper && session?.paperUploadAvailable));
   const signer = session?.signers.find(s => s.signingUrl);
   return <div className="page-stack">
-    <PageHeader eyebrow="Lead to lease" title={session?.completed ? "Lease agreement signed" : session?.paperAgreement ? "Upload signed agreement" : "Review and sign now"}
+    <PageHeader eyebrow="Lead to lease" title={session?.completed ? "Lease agreement signed" : paperForm ? "Upload signed agreement" : "Review and sign now"}
       description="Complete agreement review and signing during the visit or call, then continue with this customer's account." />
     <section className="panel lease-signing-panel" aria-label="Agreement signing session" data-guide="assisted-signing">
-      {session && !session.paperAgreement && <><p>For a walk-in, let the customer review, initial and sign on the counter device. For a phone-in, share the customer signing link and stay on the call. The customer provides their own acceptance and signature.</p>
+      {session && !session.paperAgreement && !paperForm && <><p>For a walk-in, let the customer review, initial and sign on the counter device. For a phone-in, share the customer signing link and stay on the call. The customer provides their own acceptance and signature.</p>
       <p>After customer signing, the authorised representative completes their signing step if required. BlendSign sends the completed agreement afterwards.</p></>}
-      {session?.paperAgreement && !session.completed && <form className="form-section" onSubmit={event => { event.preventDefault(); void uploadScan(); }}>
+      {paperForm && session && <form className="form-section" onSubmit={event => { event.preventDefault(); void uploadScan(); }}>
         <p><strong>{session.paperCustomer || "Customer"}</strong>{session.paperUnit && <> · Unit {session.paperUnit}</>}</p>
+        {!session.paperAgreement && <p>Saving the scan closes the electronic signing link for this lease.</p>}
         <p>Scan the full agreement for this customer and unit, including all pages and required signatures, into one PDF (up to 8 MB).</p>
         <label>Signed agreement PDF<input required type="file" accept="application/pdf,.pdf" disabled={uploading} onChange={event => {
           const file = event.target.files?.[0] ?? null;
@@ -97,13 +100,15 @@ export function LeaseSigningSession({ documentId }: { documentId: string }) {
         <label><input required type="checkbox" checked={confirmed} disabled={uploading} onChange={event => setConfirmed(event.target.checked)} /> I checked that this is the complete agreement for this customer and unit and that all required parties signed.</label>
         <button className="button button-primary" disabled={busy || uploading || !scan || !confirmed}>{uploading ? "Saving scan..." : "Save signed agreement"}</button>
       </form>}
+      {session?.signingUnavailable && !paperForm && <p role="status">The electronic signing link is unavailable. Refresh signing status or upload the signed paper agreement if it is already signed.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {session?.dispatchRequired && <p role="status">The lease and account are saved, but signing could not be prepared. Retry signing preparation for this saved lease.</p>}
       {session?.reconciling && <p role="status">BlendSign has completed signing. Waiting for the saved document confirmation; refresh before continuing.</p>}
       {session?.signers.map(s => <p key={s.order}>{s.name}: {s.status.replaceAll("_", " ")}</p>)}
       <div className="form-actions">
         {session?.dispatchRequired && <button type="button" className="button button-primary" disabled={busy} onClick={() => void prepare()}>Prepare signing for saved lease</button>}
-        {!busy && signer?.signingUrl && <>
+        {session?.paperUploadAvailable && !session.paperAgreement && !session.completed && <button type="button" className="button button-secondary" disabled={busy || uploading} onClick={() => setShowPaper(!showPaper)}>{showPaper ? "Return to electronic signing" : "Upload signed paper agreement"}</button>}
+        {!busy && !paperForm && signer?.signingUrl && <>
           <a className="button button-primary" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" href={signer.signingUrl}>Open signing for {signer.name}</a>
           <button type="button" className="button button-secondary" onClick={() => void copyLink(signer.signingUrl!)}>Copy signing link for phone-in</button>
         </>}
