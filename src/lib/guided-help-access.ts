@@ -78,7 +78,7 @@ export const guideAccessRules: Record<string, Rule> = {
   packages: rule("operations.view,inventory.manage", ["", "", "", ""]),
   fulfilment: rule("operations.view,inventory.manage", ["", "", "", ""]),
   insurance: rule("operations.view", ["", "operations.manage", "operations.manage", ""]),
-  access: rule("access.view", ["", "access.manage", "move_in.create", "integrations.manage"]),
+  access: rule("access.view", ["", "access.manage", "access.manage", "move_in.create", "integrations.manage"]),
   calendar: rule("operations.view", ["", "", "operations.manage"]),
   prorate: rule("move_in.create|operations.manage|billing.view", ["", "", ""]),
   "custom-reports": rule("reports.view|reports.financial|reports.sales|reports.collections", ["", "", "reports.export"]),

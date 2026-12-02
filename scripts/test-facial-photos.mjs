@@ -3,7 +3,10 @@ import { chromium, expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
-const bundle = await build({ entryPoints:["tests/browser/facial-photos-fixture.jsx"], bundle:true, write:false, format:"esm", jsx:"automatic", loader:{".css":"empty"}, plugins:[{name:"navigation-fixture",setup(build){build.onResolve({filter:/^next\/navigation$/},()=>({path:"navigation",namespace:"fixture"}));build.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:"export const useRouter = () => ({refresh: () => {}});",loader:"js"}));}}] });
+const bundle = await build({ entryPoints:["tests/browser/facial-photos-fixture.jsx"], bundle:true, write:false, format:"esm", jsx:"automatic", loader:{".css":"empty"}, plugins:[{name:"image-fixture",setup(build){
+  build.onResolve({filter:/^next\/image$/},()=>({path:"image",namespace:"photo-fixture"}));
+  build.onLoad({filter:/^image$/,namespace:"photo-fixture"},()=>({contents:"import React from 'react'; export default function Image({unoptimized,...props}) { return React.createElement('img',props); }",loader:"js",resolveDir:process.cwd()}));
+}},{name:"navigation-fixture",setup(build){build.onResolve({filter:/^next\/navigation$/},()=>({path:"navigation",namespace:"fixture"}));build.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:"export const useRouter = () => ({refresh: () => {}});",loader:"js"}));}}] });
 const css = (await Promise.all(["src/app/globals.css","src/styles/stor24-brand.css","src/styles/tenant-portal.css","src/styles/facial-access.css"].map(path=>readFile(path,"utf8")))).join("\n").replace('@import "tailwindcss";',"");
 const server=createServer(async(req,res)=>{
   if (/^\/brand\/Satoshi-Handover-(400|500|700)\.woff2$/.test(req.url)) { res.setHeader("Content-Type","font/woff2"); return res.end(await readFile(`public${req.url}`)); }
@@ -18,13 +21,13 @@ let available=false, tenantPhoto=null;
 const tenantWrites=[];
 try {
   const page=await browser.newPage();
+  page.on("pageerror",error=>errors.push(error.message));
   await page.route("**/api/v1/access/photo-control",route=>route.fulfill({json:{data:{enabled:false,version:0,canToggle:true,storageReady:true,maintenanceReady:true,reviewStatus:"Interim  -  awaiting review"}}}));
   await page.goto(base);await expect(page.getByText("Photo collection disabled",{exact:true})).toBeVisible();
   await expect(page.getByText("Automatic activation from this photo queue is not connected to Hikvision yet. An approved photo does not grant gate access.",{exact:true})).toBeVisible();
   await expect(page.getByRole("switch",{name:"Photo collection"})).toHaveAttribute("aria-checked","false");
   await page.goto(base+"?readonly");await expect(page.getByRole("switch")).toHaveCount(0);await expect(page.getByText("Only the owner can change this",{exact:true})).toBeVisible();
   await page.goto(base+"?policy");await expect(page.getByText("Gate activation unavailable",{exact:true})).toBeVisible();
-page.on("pageerror",error=>errors.push(error.message));
   await page.route("**/api/tenant/access-photo**",route=>{
     if(route.request().method()!=="GET") { tenantWrites.push(route.request().method()); assert.match(route.request().postData(), /camera-photo\.png/); return route.fulfill({status:409,json:{error:"Your booking has changed. Please refresh before continuing."}}); }
     return route.fulfill({json:{data:{available,policy:available?{version:"ci",hash:"ci-hash",notice:"Synthetic browser fixture. This is not legal wording or a real consent record.",consentLabel:"Preview only — consent wording awaiting legal approval.",retentionHours:24,alternativeContact:"Speak to the training store."}:null,photo:tenantPhoto}}});
@@ -86,5 +89,36 @@ page.on("pageerror",error=>errors.push(error.message));
   await page.getByRole('button',{name:'Refresh status',exact:true}).click();
   await expect(page.getByRole('status')).toHaveText('Move-in recorded · access activation pending');
   await expect(page.getByRole('button',{name:'Withdraw consent and remove my photo'})).toBeVisible();
-  assert.deepEqual(errors,[]);console.log("Facial access: desktop/mobile, empty queue, scoped controls, private preview, stale review and legal hold passed.");
+  const emailRequests=[];
+  await page.route("**/api/v1/access/hikcentral-customer-access**", route => route.fulfill({json:{data:{grants:[],blockers:[]}}}));
+  await page.route("**/api/v1/access/hikcentral-face", route => {
+    emailRequests.push(route.request().postDataJSON());
+    return route.fulfill({json:{data:{expiresAt:"2099-10-01T12:00:00Z"}}});
+  });
+  for(const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto(base+"?requests");
+    await expect(page.getByRole("button",{name:"Email photo link"})).toBeDisabled();
+    await expect(page.getByText("Email sending is off until the remote consent notice and retention settings are configured.")).toBeVisible();
+    await page.getByRole("searchbox",{name:"Find customer"}).fill("Taylor");
+    await page.getByRole("button",{name:/Taylor Prospect/}).click();
+    await expect(page.getByRole("heading",{name:"Taylor Prospect"})).toBeVisible();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({path:"output/facial-access/customer-requests-"+width+".png"});
+  }
+  await page.goto(base+"?requests&policy");
+  await page.getByRole("button",{name:/Jordan Customer/}).click();
+  await expect(page.getByText("S24EXAMPLE",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Email photo link"})).toBeDisabled();
+  await expect(page.getByText("Save the customer’s email on their STOR24 record first.")).toBeVisible();
+  await page.getByRole("button",{name:/Taylor Prospect/}).click();
+  await page.getByLabel("Store",{exact:true}).selectOption("ci-second");
+  page.once("dialog",dialog=>dialog.dismiss());
+  await page.getByRole("button",{name:"Email photo link"}).click();
+  assert.equal(emailRequests.length,0);
+  page.once("dialog",dialog=>dialog.accept());
+  await page.getByRole("button",{name:"Email photo link"}).click();
+  await expect(page.getByText("Photo link sent to the customer’s saved email.",{exact:false})).toBeVisible();
+  assert.deepEqual(emailRequests,[{action:"email-photo",customerId:"ci-prospect",facilityId:"ci-second",version:0}]);
+  assert.deepEqual(errors,[]);console.log("Facial access: desktop/mobile, empty queue, scoped controls, private preview, stale review, policy hold and individual photo requests passed.");
 } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
