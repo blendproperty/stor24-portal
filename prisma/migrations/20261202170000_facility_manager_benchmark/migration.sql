@@ -21,7 +21,7 @@ DECLARE
     'payments.*', 'collections.*', 'collections.view', 'collections.manage',
     'collections.policy', 'collections.export', 'identity.review', 'access.view',
     'access.manage', 'access.suspend', 'access.restore', 'facility.*',
-    'inventory.view', 'inventory.*', 'daily_close.*', 'facility_map.view',
+    'inventory.view', 'inventory.*', 'merchandise.pos', 'daily_close.*', 'facility_map.view',
     'reports.view', 'reports.financial', 'reports.sales', 'reports.collections',
     'reports.export', 'reports.schedule', 'communications.view'
   ];

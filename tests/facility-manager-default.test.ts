@@ -14,8 +14,8 @@ test("facility manager benchmark matches the migration and stays within its assi
   const sql = migration.match(/manager_permissions text\[\] := ARRAY\[([^\]]+)\]/)?.[1];
   assert.ok(sql);
   assert.deepEqual([...sql.matchAll(/'([^']+)'/g)].map(item => item[1]), grants);
-  assert.equal(grants.length, 71);
-  assert.equal(new Set(grants).size, 71);
+  assert.equal(grants.length, 72);
+  assert.equal(new Set(grants).size, 72);
   const known = new Set<string>(securityPermissionKeys);
   assert.ok(grants.every(grant => known.has(grant)));
 
