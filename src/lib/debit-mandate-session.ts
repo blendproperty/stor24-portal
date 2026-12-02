@@ -1,6 +1,7 @@
 import { paidUpfrontEvidence } from "./public-recurring-payments";
 import { readRentalPlan } from "./public-rental-plan";
 import { randomBytes } from "node:crypto";
+import { signedStaffAgreement } from "@/lib/paper-agreement";
 import { db } from "@/lib/db";
 import { facilityWhere, type RequestScope } from "@/lib/scope";
 import type { Prisma } from "@/generated/prisma/client";
@@ -8,12 +9,12 @@ import type { Prisma } from "@/generated/prisma/client";
 const include = { document: true, mandate: true, tenancy: { include: { customer: true, facility: true, account: true, reservation: { include: { publicLease: true } }, occupancies: { where: { status: { in: ["PENDING", "ACTIVE", "NOTICE_GIVEN"] } }, include: { unit: { include: { unitType: true } } } } } } } satisfies Prisma.DebitMandateSessionInclude;
 type Session = NonNullable<Awaited<ReturnType<typeof readStaffMandateSession>>>;
 
-function source(document: { id: string; externalId: string | null; signedAt: Date | null }, occupancy: { id: string; unitId: string; monthlyRate: { toString(): string } }, tenancy: { startDate: Date; customerId: string; accountId: string; facilityId: string }) {
-  return { documentId: document.id, envelopeId: document.externalId, signedAt: document.signedAt?.toISOString(), occupancyId: occupancy.id, unitId: occupancy.unitId, monthlyRate: occupancy.monthlyRate.toString(), startDate: tenancy.startDate.toISOString(), customerId: tenancy.customerId, accountId: tenancy.accountId, facilityId: tenancy.facilityId };
+function source(document: { id: string; externalId: string | null; signedAt: Date | null; provider?: string | null; sha256?: string | null }, occupancy: { id: string; unitId: string; monthlyRate: { toString(): string } }, tenancy: { startDate: Date; customerId: string; accountId: string; facilityId: string }) {
+  return { documentId: document.id, envelopeId: document.externalId, ...(document.provider === "PAPER" ? { paperAgreementSha256: document.sha256 } : {}), signedAt: document.signedAt?.toISOString(), occupancyId: occupancy.id, unitId: occupancy.unitId, monthlyRate: occupancy.monthlyRate.toString(), startDate: tenancy.startDate.toISOString(), customerId: tenancy.customerId, accountId: tenancy.accountId, facilityId: tenancy.facilityId };
 }
-export function assertStaffMandateSource(session: { document: { id: string; type: string; status: string; provider: string | null; externalId: string | null; signedAt: Date | null }; tenancy: { customerId: string; accountId: string; facilityId: string; status: string; paymentMethod: string | null; startDate: Date; occupancies: Array<{ id: string; unitId: string; monthlyRate: { toString(): string } }> }; source: unknown }) {
+export function assertStaffMandateSource(session: { document: { id: string; type: string; status: string; provider: string | null; externalId: string | null; signedAt: Date | null; sha256?: string | null }; tenancy: { customerId: string; accountId: string; facilityId: string; status: string; paymentMethod: string | null; startDate: Date; occupancies: Array<{ id: string; unitId: string; monthlyRate: { toString(): string } }> }; source: unknown }) {
   const { document, tenancy } = session;
-  if (document.type !== "LEASE_AGREEMENT" || document.provider !== "BLENDSIGN" || document.status !== "SIGNED" || !document.signedAt || !document.externalId || tenancy.paymentMethod !== "DEBIT_ORDER" || !["DRAFT", "ACTIVE", "NOTICE_GIVEN"].includes(tenancy.status) || tenancy.occupancies.length !== 1) throw new Error("MANDATE_BOOKING_UNAVAILABLE");
+  if (!signedStaffAgreement(document) || tenancy.paymentMethod !== "DEBIT_ORDER" || !["DRAFT", "ACTIVE", "NOTICE_GIVEN"].includes(tenancy.status) || tenancy.occupancies.length !== 1) throw new Error("MANDATE_BOOKING_UNAVAILABLE");
   const expected = source(document, tenancy.occupancies[0], tenancy);
   const stored = session.source as Record<string, unknown> | null;
   if (!stored || Object.keys(stored).length !== Object.keys(expected).length || Object.entries(expected).some(([key, value]) => stored[key] !== value)) throw new Error("MANDATE_AGREEMENT_CHANGED");

@@ -566,6 +566,7 @@ export function MoveInWorkspace({
             <label>Signing process
               <select name="invitationDelivery" defaultValue="ASSISTED">
                 <option value="ASSISTED">Review and sign now (walk-in or phone-in)</option>
+                <option value="PAPER">Upload a signed paper agreement</option>
                 <option value="EMAIL">Email invitation for later signing</option>
               </select>
             </label>

@@ -16,6 +16,7 @@ export class HostingerEmailProvider implements EmailProvider {
         envelope: { from: HOSTINGER_EMAIL_ADDRESS, to: [message.to] },
         to: [{ name: "", address: message.to }], subject: message.subject,
         text: message.text, html: message.html,
+        attachments: message.pdfAttachment ? [{ filename: message.pdfAttachment.filename, content: Buffer.from(message.pdfAttachment.bytes), contentType: "application/pdf" }] : undefined,
         disableFileAccess: true, disableUrlAccess: true,
       });
       if (result.rejected?.length || result.accepted?.length !== 1) {

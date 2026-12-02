@@ -607,6 +607,7 @@ type MoveInInput = {
     accessState: string;
     paymentMethod: "DEBIT_ORDER" | "CARD" | "EFT" | "OTHER";
     simulation?: boolean;
+    paperAgreement?: boolean;
 };
 
 async function moveInTransaction(tx: Prisma.TransactionClient, scope: RequestScope, input: MoveInInput, accountNumber = `ST24-${Date.now().toString(36).toUpperCase()}`) {
@@ -683,13 +684,13 @@ async function moveInTransaction(tx: Prisma.TransactionClient, scope: RequestSco
       data: {
         tenancyId: tenancy.id,
         type: input.simulation ? "LEASE_AGREEMENT_UAT" : "LEASE_AGREEMENT",
-        storageKey: "blendsign:pending",
-        provider: "BLENDSIGN",
-        templateKey: blendSignTemplateKey(input.paymentMethod),
+        storageKey: input.paperAgreement ? "paper:pending" : "blendsign:pending",
+        provider: input.paperAgreement ? "PAPER" : "BLENDSIGN",
+        templateKey: input.paperAgreement ? null : blendSignTemplateKey(input.paymentMethod),
         idempotencyKey: `stor24-lease:${tenancy.id}`,
         status: "PENDING",
-        sentAt,
-        expiresAt,
+        sentAt: input.paperAgreement ? null : sentAt,
+        expiresAt: input.paperAgreement ? null : expiresAt,
       },
     });
     const bookedRent=reservation?.initialRentSnapshot?publicInitialRent(reservation):null;
@@ -722,7 +723,7 @@ async function moveInTransaction(tx: Prisma.TransactionClient, scope: RequestSco
     await audit(
       tx,
       scope,
-      "tenancy.lease_sent_for_signature",
+      input.paperAgreement ? "tenancy.paper_lease_prepared" : "tenancy.lease_sent_for_signature",
       "Tenancy",
       tenancy.id,
       input.facilityId,
@@ -870,6 +871,35 @@ export async function completeBlendSignEnvelope(envelopeId: string) {
       },
     });
     return { tenancyId: document.tenancyId, idempotent: false };
+  });
+}
+
+export async function recordPaperAgreement(scope: RequestScope, id: string, bytes: Uint8Array) {
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  return db.$transaction(async tx => {
+    const where = { id, type: "LEASE_AGREEMENT", provider: "PAPER", tenancy: { facility: facilityWhere(scope), customer: { organisationId: scope.organisationId } } };
+    const document = await tx.document.findFirst({ where, include: { tenancy: { include: { account: { select: { customerId: true } }, occupancies: { where: { status: "PENDING" } } } } } });
+    if (!document) throw new Error("NOT_FOUND");
+    const { tenancy } = document;
+    const [occupancy] = tenancy.occupancies;
+    if (document.status === "SIGNED" && document.sha256 === sha256) return { id };
+    if (tenancy.status !== "DRAFT" || tenancy.account.customerId !== tenancy.customerId || !occupancy || tenancy.occupancies.length !== 1) throw new Error("CONFLICT");
+    await requireOperationalUnit(tx, tenancy.facilityId, occupancy.unitId);
+    await tx.$queryRaw`SELECT "id" FROM "Tenancy" WHERE "id" = ${tenancy.id} FOR UPDATE`;
+    const signedAt = new Date();
+    const changed = await tx.document.updateMany({
+      where: { ...where, status: "PENDING", signedAt: null, tenancy: { ...where.tenancy, status: "DRAFT", occupancies: { some: { id: occupancy.id, status: "PENDING" } } } },
+      data: { status: "SIGNED", signedAt, sha256, storageKey: `inline:${sha256}` },
+    });
+    if (!changed.count) {
+      const current = await tx.document.findFirst({ where, select: { status: true, sha256: true } });
+      if (current?.status === "SIGNED" && current.sha256 === sha256) return { id };
+      throw new Error("CONFLICT");
+    }
+    await tx.documentPdf.create({ data: { documentId: id, bytes: new Uint8Array(bytes), sha256 } });
+    await completeMoveInCharge(tx, tenancy.accountId);
+    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: tenancy.facilityId, actorId: scope.userId, action: "tenancy.paper_lease_uploaded", entityType: "Document", entityId: id, after: { sha256, signedPaperAgreementConfirmed: true } } });
+    return { id };
   });
 }
 

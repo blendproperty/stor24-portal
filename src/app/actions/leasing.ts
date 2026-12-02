@@ -41,10 +41,11 @@ export async function cancelBeforeHandoverAction(data: FormData): Promise<{ erro
 export async function moveInAction(data: FormData) {
   const parsed = moveInSchema.parse({ reservationId: text(data, "reservationId"), facilityId: text(data, "facilityId"), customerId: text(data, "customerId"), unitId: text(data, "unitId"), startDate: text(data, "startDate"), monthlyRate: number(data, "monthlyRate"), initialCharge: number(data, "initialCharge") ?? 0, initialRentPolicy: text(data,"initialRentMode") && text(data,"initialRentMode") !== "MANUAL" ? {mode:text(data,"initialRentMode"),cutoffDay:number(data,"initialRentCutoff"),approvalReference:text(data,"initialRentApproval")} : undefined, accessState: "PENDING", paymentMethod: text(data, "paymentMethod") });
   const scope = await requirePermissionScope("move_in.create", parsed.facilityId);
-  const result = await moveIn(scope, parsed);
+  const paperAgreement = data.get("invitationDelivery") === "PAPER";
+  const result = await moveIn(scope, { ...parsed, paperAgreement });
   const invitationDelivery = data.get("invitationDelivery") === "EMAIL" ? "EMAIL" : "ASSISTED";
   try {
-    await dispatchBlendSignLease(scope, result, { ...parsed, invitationDelivery });
+    if (!paperAgreement) await dispatchBlendSignLease(scope, result, { ...parsed, invitationDelivery });
   } catch {
     // Preserve the saved booking/account and offer recovery without a second move-in.
     revalidatePath("/operations/accounts");
