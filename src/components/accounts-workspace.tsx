@@ -113,10 +113,12 @@ function generateReference(accountNumber: string) {
 export function AccountsWorkspace({
   initialAccountId,
   initialDocumentId,
+  invoiceFacilities = [],
   transferMode = false,
 }: {
   initialAccountId?: string;
   initialDocumentId?: string;
+  invoiceFacilities?: string[] | null;
   transferMode?: boolean;
 }) {
   const [data, setData] = useState<Data | null>(null);
@@ -134,6 +136,7 @@ export function AccountsWorkspace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [paymentInvoiceAccountId, setPaymentInvoiceAccountId] = useState<string | null>(null);
   const [readBusy, setReadBusy] = useState(true);
   const [readError, setReadError] = useState("");
   const [readAccess, setReadAccess] = useState<"signed-out" | "denied" | null>(null);
@@ -260,6 +263,7 @@ export function AccountsWorkspace({
     setBusy(true);
     setError("");
     setNotice("");
+    setPaymentInvoiceAccountId(null);
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -274,6 +278,10 @@ export function AccountsWorkspace({
         return;
       }
       setDialog(null);
+      const facilityId = selected?.tenancy?.facilityId;
+      if (url === "/api/v1/accounts" && facilityId && (invoiceFacilities === null || invoiceFacilities.includes(facilityId))) {
+        setPaymentInvoiceAccountId(selectedId);
+      }
       setNotice(payload.data?.notificationReviewRequired ? "Payment recorded. Its notification needs review in Communications." : message);
       try { await load(); }
       catch { setError("The action was recorded, but the account could not refresh. Reload before starting another action."); }
@@ -310,7 +318,8 @@ export function AccountsWorkspace({
         {readAccess === "signed-out" ? <Link className="button button-primary" href={transferMode ? "/login?next=%2Ftransfers" : "/login?next=%2Faccounts"}>Sign in again</Link> : <button className="button button-secondary" disabled={readBusy || busy || !!dialog} onClick={() => void load()}>{readBusy ? "Loading accounts…" : "Reload accounts"}</button>}
       </section>
       {error && !dialog ? <p className="form-error" role="alert">{error}</p> : null}
-      {notice ? <p className="form-success">{notice}</p> : null}
+      {notice ? <p className="form-success" role="status">{notice}</p> : null}
+      {paymentInvoiceAccountId === selectedId && <Link className="button button-secondary" href={`/billing/monthly?accountId=${encodeURIComponent(selectedId)}#saved-invoices`}>Review invoices to email</Link>}
       <section className="summary-strip">
         {[
           ["Active accounts", active],
@@ -476,8 +485,8 @@ export function AccountsWorkspace({
                   </strong>
                 </div>
               </div>
-              {selected.tenancy?.status === "DRAFT" && selected.tenancy.documents.filter(d => d.provider === "BLENDSIGN" && !d.signedAt && !["SIGNED", "CANCELLED", "DECLINED", "EXPIRED", "VOIDED"].includes(d.status)).slice(0, 1).map(d => (
-                <div className="account-actions" key={d.id}><Link className="button button-primary" href={`/operations/lease-signing?document=${encodeURIComponent(d.id)}`}>Review and sign now</Link><p>Complete signing with the customer during this visit or call.</p></div>
+              {selected.tenancy?.status === "DRAFT" && selected.tenancy.documents.filter(d => ["BLENDSIGN", "PAPER"].includes(d.provider ?? "") && !d.signedAt && !["SIGNED", "CANCELLED", "DECLINED", "EXPIRED", "VOIDED"].includes(d.status)).slice(0, 1).map(d => (
+                <div className="account-actions" key={d.id}><Link className="button button-primary" href={`/operations/lease-signing?document=${encodeURIComponent(d.id)}`}>{d.provider === "PAPER" ? "Upload signed agreement" : "Review and sign now"}</Link><p>Complete the agreement during this visit or call.</p></div>
               ))}
               {selected.tenancy?.documents.some(
                 (document) => document.status === "SIGNED",
@@ -495,7 +504,7 @@ export function AccountsWorkspace({
                           <Download size={16} />
                           Completed lease
                         </a>
-                        {document.provider !== "PUBLIC_RESERVATION" && <a
+                        {document.provider === "BLENDSIGN" && <a
                           className="button button-secondary"
                           href={`/api/v1/documents/${document.id}/certificate`}
                         >

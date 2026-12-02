@@ -44,7 +44,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { emailProvider } from "@/lib/email";
 import { getBillingDocumentCompanyDetails } from "@/lib/finance/billing-document-config";
-import { renderInvoiceHtml, type InvoiceLedgerLine } from "@/lib/finance/invoice-renderer";
+import type { InvoiceLedgerLine } from "@/lib/finance/invoice-renderer";
+import { invoiceBankingHash, renderInvoiceDocuments } from "@/lib/finance/invoice-pdf";
 import { renderStatementHtml, type StatementLedgerLine } from "@/lib/finance/statement-renderer";
 import { testPaymentReviewAccounts } from "@/lib/payments/test-payment-review";
 import { buildAccountStatement, statementPeriod } from "@/lib/finance/account-statement";
@@ -105,7 +106,7 @@ async function nextDocumentNumber(tx: Prisma.TransactionClient, organisationId: 
   return `${prefix}-${issuedAt.getUTCFullYear()}-${String(count + 1).padStart(5, "0")}`;
 }
 
-async function claimBillingDocument(input: { organisationId: string; tenancyId: string; type: "INVOICE" | "STATEMENT"; idempotencyKey: string; render: (number: string, issuedAt: Date) => string }) {
+async function claimBillingDocument(input: { organisationId: string; tenancyId: string; type: "INVOICE" | "STATEMENT"; idempotencyKey: string; render: (number: string, issuedAt: Date) => string | ReturnType<typeof renderInvoiceDocuments> }) {
   try {
     return await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT "id" FROM "Organisation" WHERE "id" = ${input.organisationId} FOR UPDATE`;
@@ -113,10 +114,12 @@ async function claimBillingDocument(input: { organisationId: string; tenancyId: 
       if (existing) return { document: existing, created: false, number: "", html: "" };
       const issuedAt = new Date();
       const number = await nextDocumentNumber(tx, input.organisationId, input.type, issuedAt);
-      const html = input.render(number, issuedAt);
-      const sha256 = createHash("sha256").update(html).digest("hex");
-      const document = await tx.document.create({ data: { tenancyId: input.tenancyId, type: input.type, storageKey: `inline:${sha256}`, status: "GENERATED", content: html, sha256, idempotencyKey: input.idempotencyKey, createdAt: issuedAt } });
-      return { document, created: true, number, html };
+      const rendered = await input.render(number, issuedAt);
+      const html = typeof rendered === "string" ? rendered : rendered.content;
+      const sha256 = typeof rendered === "string" ? createHash("sha256").update(html).digest("hex") : rendered.sha256;
+      const attachment = typeof rendered === "string" ? undefined : rendered.attachment;
+      const document = await tx.document.create({ data: { tenancyId: input.tenancyId, type: input.type, storageKey: `inline:${sha256}`, status: "GENERATED", content: html, sha256, pdf: attachment ? { create: attachment } : undefined, idempotencyKey: input.idempotencyKey, createdAt: issuedAt } });
+      return { document, created: true, number, html, attachment };
     });
   } catch (error) {
     // A previous release may still be finishing a request during deployment.
@@ -131,7 +134,7 @@ async function claimBillingDocument(input: { organisationId: string; tenancyId: 
 
 type SendResult =
   | { ok: true; documentId: string; communicationLogId: string }
-  | { ok: false; code: "ACCOUNT_NOT_FOUND" | "NO_LEDGER_ENTRIES" | "INVALID_INVOICE_ENTRIES" | "INVALID_STATEMENT_PERIOD" | "NO_CUSTOMER_EMAIL" | "EMAIL_FAILED" | "DOCUMENT_DELIVERY_REVIEW_REQUIRED" | "TEST_PAYMENT_RECONCILIATION_REQUIRED"; message?: string };
+  | { ok: false; code: "ACCOUNT_NOT_FOUND" | "NO_LEDGER_ENTRIES" | "INVALID_INVOICE_ENTRIES" | "INVALID_STATEMENT_PERIOD" | "NO_CUSTOMER_EMAIL" | "INVOICE_BANKING_REVIEW" | "EMAIL_FAILED" | "DOCUMENT_DELIVERY_REVIEW_REQUIRED" | "TEST_PAYMENT_RECONCILIATION_REQUIRED"; message?: string };
 
 function isUniqueConflict(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
@@ -167,7 +170,11 @@ export async function sendInvoiceEmail(input: { accountId: string; organisationI
   const lines: InvoiceLedgerLine[] = entries.map((entry) => ({ id: entry.id, description: entry.description, effectiveAt: entry.effectiveAt, amount: entry.amount.toString(), taxAmount: entry.taxAmount.toString() }));
   const idempotencyKey = `INVOICE:${context.account.id}:${[...input.ledgerEntryIds].sort().join("+")}`;
   const idempotencyKeyHash = createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32);
-  const { document, created, number: invoiceNumber, html } = await claimBillingDocument({ organisationId: context.organisationId, tenancyId: context.tenancyId, type: "INVOICE", idempotencyKey: `doc-invoice-${idempotencyKeyHash}`, render: (invoiceNumber, issueDate) => renderInvoiceHtml({
+  const documentKey = `doc-invoice-${idempotencyKeyHash}`;
+  const existing = await db.document.findUnique({ where: { idempotencyKey: documentKey } });
+  if (existing) return existingDelivery(existing);
+  if (!invoiceBankingHash(company)) return { ok: false, code: "INVOICE_BANKING_REVIEW" };
+  const { document, created, number: invoiceNumber, html, attachment } = await claimBillingDocument({ organisationId: context.organisationId, tenancyId: context.tenancyId, type: "INVOICE", idempotencyKey: documentKey, render: (invoiceNumber, issueDate) => renderInvoiceDocuments({
     invoiceNumber,
     issueDate,
     facilityName: context.facilityName,
@@ -185,7 +192,8 @@ export async function sendInvoiceEmail(input: { accountId: string; organisationI
 
   const commsIdempotencyKey = `${document.idempotencyKey}:EMAIL`;
   try {
-    await emailProvider().send({ to: context.customer.email, dlp: { organisationId: context.organisationId, facilityId: context.facilityId, actorId: input.actorId, resourceId: document.id, approvedRecipient: context.customer.email }, subject: `Invoice ${invoiceNumber} from Stor24`, text: `Invoice ${invoiceNumber} — see the attached details. Total due reflects your current account balance.`, html });
+    if (!attachment || attachment.bankingSha256 !== invoiceBankingHash(await getBillingDocumentCompanyDetails(context.organisationId, context.facilityId))) throw new Error("INVOICE_BANKING_REVIEW");
+    await emailProvider().send({ to: context.customer.email, dlp: { organisationId: context.organisationId, facilityId: context.facilityId, actorId: input.actorId, resourceId: document.id, approvedRecipient: context.customer.email }, subject: `Invoice ${invoiceNumber} from Stor24`, text: `Your invoice ${invoiceNumber} and the official banking details are in the attached PDF.`, html, pdfAttachment: { filename: `${invoiceNumber}.pdf`, bytes: attachment.bytes } });
     const log = await db.communicationLog.upsert({
       where: { idempotencyKey: commsIdempotencyKey },
       create: { organisationId: context.organisationId, facilityId: context.facilityId, customerId: context.customer.id, channel: "EMAIL", direction: "OUTBOUND", messageType: "INVOICE", recipientHash: createHash("sha256").update(context.customer.email).digest("hex"), status: "SUCCEEDED", idempotencyKey: commsIdempotencyKey, sentAt: new Date(), metadata: { documentId: document.id, invoiceNumber } },
@@ -196,12 +204,12 @@ export async function sendInvoiceEmail(input: { accountId: string; organisationI
     return { ok: true, documentId: document.id, communicationLogId: log.id };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const log = await db.communicationLog.upsert({
+    await db.communicationLog.upsert({
       where: { idempotencyKey: commsIdempotencyKey },
       create: { organisationId: context.organisationId, facilityId: context.facilityId, customerId: context.customer.id, channel: "EMAIL", direction: "OUTBOUND", messageType: "INVOICE", recipientHash: createHash("sha256").update(context.customer.email).digest("hex"), status: "FAILED", idempotencyKey: commsIdempotencyKey, failureMessage: message.slice(0, 500), failedAt: new Date(), metadata: { documentId: document.id, invoiceNumber } },
       update: { status: "FAILED", failureMessage: message.slice(0, 500), failedAt: new Date() },
     });
-    return { ok: false, code: "EMAIL_FAILED", message };
+    return { ok: false, code: message === "INVOICE_BANKING_REVIEW" ? "INVOICE_BANKING_REVIEW" : "EMAIL_FAILED", message };
   }
 }
 
@@ -272,7 +280,7 @@ export async function sendStatementEmail(input: { accountId: string; organisatio
     return { ok: true, documentId: document.id, communicationLogId: log.id };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const log = await db.communicationLog.upsert({
+    await db.communicationLog.upsert({
       where: { idempotencyKey: commsIdempotencyKey },
       create: { organisationId: context.organisationId, facilityId: context.facilityId, customerId: context.customer.id, channel: "EMAIL", direction: "OUTBOUND", messageType: "STATEMENT", recipientHash: createHash("sha256").update(context.customer.email).digest("hex"), status: "FAILED", idempotencyKey: commsIdempotencyKey, failureMessage: message.slice(0, 500), failedAt: new Date(), metadata: { documentId: document.id, statementNumber } },
       update: { status: "FAILED", failureMessage: message.slice(0, 500), failedAt: new Date() },

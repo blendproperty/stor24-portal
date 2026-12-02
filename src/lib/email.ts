@@ -1,6 +1,6 @@
 import { HostingerEmailProvider } from "@/lib/hostinger-email";
 import { guardDlpTransfer, type DlpContext } from "@/lib/dlp-transfer-service";
-export type EmailMessage = { to: string; subject: string; text: string; html: string; dlp?: DlpContext };
+export type EmailMessage = { to: string; subject: string; text: string; html: string; pdfAttachment?: { filename: string; bytes: Uint8Array }; dlp?: DlpContext };
 export interface EmailProvider { send(message: EmailMessage): Promise<void> }
 export function escapeEmailHtml(value: string) { return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character]!); }
 
@@ -85,7 +85,8 @@ function parseFromAddress(raw: string | undefined) {
 
 class ResendEmailProvider implements EmailProvider {
   async send(message: EmailMessage) {
-    const response = await fetch("https://api.resend.com/emails", { method: "POST", signal: AbortSignal.timeout(15_000), headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ from: process.env.EMAIL_FROM, ...message }) });
+    const { pdfAttachment, ...body } = message;
+    const response = await fetch("https://api.resend.com/emails", { method: "POST", signal: AbortSignal.timeout(15_000), headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ from: process.env.EMAIL_FROM, ...body, ...(pdfAttachment ? { attachments: [{ filename: pdfAttachment.filename, content: Buffer.from(pdfAttachment.bytes).toString("base64") }] } : {}) }) });
     if (!response.ok) throw new Error(`Email provider rejected request (${response.status}).`);
   }
 }
@@ -108,6 +109,7 @@ class SendGridEmailProvider implements EmailProvider {
         personalizations: [{ to: [{ email: message.to }] }],
         from,
         subject: message.subject,
+        ...(message.pdfAttachment ? { attachments: [{ filename: message.pdfAttachment.filename, content: Buffer.from(message.pdfAttachment.bytes).toString("base64"), type: "application/pdf", disposition: "attachment" }] } : {}),
         content: [
           { type: "text/plain", value: message.text },
           { type: "text/html", value: message.html },
@@ -129,6 +131,7 @@ class SendGridEmailProvider implements EmailProvider {
  */
 class TwilioEmailProvider implements EmailProvider {
   async send(message: EmailMessage) {
+    if (message.pdfAttachment) throw new Error("The configured Twilio Email sender does not support invoice PDF attachments in STOR24.");
     const accountSid = process.env.TWILIO_ACCOUNT_SID ?? "";
     const authToken = process.env.TWILIO_AUTH_TOKEN ?? "";
     const fromAddress = process.env.TWILIO_EMAIL_FROM || `${accountSid}@twilio.email`;
@@ -156,10 +159,11 @@ export function emailProvider(protect = guardDlpTransfer): EmailProvider {
   const provider = unguardedEmailProvider();
   return { async send(message) {
     if (!message.dlp) throw new Error("DLP_CONTEXT_REQUIRED");
-    await protect({ ...message.dlp, recipient: message.to, content: `${message.subject}\n${message.text}\n${message.html}`, channel: "EMAIL", classification: "confidential" });
+    const content = `${message.subject}\n${message.text}\n${message.html}`;
+    await protect({ ...message.dlp, recipient: message.to, content, ...(message.pdfAttachment ? { byteLength: Buffer.byteLength(content) + message.pdfAttachment.bytes.byteLength } : {}), channel: "EMAIL", classification: "confidential" });
     // DLP metadata is local only; never forward it to an external provider.
-    const { to, subject, text, html } = message;
-    await provider.send({ to, subject, text, html });
+    const { to, subject, text, html, pdfAttachment } = message;
+    await provider.send({ to, subject, text, html, ...(pdfAttachment ? { pdfAttachment } : {}) });
   } };
 }
 function unguardedEmailProvider(): EmailProvider {

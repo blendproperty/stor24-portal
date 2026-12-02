@@ -1,20 +1,6 @@
 /**
- * Reads the org/facility-level details a billing document needs for its
- * header/footer (company name, address, registration & VAT numbers,
- * banking details) from `ConfigurationProfile` — the same model and the
- * same lookup shape already used for BlendSign lease documents in
- * src/lib/blendsign-lease-service.ts (`domain: "STORE_INFORMATION"`,
- * `name: "Default"`, `status: "READY"`), not a new model. `BANKING_ACCOUNTING`
- * is a second, separate domain already defined in the configurationSchema
- * enum (src/lib/validators.ts) — presumed to hold banking details, but
- * nothing in this codebase populates or reads it yet, so this file is
- * deliberately defensive: every field is optional, and an empty/missing
- * profile renders a document with no footer banking block rather than
- * throwing. Confirm the actual config shape (key names inside `config`)
- * against whatever's entered once someone populates these profiles for
- * real — the field names read below (companyName, registrationNumber,
- * vatNumber, address, bank/accountName/accountNumber/branchCode/swift) are
- * a reasonable guess at a shape, not a verified contract.
+ * Uses the facility's ready Default store and banking profiles. A missing or
+ * incomplete banking profile permits invoice preparation but blocks delivery.
  */
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
@@ -55,10 +41,10 @@ export async function getBillingDocumentCompanyDetails(organisationId: string, f
   const bankDetails = asRecord(bank.banking ?? bank);
 
   return {
-    companyName: asString(store.companyName) ?? asString(store.name),
+    companyName: asString(store.companyName) ?? asString(store.legalName) ?? asString(store.dbaName) ?? asString(store.name),
     registrationNumber: asString(store.registrationNumber),
-    vatNumber: asString(store.vatNumber),
-    addressLines: asStringArray(store.addressLines) ?? asStringArray(store.address),
+    vatNumber: asString(store.vatNumber) ?? asString(store.taxNumber),
+    addressLines: asStringArray(store.addressLines) ?? asStringArray(store.address) ?? [store.address1, store.address2, store.city, store.postalCode].map(asString).filter((line): line is string => Boolean(line)),
     banking: {
       bankName: asString(bankDetails.bankName),
       accountName: asString(bankDetails.accountName),
