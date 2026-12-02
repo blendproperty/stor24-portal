@@ -1,3 +1,11 @@
+## 2026-12-02 — Signed paper agreement form redesign verified live
+
+- **Implementation** separates the PDF picker, signature confirmation and save action from electronic signing controls. The form shows the customer and unit, explains closure of an existing electronic link and provides a direct return to the account. Guided help covers both signing methods.
+- **Testing** passed TypeScript, scoped lint, the guided-help suite and Chromium at 1440, 390 and 320 pixels. The signed-in local portal saved the exact sample PDF against its existing draft in isolated PostgreSQL and displayed Continue to payment and account. Browser fixtures covered upload error and retry. Protected PR runs 46864671729, 46864671838, 46864671621 and 46864671603 passed. Exact-main runs 46867263010, 46867262974, 46867262850 and 46867262928 passed.
+- **Commit and push** published candidate `3e9445e55b77ec4ac6cd00a9f50574049a57b287`. **Merge** squash-merged PR #959 as `1c2d9cb043e15bd39805d33d229c76ab9b2a1f59`. The redesign context entry was read back on remote main.
+- **Deployment and configuration** succeeded in portal run 46869942779. This redesign adds no environment or schema changes.
+- **Live production verification** confirmed application and database health and visually checked the signed-in Unit 075 form. The customer and unit, file picker, confirmation, save button and navigation were visible in the new layout. The real PDF remains for staff to upload. Staff acceptance and prior finance, provider, retention, training and approval gates remain open.
+
 ## 2026-12-02 — Signed paper agreement form redesign
 
 - **Implementation** gives paper upload a dedicated layout with the customer and unit, a labelled PDF picker, signature confirmation, an explicit notice about closing the electronic link and the save action. Staff can return to the account or switch signing methods. Electronic signer statuses and refresh actions appear in the electronic workflow.
@@ -5,6 +13,14 @@
 - **Commit and push** use branch `codex/stor24-paper-lease-form-20261202`. **Merge** is pending protected checks.
 - **Deployment and configuration** follow the existing portal release workflow. This presentation change adds no environment or schema changes.
 - **Live production verification** is pending on the existing Unit 075 draft after deployment. Staff upload of the original customer PDF and the prior business acceptance, finance, provider, retention, training and approval gates remain open.
+
+## 2026-12-02 — Existing draft paper agreement release verified
+
+- **Implementation** adds the signed paper agreement action to Accounts for a draft with an attached unsigned BlendSign request. Staff save a complete, checked PDF on the same lease after BlendSign confirms closure of its unsigned link. Payment and move-in checks follow from the saved account.
+- **Testing** passed focused signing and PDF regressions, scoped lint and TypeScript, isolated PostgreSQL concurrency and handover checks, and Chromium at 1440, 390 and 320 pixels. Protected PR runs 46855137140, 46855137038, 46855137415 and 46855136813 passed. Exact-main runs 46857748869, 46857748826, 46857748715 and 46857748807 passed.
+- **Commit and push** published candidate `aa0949ea02ff812f092ff8b2fd71d45904ae7e90`. **Merge** squash-merged PR #955 as `d2168e3eee52da16d6129c4b3c605df30713e61f`. The context entry was read back on the remote main branch.
+- **Deployment and configuration** succeeded in portal run 46860444761 after BlendSign PR #20 deployed in run 46854567513. This feature added no portal environment or schema changes. Branch main also carried the separate Facility manager benchmark release.
+- **Live production verification** checked STOR24 application and database health and used the signed-in owner view to open the existing Midpoint Unit 075 draft. The Accounts action opened the correct saved lease in paper mode and showed the PDF selector, complete-signature confirmation and Save signed agreement. No scan was submitted and no electronic request was changed in the live check. Staff upload of the original customer PDF and business acceptance remain open. Preserve other provider, data, finance, retention, training and approval gates.
 
 ## 2026-12-02 — Upload signed paper agreements to existing draft leases
 
