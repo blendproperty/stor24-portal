@@ -41,10 +41,10 @@ export async function getBillingDocumentCompanyDetails(organisationId: string, f
   const bankDetails = asRecord(bank.banking ?? bank);
 
   return {
-    companyName: asString(store.companyName) ?? asString(store.name),
+    companyName: asString(store.companyName) ?? asString(store.legalName) ?? asString(store.dbaName) ?? asString(store.name),
     registrationNumber: asString(store.registrationNumber),
-    vatNumber: asString(store.vatNumber),
-    addressLines: asStringArray(store.addressLines) ?? asStringArray(store.address),
+    vatNumber: asString(store.vatNumber) ?? asString(store.taxNumber),
+    addressLines: asStringArray(store.addressLines) ?? asStringArray(store.address) ?? [store.address1, store.address2, store.city, store.postalCode].map(asString).filter((line): line is string => Boolean(line)),
     banking: {
       bankName: asString(bankDetails.bankName),
       accountName: asString(bankDetails.accountName),

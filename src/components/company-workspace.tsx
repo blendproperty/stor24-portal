@@ -11,9 +11,9 @@ type Profile = { id: string; facilityId: string | null; domain: string; name: st
 type Facility = { id: string; name: string; code: string; timezone: string; active: boolean; publicSlug: string | null; publicBookingEnabled: boolean };
 type SetupData = { profiles: Profile[]; integrations: { status: string }[]; facilities: Facility[]; roles: unknown[]; users: unknown[] };
 type AttributeRow = { name: string; description: string; used: boolean };
-type SetupSection = "STORE_INFORMATION" | "TENANT_DEFAULTS" | "WEBSITE_ATTRIBUTES" | "PROGRAM_DEFAULTS";
+type SetupSection = "STORE_INFORMATION" | "TENANT_DEFAULTS" | "WEBSITE_ATTRIBUTES" | "PROGRAM_DEFAULTS" | "BANKING_ACCOUNTING";
 
-const setupDomains = new Set<SetupSection>(["STORE_INFORMATION", "TENANT_DEFAULTS", "WEBSITE_ATTRIBUTES", "PROGRAM_DEFAULTS"]);
+const setupDomains = new Set<SetupSection>(["STORE_INFORMATION", "TENANT_DEFAULTS", "WEBSITE_ATTRIBUTES", "PROGRAM_DEFAULTS", "BANKING_ACCOUNTING"]);
 const hoursPeriods = ["Weekday", "Saturday", "Sunday", "PublicHoliday"] as const;
 const citiesByProvince: Record<string, string[]> = {
   "Eastern Cape": ["Bhisho", "East London", "Gqeberha", "Graaff-Reinet", "Mthatha"],
@@ -54,7 +54,7 @@ function legacyOfficeHours(initial?: Record<string, unknown>) {
   };
 }
 
-export function CompanyWorkspace() {
+export function CompanyWorkspace({ canManageInvoiceBanking = false }: { canManageInvoiceBanking?: boolean } = {}) {
   const [data, setData] = useState<SetupData | null>(null);
   const [facilityId, setFacilityId] = useState("");
   const [section, setSection] = useState<SetupSection>("STORE_INFORMATION");
@@ -96,9 +96,9 @@ export function CompanyWorkspace() {
     return () => { cancelled = true; };
   }, []);
 
-  const profile = useCallback((domain: string) => data?.profiles.find((item) => item.domain === domain && item.facilityId === facilityId), [data, facilityId]);
+  const profile = useCallback((domain: string) => data?.profiles.find((item) => item.domain === domain && item.facilityId === facilityId && (domain !== "BANKING_ACCOUNTING" || item.name === "Default")), [data, facilityId]);
   const selectedFacility = data?.facilities.find((facility) => facility.id === facilityId);
-  const configured = useMemo(() => new Set(data?.profiles.filter((item) => item.facilityId === facilityId && setupDomains.has(item.domain as SetupSection)).map((item) => item.domain)), [data, facilityId]);
+  const configured = useMemo(() => new Set(data?.profiles.filter((item) => item.facilityId === facilityId && setupDomains.has(item.domain as SetupSection) && (item.domain !== "BANKING_ACCOUNTING" || canManageInvoiceBanking && item.name === "Default" && item.status === "READY")).map((item) => item.domain)), [data, facilityId, canManageInvoiceBanking]);
 
   async function save(domain: string, config: Record<string, unknown>) {
     if (!facilityId) { setError("Select a facility before saving setup details."); return; }
@@ -149,7 +149,7 @@ export function CompanyWorkspace() {
     <PageHeader eyebrow="Administration" title="Company setup" description="Manage your stores, operating details and the defaults staff use every day." action={<div className="facility-actions"><label className="facility-picker"><span>Store</span><select disabled={working} value={facilityId} onChange={(event) => { setFacilityId(event.target.value); setNotice(""); }}>{data?.facilities.map((facility) => <option value={facility.id} key={facility.id}>{facility.name}</option>)}</select></label><button type="button" className="button button-primary" disabled={working} onClick={() => setShowAddStore((current) => !current)}><Plus size={16}/>{showAddStore ? "Cancel" : "Add store"}</button></div>}/>
     {showAddStore ? <form onSubmit={(event) => { event.preventDefault(); void addStore(new FormData(event.currentTarget)); }} className="panel add-store-form"><div><p className="eyebrow">Portfolio</p><h2>Add another store</h2><p className="panel-subtitle">Create a separate store workspace with its own contact details, hours, website attributes and defaults.</p></div><Field name="name" label="Store name" placeholder="e.g. Store 7 – Location TBC" required/><Field name="code" label="Store code" placeholder="e.g. STORE-7" required maxLength={40}/><button className="button button-primary" disabled={working}>{storeBusy ? "Adding…" : "Add store"}</button></form> : null}
     {error ? <div><p className="form-error" role="alert" tabIndex={-1} ref={feedbackRef}>{error}</p><button type="button" className="button button-secondary" disabled={working} onClick={() => void load()}>{refreshing ? "Refreshing…" : "Refresh setup"}</button></div> : null}{notice ? <p className="form-success" role="status"><CheckCircle2 size={16}/>{notice}</p> : null}
-    <section className="summary-strip">{[["Facilities", data?.facilities.length ?? 0], ["Employees", data?.users.length ?? 0], ["Security levels", data?.roles.length ?? 0], ["Setup sections", `${configured.size}/4`]].map(([label, value]) => <div className="summary-cell" key={label}><span>{label}</span><strong>{value}</strong></div>)}</section>
+    <section className="summary-strip">{[["Facilities", data?.facilities.length ?? 0], ["Employees", data?.users.length ?? 0], ["Security levels", data?.roles.length ?? 0], ["Setup sections", `${configured.size}/${canManageInvoiceBanking ? 5 : 4}`]].map(([label, value]) => <div className="summary-cell" key={label}><span>{label}</span><strong>{value}</strong></div>)}</section>
     <section className="setup-layout company-setup-layout">
       <nav className="panel setup-nav" aria-label="Company setup sections">
         <div className="setup-nav-heading"><Building2 size={18}/><div><strong>Site setup</strong><small>{selectedFacility?.name ?? "Select a facility"}</small></div></div>
@@ -157,12 +157,14 @@ export function CompanyWorkspace() {
         <SetupNavButton disabled={working} active={section === "TENANT_DEFAULTS"} configured={configured.has("TENANT_DEFAULTS")} icon={<UsersRound size={17}/>} label="Tenant defaults" onClick={() => setSection("TENANT_DEFAULTS")}/>
         <SetupNavButton disabled={working} active={section === "WEBSITE_ATTRIBUTES"} configured={configured.has("WEBSITE_ATTRIBUTES")} icon={<Globe2 size={17}/>} label="Attributes on website" onClick={() => setSection("WEBSITE_ATTRIBUTES")}/>
         <SetupNavButton disabled={working} active={section === "PROGRAM_DEFAULTS"} configured={configured.has("PROGRAM_DEFAULTS")} icon={<SlidersHorizontal size={17}/>} label="Program defaults" onClick={() => setSection("PROGRAM_DEFAULTS")}/>
+        {canManageInvoiceBanking && <SetupNavButton disabled={working} active={section === "BANKING_ACCOUNTING"} configured={configured.has("BANKING_ACCOUNTING")} icon={<Building2 size={17}/>} label="Invoice banking" onClick={() => setSection("BANKING_ACCOUNTING")}/>}
       </nav>
       <article className="panel panel-spacious company-setup-panel">
         {section === "STORE_INFORMATION" ? <StoreInformation key={`${facilityId}-${profile("STORE_INFORMATION")?.id ?? "new"}-${revision}`} initial={profile("STORE_INFORMATION")?.config} facility={selectedFacility} busy={working} onSave={saveStoreInformation}/> : null}
         {section === "TENANT_DEFAULTS" ? <TenantDefaults key={`${facilityId}-${profile("TENANT_DEFAULTS")?.id ?? "new"}-${revision}`} initial={profile("TENANT_DEFAULTS")?.config} busy={working} onSave={(config) => save("TENANT_DEFAULTS", config)}/> : null}
         {section === "WEBSITE_ATTRIBUTES" ? <WebsiteAttributes key={`${facilityId}-${profile("WEBSITE_ATTRIBUTES")?.id ?? "new"}-${revision}`} initial={profile("WEBSITE_ATTRIBUTES")?.config} busy={working} onSave={(config) => save("WEBSITE_ATTRIBUTES", config)}/> : null}
         {section === "PROGRAM_DEFAULTS" ? <ProgramDefaults key={`${facilityId}-${profile("PROGRAM_DEFAULTS")?.id ?? "new"}-${revision}`} initial={profile("PROGRAM_DEFAULTS")?.config} busy={working} stores={data?.facilities.map(({ id, name }) => ({ id, name })) ?? []} currentStoreId={facilityId} onSave={(config) => save("PROGRAM_DEFAULTS", config)}/> : null}
+        {canManageInvoiceBanking && section === "BANKING_ACCOUNTING" && <InvoiceBanking key={`${facilityId}-${revision}`} facility={selectedFacility} initial={profile("BANKING_ACCOUNTING")?.config} busy={working} onSave={config => save("BANKING_ACCOUNTING", config)}/>}
       </article>
     </section>
   </div>;
@@ -170,6 +172,32 @@ export function CompanyWorkspace() {
 
 function SetupNavButton({ active, configured, icon, label, onClick, disabled }: { disabled: boolean; active: boolean; configured: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
   return <button type="button" disabled={disabled} className={active ? "setup-nav-active" : ""} onClick={onClick}><span>{icon}<strong>{label}</strong></span><StatusPill tone={configured ? "positive" : "warning"}>{configured ? "Saved" : "Configure"}</StatusPill></button>;
+}
+
+const invoiceBankFields = [
+  ["bankName", "Bank name", 100],
+  ["accountName", "Account holder", 140],
+  ["accountNumber", "Bank account number", 20],
+  ["branchCode", "Six-digit branch code", 6],
+  ["swift", "SWIFT / BIC", 11],
+] as const;
+
+function InvoiceBanking({ facility, initial, busy, onSave }: { facility?: Facility; initial?: Record<string, unknown>; busy: boolean; onSave: (config: Record<string, unknown>) => void }) {
+  const nested = initial?.banking;
+  const banking = nested && typeof nested === "object" ? nested as Record<string, unknown> : initial;
+  return <form className="company-form" onSubmit={event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    if (form.get("confirmed") !== "on") return;
+    onSave({ banking: Object.fromEntries(invoiceBankFields.map(([key]) => [key, String(form.get(key) ?? "").trim()])) });
+  }}>
+    <div className="panel-heading"><div><h2>Invoice banking</h2><p className="panel-subtitle">Customer invoices for {facility?.name ?? "the selected store"} use these details for EFT payments.</p></div></div>
+    <div className="field-grid two-column">
+      {invoiceBankFields.map(([key, label, maximum]) => <Field key={key} name={key} label={label} defaultValue={textValue(banking?.[key])} maxLength={maximum} required={key !== "swift"} inputMode={key === "accountNumber" || key === "branchCode" ? "numeric" : undefined}/>)}
+    </div>
+    <label className="check-label"><input type="checkbox" name="confirmed" required/><span>I checked these details against the bank confirmation for this store.</span></label>
+    <button className="button button-primary" disabled={busy || !facility}>Save invoice banking</button>
+  </form>;
 }
 
 function StoreInformation({ initial, facility, busy, onSave }: { initial?: Record<string, unknown>; facility?: Facility; busy: boolean; onSave: (config: Record<string, unknown>, publicSettings: { publicSlug: string | null; publicBookingEnabled: boolean }) => void }) {

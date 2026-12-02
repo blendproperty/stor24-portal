@@ -1,3 +1,12 @@
+## 2026-12-02 — Production preparation for Midpoint invoice banking
+
+- **Implementation:** Added Company setup → Invoice banking for the organisation owner. The form saves the ready invoice banking profile for the selected store after the owner checks it against the bank confirmation. The server validates the account, branch and SWIFT fields, enforces same-origin and store scope, and audits the profile change without copying the banking details into the audit event. The renderer also reads the issuer name, VAT number and address from the existing Store information form fields.
+- **Testing:** The signed-in owner observed that the live Midpoint store did not yet have a Default banking profile. With synthetic data, 24 focused configuration, permission and invoice tests passed, including wrong origin, invalid branch, wrong facility and audit rollback. The desktop/mobile Company setup browser test passed, including the owner save form, confirmation checkbox and staff visibility. TypeScript and scoped ESLint passed.
+- **Commit and push:** Candidate in PR #948 on `codex/stor24-paper-agreement-invoice-20261202`. Banking values are entered through the portal and are absent from Git.
+- **Merge:** Pending checks for the final candidate.
+- **Deployment and configuration:** Pending protected deployment and owner setup readback for Store 1 - Midpoint.
+- **Live production verification:** The prior production application and database health were OK. Feature readback, staff rehearsal and controlled invoice inbox receipt remain open. Customer email delivery is staff-triggered on written request. The existing billing and provider gates continue to apply.
+
 ## 2026-12-02 — Midpoint invoice review and payment follow-up
 
 - **Implementation:** Revised the private Midpoint invoice review copy with the STOR24 Nedbank account from the bank confirmation and removed the sample administration fee. The worked example shows R1,200.00 storage rental excluding VAT, R180.00 VAT and R1,380.00 total. The sample customer and EFT reference remain fictional. No banking values are embedded in source.
