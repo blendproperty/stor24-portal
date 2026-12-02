@@ -1,3 +1,19 @@
+## 2026-12-02 — Signed paper agreement form redesign verified live
+
+- **Implementation** separates the PDF picker, signature confirmation and save action from electronic signing controls. The form shows the customer and unit, explains closure of an existing electronic link and provides a direct return to the account. Guided help covers both signing methods.
+- **Testing** passed TypeScript, scoped lint, the guided-help suite and Chromium at 1440, 390 and 320 pixels. The signed-in local portal saved the exact sample PDF against its existing draft in isolated PostgreSQL and displayed Continue to payment and account. Browser fixtures covered upload error and retry. Protected PR runs 46864671729, 46864671838, 46864671621 and 46864671603 passed. Exact-main runs 46867263010, 46867262974, 46867262850 and 46867262928 passed.
+- **Commit and push** published candidate `3e9445e55b77ec4ac6cd00a9f50574049a57b287`. **Merge** squash-merged PR #959 as `1c2d9cb043e15bd39805d33d229c76ab9b2a1f59`. The redesign context entry was read back on remote main.
+- **Deployment and configuration** succeeded in portal run 46869942779. This redesign adds no environment or schema changes.
+- **Live production verification** confirmed application and database health and visually checked the signed-in Unit 075 form. The customer and unit, file picker, confirmation, save button and navigation were visible in the new layout. The real PDF remains for staff to upload. Staff acceptance and prior finance, provider, retention, training and approval gates remain open.
+
+## 2026-12-02 — Signed paper agreement form redesign
+
+- **Implementation** gives paper upload a dedicated layout with the customer and unit, a labelled PDF picker, signature confirmation, an explicit notice about closing the electronic link and the save action. Staff can return to the account or switch signing methods. Electronic signer statuses and refresh actions appear in the electronic workflow.
+- **Testing** passed TypeScript, scoped ESLint and Chromium at 1440, 390 and 320 pixels. Browser checks covered layout, the native PDF selection, the disabled and enabled save states, a failed save followed by successful retry, and the continue-to-account action. Screenshots were inspected using the workspace font. Test records and PDF bytes were synthetic.
+- **Commit and push** use branch `codex/stor24-paper-lease-form-20261202`. **Merge** is pending protected checks.
+- **Deployment and configuration** follow the existing portal release workflow. This presentation change adds no environment or schema changes.
+- **Live production verification** is pending on the existing Unit 075 draft after deployment. Staff upload of the original customer PDF and the prior business acceptance, finance, provider, retention, training and approval gates remain open.
+
 ## 2026-12-02 — Existing draft paper agreement release verified
 
 - **Implementation** adds the signed paper agreement action to Accounts for a draft with an attached unsigned BlendSign request. Staff save a complete, checked PDF on the same lease after BlendSign confirms closure of its unsigned link. Payment and move-in checks follow from the saved account.
@@ -9613,9 +9629,9 @@ Batch review is invalidated if the operator edits account billing terms; the syn
 - **Implementation:** The shared Facility manager role uses the 72 permission selections live rechecked for Katlego Makhubele and Zaid Strydom. Workspace initialization uses the same benchmark. The STOR24 migration verifies both current individual grants and their single active Midpoint facility assignment before changing the role, preserves each facility assignment, increments session versions and records both changes in the audit log. An unscoped manager assignment blocks the migration. Faeez's separate Custom access is outside this change.
 - **Testing:** Six focused permission tests passed. An isolated PostgreSQL 17 fixture verified both assignments, 72 grants, session increments, audit rows and isolation from a second organisation. A changed custom permission set rejected the migration with neither user reassigned and no audit rows. Whitespace validation passed.
 - **Commit and push:** Candidate `codex/facility-manager-benchmark-20261202`. Git and the pull request record the source head.
-- **Merge:** Pending protected checks.
-- **Deployment and configuration:** Pending merged-source release and production migration.
-- **Live production verification:** Pending readback that both users display Facility manager, retain Store 1 - Midpoint and have the benchmark access. Staff sign-in and operational UAT remain separate. Existing approval, training, provider and data gates remain open.
+- **Merge:** PR #951 passed CI 46852279269, security 46852279086, merchandise transactions 46852279339 and restricted runtime 46852279075 on candidate c5709aefd4b7c293e454d6490e8e57a2d8bf43f0. GitHub squash-merged it as fc6236e69b399e14cab7ef1124022b5097039750.
+- **Deployment and configuration:** The initial build was superseded before release. Its successor d2168e3eee52da16d6129c4b3c605df30713e61f contained PR #951 and passed merged-main CI 46857748869, security 46857748826 and transactions 46857748715. Production deployment 46860444761 succeeded on 2 December.
+- **Live production verification:** On 2 December at approximately 12:26 SAST an authenticated owner readback in Users & permissions showed Katlego Makhubele and Zaid Strydom active, MFA enabled, assigned Facility manager at Store 1 - Midpoint. The Security roles panel showed 72 assigned permissions and the public health endpoint reported service and database OK. Staff sign-in and operational UAT are unverified. Existing approval, training, provider and data gates remain open.
 
 ## 2026-11-30 | Midpoint financial reporting access for Carmen
 
