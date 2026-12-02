@@ -1,5 +1,5 @@
 export function apiError(error: unknown) {
-  if (error instanceof Error && error.message === "LEAD_LOSS_REASON_REQUIRED") return Response.json({ error: { code: error.message, message: "Enter a reason before marking this enquiry Lost." } }, { status: 422 });
+  if (error instanceof Error && error.message === "LEAD_LOSS_REASON_REQUIRED") return Response.json({ error: { code: error.message, message: "Enter a loss reason. If you choose Other, add notes explaining why." } }, { status: 422 });
   if (error instanceof Error && error.message === "UNIT_STRUCTURE_PROTECTED") return Response.json({ error: { code: error.message, message: "This unit has a live booking or occupancy. Its physical details and availability require an approved operational workflow." } }, { status: 409 });
   const message = error instanceof Error ? error.message : "INTERNAL_ERROR";
   if (message === "SIGNED_RESERVATION_REQUIRES_HANDOVER") return Response.json({ error: { code: message, message: "Open the signed reservation in Move in to cancel it before key handover, or refresh its current status." } }, { status: 409 });

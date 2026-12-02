@@ -130,7 +130,12 @@ try{
   readOnly=false;await page.reload();
   await page.getByRole('button',{name:'Example 1 Customer',exact:true}).click();
   await page.getByLabel('Sales stage',{exact:true}).selectOption('LOST');
-  await page.getByLabel('Reason lost').fill('Price too high');
+  await expect(page.getByLabel('Reason lost')).toHaveAttribute('required', '');
+  await page.getByLabel('Reason lost').selectOption('Other');
+  await expect(page.getByLabel('Loss notes (required)',{exact:true})).toHaveAttribute('required', '');
+  await page.getByRole('button',{name:'Save & continue to unit',exact:true}).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByLabel('Reason lost').selectOption('Price too high');
   await page.getByRole('button',{name:'Save & continue to unit',exact:true}).click();
   if(patch.lossReason!=='Price too high'||patch.stage!=='LOST')throw Error('Loss reason was not included in the save');
   await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -1,3 +1,12 @@
+## 2026-12-02 — Required enquiry loss reasons and Marketing exclusions
+
+- **Implementation:** The Lead to lease editor requires a loss reason when saving a Lost enquiry. Staff can select a reason, add optional notes or choose Other and explain it. The server rejects blank and placeholder reasons and prevents clearing a reason on a Lost enquiry. Bulk test closure and new synthetic training enquiries save Test enquiry. Signed booking cancellation validates its existing reason. The Marketing command centre and marketing payment cohort exclude Lost enquiries explicitly marked Test or Duplicate and synthetic training enquiries.
+- **Testing:** Isolated PostgreSQL verified scoped and audited updates, required reasons, accepted Other notes, recorded bulk test reasons and Marketing exclusion of labelled records while retaining historical blanks and ordinary Lost leads. Chromium fixtures passed at 1440, 390 and 320 pixels. TypeScript and scoped lint passed.
+- **Commit and push:** Candidate branch `codex/stor24-required-loss-reasons-20261202`. GitHub records the candidate commit and workflow status.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** Application deployment pending. The live CRM review used the existing audited enquiry editor to add six Test enquiry reasons and two Duplicate enquiry reasons. Three exclusions already had supporting reasons.
+- **Live production verification:** Read back 40 CRM rows for 3 November to 2 December across all stores, with eight tests and three duplicate rows. The reviewed count is 29. Verified the full approved test number and retained the documented original for each confirmed repeat. The same-day WhatsApp record with separate capture notes remains counted. Release readback of the Marketing headline, staff acceptance of the dropdown, and review of historical blanks remain open.
+
 ## 2026-12-01 — Midpoint WhatsApp booking reminder candidate
 
 - **Implementation:** A separately opted-in, phone-verified public Midpoint storage checkout becomes eligible once inactive for one hour while its hold remains valid. The protected scheduled worker checks eligibility again and claims one attempt per booking before handing the approved Marketing template to WhatChimp. Signed leases, payment sessions, expired and cancelled bookings, Counter and viewing visits are excluded. The expiring return link opens the existing booking verification workflow. WhatsApp STOP uses WhatChimp's marketing unsubscribe action.

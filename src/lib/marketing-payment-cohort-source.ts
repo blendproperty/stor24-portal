@@ -1,3 +1,4 @@
+import { reportableMarketingLead } from "./marketing-lead-scope";
 import { bookingPriceEvidence } from "./reservation-price-evidence";
 import { db } from "./db";
 import { facilityWhere, requireFacility, type RequestScope } from "./scope";
@@ -15,7 +16,7 @@ export async function marketingPaymentCohortSource(scope: RequestScope, query: V
   try { return await db.$transaction(async tx => {
     const org = await tx.organisation.findUniqueOrThrow({where:{id:scope.organisationId}, select:{currency:true}});
     if (org.currency !== "ZAR") throw new ReportError("REPORT_COHORT_CURRENCY");
-    const leads = bounded(await tx.lead.findMany({where:{facility, createdAt:{gte:new Date(`${query.from}T00:00:00+02:00`),lt:new Date(new Date(`${query.to}T00:00:00+02:00`).getTime()+86400000)}},take:REPORT_SOURCE_LIMIT+1,orderBy:{id:"asc"},select:{id:true,facilityId:true,facility:{select:{name:true}},customerId:true,source:true,stage:true,createdAt:true,enquiryLocation:true}}));
+    const leads = bounded(await tx.lead.findMany({where:{facility, ...reportableMarketingLead, createdAt:{gte:new Date(`${query.from}T00:00:00+02:00`),lt:new Date(new Date(`${query.to}T00:00:00+02:00`).getTime()+86400000)}},take:REPORT_SOURCE_LIMIT+1,orderBy:{id:"asc"},select:{id:true,facilityId:true,facility:{select:{name:true}},customerId:true,source:true,stage:true,createdAt:true,enquiryLocation:true}}));
     const bookings = leads.length ? bounded(await tx.reservation.findMany({where:{leadId:{in:leads.map(l=>l.id)}},take:REPORT_SOURCE_LIMIT+1,orderBy:{id:"asc"},select:{leadId:true,id:true,facilityId:true,customerId:true,status:true,quotedRate:true,intendedMoveIn:true,initialRentSnapshot:true,convertedTenancyId:true,convertedTenancy:{select:{id:true,facilityId:true,customerId:true,accountId:true}}}})) : [];
     const legacyWon=await legacyHandedOverLeadIds(scope,leads,tx);
     const priceItems=bookings.length?bounded(await tx.reservationPriceAmendment.findMany({where:{organisationId:scope.organisationId,reservationId:{in:bookings.map(b=>b.id)},status:"APPLIED"},take:REPORT_SOURCE_LIMIT+1,orderBy:[{createdAt:"asc"},{id:"asc"}]})):[];
