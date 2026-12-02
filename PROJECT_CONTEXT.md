@@ -1,3 +1,12 @@
+## 2026-12-02 — Facility manager benchmark and Midpoint assignments
+
+- **Implementation:** The shared Facility manager role uses the 71 permission selections previously verified for Katlego Makhubele and Zaid Strydom. Workspace initialization uses the same benchmark. The STOR24 migration verifies both current individual grants and their single active Midpoint facility assignment before changing the role, preserves each facility assignment, increments session versions and records both changes in the audit log. An unscoped manager assignment blocks the migration. Faeez's separate Custom access is outside this change.
+- **Testing:** Six focused permission tests passed. An isolated PostgreSQL 17 fixture verified both assignments, 71 grants, session increments, audit rows and isolation from a second organisation. A changed custom permission set rejected the migration with neither user reassigned and no audit rows. Whitespace validation passed.
+- **Commit and push:** Candidate `codex/facility-manager-benchmark-20261202`. Git and the pull request record the source head.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** Pending merged-source release and production migration.
+- **Live production verification:** Pending readback that both users display Facility manager, retain Store 1 - Midpoint and have the benchmark access. Staff sign-in and operational UAT remain separate. Existing approval, training, provider and data gates remain open.
+
 ## 2026-12-02 — Required enquiry loss reasons and Marketing exclusions
 
 - **Implementation:** The Lead to lease editor requires a loss reason when saving a Lost enquiry. Staff can select a reason, add optional notes or choose Other and explain it. The server rejects blank and placeholder reasons and prevents clearing a reason on a Lost enquiry. Bulk test closure and new synthetic training enquiries save Test enquiry. Signed booking cancellation validates its existing reason. The Marketing command centre and marketing payment cohort exclude Lost enquiries explicitly marked Test or Duplicate and synthetic training enquiries.
