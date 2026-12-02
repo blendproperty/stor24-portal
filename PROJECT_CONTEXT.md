@@ -1,11 +1,11 @@
-## 2026-12-02 — Facility manager benchmark and Midpoint assignments
+## 2026-12-02 — Paper agreement release and invoice issuer follow-up
 
-- **Implementation:** The shared Facility manager role uses the 72 permission selections live rechecked for Katlego Makhubele and Zaid Strydom. Workspace initialization uses the same benchmark. The STOR24 migration verifies both current individual grants and their single active Midpoint facility assignment before changing the role, preserves each facility assignment, increments session versions and records both changes in the audit log. An unscoped manager assignment blocks the migration. Faeez's separate Custom access is outside this change.
-- **Testing:** Six focused permission tests passed. An isolated PostgreSQL 17 fixture verified both assignments, 72 grants, session increments, audit rows and isolation from a second organisation. A changed custom permission set rejected the migration with neither user reassigned and no audit rows. Whitespace validation passed.
-- **Commit and push:** Candidate `codex/facility-manager-benchmark-20261202`. Git and the pull request record the source head.
-- **Merge:** Pending protected checks.
-- **Deployment and configuration:** Pending merged-source release and production migration.
-- **Live production verification:** Pending readback that both users display Facility manager, retain Store 1 - Midpoint and have the benchmark access. Staff sign-in and operational UAT remain separate. Existing approval, training, provider and data gates remain open.
+- **Implementation:** The deployed release offers the paper agreement PDF option and the staff-triggered invoice delivery flow. The follow-up keeps the verified legal issuer, registration, VAT number and invoicing address in the store's invoice banking profile. Invoice PDFs and emails use these details instead of the legacy Store information record. The saved send fingerprint binds the issuer as well as the bank account. Missing issuer details or a changed issuer keep previously saved PDFs on the Finance review path.
+- **Testing:** PR #948 passed CI 46837136998, security 46837137380, transactions 46837137282 and restricted runtime 46837136993. Exact-main checks passed in CI 46839800415, security 46839800488, transactions 46839800471 and restricted runtime 46839800441. The follow-up verifies issuer and banking validation, exact attachment delivery and refusal after either configuration changes.
+- **Commit and push:** The production release merged from PR #948. The follow-up is tracked on `codex/stor24-invoice-issuer-20261202`.
+- **Merge:** PR #948 squash-merged to main as `05ea7777287df97a152f71ba78190d5616db5ca2`. Follow-up merge pending the exact candidate checks.
+- **Deployment and configuration:** VPS deployment 46842870906 succeeded. The live Midpoint Store information record has a different legal name, registration and VAT number from the published STOR24 terms and its relation to the Nedbank payee. Midpoint's invoice banking profile was absent and was left unsaved on that release to avoid issuing the wrong entity on invoices. The shared store record was not changed. The STOR24 bank confirmation was rechecked directly against the retained Outlook attachment.
+- **Live production verification:** The authenticated owner saw the paper agreement option in the live single-unit Move in form. Public application and database health were OK during release. No live lease, invoice or payment was posted for smoke testing. Live invoice-specific configuration and a controlled inbox receipt remain open. Staff rehearsal and existing finance, provider, data, retention, training and acceptance gates still apply.
 
 ## 2026-12-02 — Required enquiry loss reasons and Marketing exclusions
 
@@ -9591,6 +9591,15 @@ Batch review is invalidated if the operator edits account billing terms; the syn
 - **Deployment and configuration:** Pending gated release. No migration or provider configuration is required.
 - **Live production verification:** Midpoint Task 7, reservation ST24-20261125-D2F9A7, was converted with a signed agreement, a draft tenancy, no key handover and unit 043 still reserved. The owner confirmed the R990 EFT was entered for testing and no funds were received. A full ledger reversal was submitted in Adjustments for independent approval. The preview leaves a R990 original charge to be resolved through finance. Reversal posting, charge clearance, unit release and enquiry closure remain outstanding. No refund or provider action was initiated.
 - **CI follow-up:** Older browser and server-action fixtures now stub the added action. The 13 targeted action and boundary checks, premium workspace and Move In browser runs passed locally. The Move In browser run verifies the reason and key-handover attestation are required and the action is absent after handover at all four widths.
+
+## 2026-12-02 — Facility manager benchmark and Midpoint assignments
+
+- **Implementation:** The shared Facility manager role uses the 72 permission selections live rechecked for Katlego Makhubele and Zaid Strydom. Workspace initialization uses the same benchmark. The STOR24 migration verifies both current individual grants and their single active Midpoint facility assignment before changing the role, preserves each facility assignment, increments session versions and records both changes in the audit log. An unscoped manager assignment blocks the migration. Faeez's separate Custom access is outside this change.
+- **Testing:** Six focused permission tests passed. An isolated PostgreSQL 17 fixture verified both assignments, 72 grants, session increments, audit rows and isolation from a second organisation. A changed custom permission set rejected the migration with neither user reassigned and no audit rows. Whitespace validation passed.
+- **Commit and push:** Candidate `codex/facility-manager-benchmark-20261202`. Git and the pull request record the source head.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** Pending merged-source release and production migration.
+- **Live production verification:** Pending readback that both users display Facility manager, retain Store 1 - Midpoint and have the benchmark access. Staff sign-in and operational UAT remain separate. Existing approval, training, provider and data gates remain open.
 
 ## 2026-11-30 | Midpoint financial reporting access for Carmen
 

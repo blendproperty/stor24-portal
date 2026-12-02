@@ -19,7 +19,7 @@ test("isolated reviewed invoice to effective-date recognition with production ho
     process.env.AUTH_SECRET = "synthetic-test-secret-not-production-123456";
     const org = await db.organisation.create({ data: { name: "Synthetic", slug: key } });
     const facility = await db.facility.create({ data: { organisationId: org.id, name: "Synthetic", code: key } });
-    const bankProfile = await db.configurationProfile.create({ data: { organisationId: org.id, facilityId: facility.id, domain: "BANKING_ACCOUNTING", name: "Default", status: "READY", config: { bankName: "Synthetic Bank", accountName: "Synthetic", accountNumber: "TEST", branchCode: "000000" } } });
+    const bankProfile = await db.configurationProfile.create({ data: { organisationId: org.id, facilityId: facility.id, domain: "BANKING_ACCOUNTING", name: "Default", status: "READY", config: { banking: { bankName: "Synthetic Bank", accountName: "Synthetic", accountNumber: "TEST", branchCode: "000000" }, issuer: { companyName: "Synthetic Issuer", registrationNumber: "2026/123456/07", vatNumber: "", addressLines: ["1 Test Street"] } } } });
     const user = await db.user.create({ data: { organisationId: org.id, name: "Synthetic", email: `${key}@example.invalid` } });
     const customer = await db.customer.create({ data: { organisationId: org.id, firstName: "Synthetic", email: `${key}@example.invalid` } });
     const type = await db.unitType.create({ data: { facilityId: facility.id, name: "Synthetic" } });
@@ -77,6 +77,10 @@ test("isolated reviewed invoice to effective-date recognition with production ho
       assert.deepEqual(message.pdfAttachment?.bytes, savedPdf.bytes);
     } };
     await db.configurationProfile.update({ where: { id: bankProfile.id }, data: { config: { bankName: "Changed Bank", accountName: "Synthetic", accountNumber: "CHANGED", branchCode: "000000" } } });
+    await assert.rejects(sendSavedInvoice(scope, invoice.id, randomUUID(), customer.email!, false, fakeProvider), /INVOICE_BANKING_REVIEW/);
+    assert.equal(sends, 0);
+    const reviewed = bankProfile.config as { banking: Record<string, string>; issuer: Record<string, string | string[]> };
+    await db.configurationProfile.update({ where: { id: bankProfile.id }, data: { config: { ...reviewed, issuer: { ...reviewed.issuer, registrationNumber: "2026/654321/07" } } } });
     await assert.rejects(sendSavedInvoice(scope, invoice.id, randomUUID(), customer.email!, false, fakeProvider), /INVOICE_BANKING_REVIEW/);
     assert.equal(sends, 0);
     await db.configurationProfile.update({ where: { id: bankProfile.id }, data: { config: bankProfile.config! } });

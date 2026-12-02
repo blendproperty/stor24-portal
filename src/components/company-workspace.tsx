@@ -182,20 +182,38 @@ const invoiceBankFields = [
   ["swift", "SWIFT / BIC", 11],
 ] as const;
 
+const invoiceIssuerFields = [
+  ["companyName", "Invoice issuer legal name", 140],
+  ["registrationNumber", "Issuer company registration number", 40],
+  ["vatNumber", "Issuer VAT number", 10],
+  ["address", "Invoice issuer address", 140],
+] as const;
+
 function InvoiceBanking({ facility, initial, busy, onSave }: { facility?: Facility; initial?: Record<string, unknown>; busy: boolean; onSave: (config: Record<string, unknown>) => void }) {
   const nested = initial?.banking;
   const banking = nested && typeof nested === "object" ? nested as Record<string, unknown> : initial;
+  const issuer = initial?.issuer as Record<string, unknown> | undefined;
   return <form className="company-form" onSubmit={event => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     if (form.get("confirmed") !== "on") return;
-    onSave({ banking: Object.fromEntries(invoiceBankFields.map(([key]) => [key, String(form.get(key) ?? "").trim()])) });
+    const read = (key: string) => String(form.get(key) ?? "").trim();
+    onSave({
+      banking: Object.fromEntries(invoiceBankFields.map(([key]) => [key, read(key)])),
+      issuer: {
+        companyName: read("companyName"),
+        registrationNumber: read("registrationNumber"),
+        vatNumber: read("vatNumber"),
+        addressLines: [read("address")],
+      },
+    });
   }}>
     <div className="panel-heading"><div><h2>Invoice banking</h2><p className="panel-subtitle">Customer invoices for {facility?.name ?? "the selected store"} use these details for EFT payments.</p></div></div>
     <div className="field-grid two-column">
+      {invoiceIssuerFields.map(([key, label, maximum]) => <Field key={key} name={key} label={label} defaultValue={key === "address" && Array.isArray(issuer?.addressLines) ? issuer.addressLines.join(", ") : textValue(issuer?.[key])} maxLength={maximum} required={key !== "vatNumber"} inputMode={key === "vatNumber" ? "numeric" : undefined}/>)}
       {invoiceBankFields.map(([key, label, maximum]) => <Field key={key} name={key} label={label} defaultValue={textValue(banking?.[key])} maxLength={maximum} required={key !== "swift"} inputMode={key === "accountNumber" || key === "branchCode" ? "numeric" : undefined}/>)}
     </div>
-    <label className="check-label"><input type="checkbox" name="confirmed" required/><span>I checked these details against the bank confirmation for this store.</span></label>
+    <label className="check-label"><input type="checkbox" name="confirmed" required/><span>I verified the invoice issuer and checked the EFT details against the bank confirmation for this store.</span></label>
     <button className="button button-primary" disabled={busy || !facility}>Save invoice banking</button>
   </form>;
 }
