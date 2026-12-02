@@ -28,6 +28,14 @@ read -r organisation facility extra <<< "$(docker exec stor24-crm-postgres-1 psq
 docker exec "$container" node -e 'process.exit(process.env.INTEGRATION_CONFIG_ENCRYPTION_KEY?.trim().length >= 32 ? 0 : 1)' ||
   { echo 'Photo encryption is unavailable. Nothing changed.' >&2; exit 1; }
 
+# The existing non-payment policy would remove a bundled access level that includes exit.
+# Refuse cutover if that policy is active at Midpoint.
+arrears=$(docker exec stor24-crm-postgres-1 psql -U stor24 -d stor24_crm -At -v ON_ERROR_STOP=1 -c \
+  "SELECT count(*) FROM \"ConfigurationProfile\" WHERE \"organisationId\" = '$organisation'
+   AND \"facilityId\" = '$facility' AND domain = 'HIKCENTRAL_FACE_LOCK_POLICY' AND status = 'APPROVED'")
+[[ "$arrears" == 0 ]] ||
+  { echo 'The existing bundled non-payment lock policy is active or could not be checked. Nothing changed.' >&2; exit 1; }
+
 setting=HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON
 policy=$(python3 - "$organisation" "$facility" <<'PY'
 import json, sys
