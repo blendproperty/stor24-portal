@@ -9592,6 +9592,15 @@ Batch review is invalidated if the operator edits account billing terms; the syn
 - **Live production verification:** Midpoint Task 7, reservation ST24-20261125-D2F9A7, was converted with a signed agreement, a draft tenancy, no key handover and unit 043 still reserved. The owner confirmed the R990 EFT was entered for testing and no funds were received. A full ledger reversal was submitted in Adjustments for independent approval. The preview leaves a R990 original charge to be resolved through finance. Reversal posting, charge clearance, unit release and enquiry closure remain outstanding. No refund or provider action was initiated.
 - **CI follow-up:** Older browser and server-action fixtures now stub the added action. The 13 targeted action and boundary checks, premium workspace and Move In browser runs passed locally. The Move In browser run verifies the reason and key-handover attestation are required and the action is absent after handover at all four widths.
 
+## 2026-12-02 — Facility manager benchmark and Midpoint assignments
+
+- **Implementation:** The shared Facility manager role uses the 72 permission selections live rechecked for Katlego Makhubele and Zaid Strydom. Workspace initialization uses the same benchmark. The STOR24 migration verifies both current individual grants and their single active Midpoint facility assignment before changing the role, preserves each facility assignment, increments session versions and records both changes in the audit log. An unscoped manager assignment blocks the migration. Faeez's separate Custom access is outside this change.
+- **Testing:** Six focused permission tests passed. An isolated PostgreSQL 17 fixture verified both assignments, 72 grants, session increments, audit rows and isolation from a second organisation. A changed custom permission set rejected the migration with neither user reassigned and no audit rows. Whitespace validation passed.
+- **Commit and push:** Candidate `codex/facility-manager-benchmark-20261202`. Git and the pull request record the source head.
+- **Merge:** Pending protected checks.
+- **Deployment and configuration:** Pending merged-source release and production migration.
+- **Live production verification:** Pending readback that both users display Facility manager, retain Store 1 - Midpoint and have the benchmark access. Staff sign-in and operational UAT remain separate. Existing approval, training, provider and data gates remain open.
+
 ## 2026-11-30 | Midpoint financial reporting access for Carmen
 
 - **Implementation:** Added a Midpoint financial reporting role for the active Store 1 - Midpoint. It permits financial report viewing and export and Collections read access for the native unpaid-charges report. Invitation creation, acceptance and role reassignment check the facility and exact permission set. The normal secure account setup and MFA remain required.
