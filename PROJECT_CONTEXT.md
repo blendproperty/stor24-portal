@@ -1,3 +1,11 @@
+## 2026-12-02 — Existing draft paper agreement release verified
+
+- **Implementation** adds the signed paper agreement action to Accounts for a draft with an attached unsigned BlendSign request. Staff save a complete, checked PDF on the same lease after BlendSign confirms closure of its unsigned link. Payment and move-in checks follow from the saved account.
+- **Testing** passed focused signing and PDF regressions, scoped lint and TypeScript, isolated PostgreSQL concurrency and handover checks, and Chromium at 1440, 390 and 320 pixels. Protected PR runs 46855137140, 46855137038, 46855137415 and 46855136813 passed. Exact-main runs 46857748869, 46857748826, 46857748715 and 46857748807 passed.
+- **Commit and push** published candidate `aa0949ea02ff812f092ff8b2fd71d45904ae7e90`. **Merge** squash-merged PR #955 as `d2168e3eee52da16d6129c4b3c605df30713e61f`. The context entry was read back on the remote main branch.
+- **Deployment and configuration** succeeded in portal run 46860444761 after BlendSign PR #20 deployed in run 46854567513. This feature added no portal environment or schema changes. Branch main also carried the separate Facility manager benchmark release.
+- **Live production verification** checked STOR24 application and database health and used the signed-in owner view to open the existing Midpoint Unit 075 draft. The Accounts action opened the correct saved lease in paper mode and showed the PDF selector, complete-signature confirmation and Save signed agreement. No scan was submitted and no electronic request was changed in the live check. Staff upload of the original customer PDF and business acceptance remain open. Preserve other provider, data, finance, retention, training and approval gates.
+
 ## 2026-12-02 — Upload signed paper agreements to existing draft leases
 
 - **Implementation** adds an Accounts action for an existing draft with an attached unsigned BlendSign request. Staff can confirm the customer and unit, upload the signed PDF, and continue to payment and account. The portal saves the PDF against the same document after BlendSign confirms closure of its unsigned request. It retains the envelope reference for audit and protects the scan against subsequent provider events.
