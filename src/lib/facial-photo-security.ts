@@ -12,13 +12,17 @@ const policySchema = z.object({
   alternativeContact: z.string().trim().min(1).max(500),
 });
 
+export function parseFacialPhotoPolicy(value: unknown) {
+  const parsed = policySchema.safeParse(value);
+  if (!parsed.success) return null;
+  return { ...parsed.data, hash: createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex") };
+}
+
 /** No built-in consent text or retention default: these are legal decisions. */
 export function facialPhotoPolicy(organisationId: string, policiesJson = process.env.FACIAL_ACCESS_POLICIES_JSON ?? "{}") {
   try {
     const policies = JSON.parse(policiesJson);
-    const parsed = policySchema.safeParse(policies[organisationId]);
-    if (!parsed.success) return null;
-    return { ...parsed.data, hash: createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex") };
+    return parseFacialPhotoPolicy(policies[organisationId]);
   } catch { return null; }
 }
 

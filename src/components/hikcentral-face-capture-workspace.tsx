@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 
 type Person = { customerId: string; customerName: string; hasEmail?: boolean; personId: string | null; linkStatus: string | null; accessGrants?: { facilityId: string; status: string }[]; photo: { id: string; version: number; status: string; consentAt: string; providerAcceptedAt: string | null; emailPhoto?: boolean; syntheticTest: boolean } | null };
-type Facility = { id: string; name: string };
+type Facility = { id: string; name: string; emailPhotoEnabled?: boolean };
 
 const photoLabels: Record<string, string> = {
   WAITING_REVIEW: "Photo awaiting review",
@@ -40,7 +40,8 @@ export function HikCentralFaceCaptureWorkspace({ people, facilities, canSend, ca
   const person = people.find(item => item.customerId === customerId);
   const linkNeedsReview = person && (["DUPLICATE_SUSPECTED", "SUPERSEDED"].includes(person.linkStatus ?? "") || (person.personId && person.linkStatus !== "ACTIVE"));
   const photoCanBeRequested = Boolean(person && !linkNeedsReview && (!person.photo || ["EXPIRED", "REJECTED", "WITHDRAWN", "PROVIDER_ACCEPTED", "PROVIDER_REMOVED"].includes(person.photo.status)));
-  const emailHint = emailPhotoBlockedReason
+  const storeEmailBlock = emailPhotoBlockedReason ?? (facilities.find(item => item.id === facilityId)?.emailPhotoEnabled ? undefined : "Email photo links are off for this store.");
+  const emailHint = storeEmailBlock
     ?? (virtualTest ? "Finish or exit the virtual test before sending a customer email."
       : !person ? "Choose a customer to create and send their unique link."
       : !person.hasEmail ? "Save the customer’s email on their STOR24 record first."
@@ -99,7 +100,7 @@ export function HikCentralFaceCaptureWorkspace({ people, facilities, canSend, ca
   }
 
   async function emailPhoto() {
-    if (!person || !facilityId || virtualTest || emailPhotoBlockedReason || !person.hasEmail || !photoCanBeRequested) return;
+    if (!person || !facilityId || virtualTest || storeEmailBlock || !person.hasEmail || !photoCanBeRequested) return;
     if (!window.confirm("Send a private photo request to the email saved for this customer? A new email replaces the previous private link.")) return;
     setBusy(true); setError(""); setEmailStatus(""); setHandoff(null);
     try {
@@ -173,7 +174,7 @@ export function HikCentralFaceCaptureWorkspace({ people, facilities, canSend, ca
         <h3>{person?.customerName ?? "Select a customer"}</h3>
         <div className="field"><label htmlFor="face-request-store">Store</label><select id="face-request-store" value={facilityId} onChange={event => { setFacilityId(event.target.value); setHandoff(null); setEmailStatus(""); setError(""); }}>{facilities.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
         <div className="face-email-action">
-          <button className="button button-primary" type="button" aria-describedby="face-email-hint" disabled={busy || !facilityId || virtualTest || !!emailPhotoBlockedReason || !person?.hasEmail || !photoCanBeRequested} onClick={() => void emailPhoto()}>Email photo link</button>
+          <button className="button button-primary" type="button" aria-describedby="face-email-hint" disabled={busy || !facilityId || virtualTest || !!storeEmailBlock || !person?.hasEmail || !photoCanBeRequested} onClick={() => void emailPhoto()}>Email photo link</button>
           <p id="face-email-hint">{emailHint}</p>
           {emailStatus && <p role="status">{emailStatus}</p>}
         </div>
