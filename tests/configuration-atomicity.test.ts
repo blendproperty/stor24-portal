@@ -64,12 +64,14 @@ test("denied and dedicated-provider configuration paths never write", async () =
 test("invoice banking requires an owner, a same-origin request and valid scoped details", async () => {
   const f = await fixture(false);
   const banking = { bankName: "Fixture Bank", accountName: "Fixture Store", accountNumber: "01234567", branchCode: "000001", swift: "" };
-  const payload = { facilityId: "csynthetic1234567890123456", domain: "BANKING_ACCOUNTING", name: "Default", status: "READY", config: { banking } };
+  const issuer = { companyName: "Fixture Store (Pty) Ltd", registrationNumber: "2026/123456/07", vatNumber: "", addressLines: ["1 Test Street"] };
+  const payload = { facilityId: "csynthetic1234567890123456", domain: "BANKING_ACCOUNTING", name: "Default", status: "READY", config: { banking, issuer } };
   const send = (data = payload, origin?: string) => f.send({ kind: "profile", payload: data }, origin);
   assert.equal((await send()).status, 403);
   f.state.owner = true;
   assert.equal((await send(payload, "https://other.invalid")).status, 403);
-  assert.equal((await send({ ...payload, config: { banking: { ...banking, branchCode: "wrong" } } })).status, 422);
+  assert.equal((await send({ ...payload, config: { issuer, banking: { ...banking, branchCode: "wrong" } } })).status, 422);
+  assert.equal((await send({ ...payload, config: { banking, issuer: { ...issuer, registrationNumber: "" } } })).status, 422);
   f.state.facilityExists = false;
   assert.equal((await send()).status, 403);
   f.state.facilityExists = true;
@@ -77,7 +79,7 @@ test("invoice banking requires an owner, a same-origin request and valid scoped 
   assert.equal(f.state.rows.length, 0);
   f.state.failAudit = false;
   assert.equal((await send()).status, 200);
-  assert.deepEqual(f.state.rows[0].config, { banking });
+  assert.deepEqual(f.state.rows[0].config, { banking, issuer });
   assert.equal(f.state.audits.length, 1);
   assert.doesNotMatch(JSON.stringify(f.state.audits), /01234567/);
 });

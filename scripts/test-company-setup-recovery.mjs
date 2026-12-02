@@ -104,6 +104,9 @@ try {
     else {
       mode = "ok";
       await bankingTab.click();
+      await page.getByLabel("Invoice issuer legal name").fill("Fixture Store (Pty) Ltd");
+      await page.getByLabel("Issuer company registration number").fill("2026/123456/07");
+      await page.getByLabel("Invoice issuer address").fill("1 Test Street");
       await page.getByLabel("Bank name").fill("Fixture Bank");
       await page.getByLabel("Account holder").fill("Fixture Store");
       await page.getByLabel("Bank account number").fill("01234567");
@@ -112,10 +115,10 @@ try {
       const before = writes.length;
       await saveBank.click();
       assert.equal(writes.length, before);
-      await page.getByRole("checkbox", { name: /checked these details/ }).check();
+      await page.getByRole("checkbox", { name: /verified the invoice issuer/ }).check();
       await saveBank.click();
       await expect(page.getByRole("status")).toContainText("Setup saved");
-      assert.deepEqual(writes.at(-1)?.payload, { facilityId: facility.id, domain: "BANKING_ACCOUNTING", name: "Default", status: "READY", config: { banking: { bankName: "Fixture Bank", accountName: "Fixture Store", accountNumber: "01234567", branchCode: "000001", swift: "" } } });
+      assert.deepEqual(writes.at(-1)?.payload, { facilityId: facility.id, domain: "BANKING_ACCOUNTING", name: "Default", status: "READY", config: { banking: { bankName: "Fixture Bank", accountName: "Fixture Store", accountNumber: "01234567", branchCode: "000001", swift: "" }, issuer: { companyName: "Fixture Store (Pty) Ltd", registrationNumber: "2026/123456/07", vatNumber: "", addressLines: ["1 Test Street"] } } });
     }
     await page.close();
   }

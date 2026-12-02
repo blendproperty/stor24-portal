@@ -22,7 +22,7 @@ async function fixture() {
     ledgerEntry: { findMany: async () => entries },
     payment: { findMany: async () => [] },
     configurationProfile: { findFirst: async ({ where }: Row) => where.domain === "BANKING_ACCOUNTING"
-      ? { config: { bankName: "Synthetic Bank", accountName: "Synthetic", accountNumber: "TEST", branchCode: "000000" } }
+      ? { config: { banking: { bankName: "Synthetic Bank", accountName: "Synthetic", accountNumber: "TEST", branchCode: "000000" }, issuer: { companyName: "Correct Fixture Issuer", registrationNumber: "2026/123456/07", vatNumber: "", addressLines: ["1 Test Street"] } } }
       : null },
     document: {
       count: async () => documents.length,
@@ -109,6 +109,7 @@ for (const kind of ["invoice", "statement"]) {
     assert.equal(f.documents[0].content, content);
     if (kind === "invoice") {
       assert.match(content, /OFFICIAL BANKING DETAILS/i);
+      assert.match(content, /Correct Fixture Issuer/);
       assert.equal(Buffer.from(f.messages[0].pdfAttachment.bytes).subarray(0, 5).toString(), "%PDF-");
       assert.deepEqual(f.messages[0].pdfAttachment.bytes, f.documents[0].pdf.create.bytes);
     } else assert.equal(f.messages[0].pdfAttachment, undefined);

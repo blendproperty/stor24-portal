@@ -6,7 +6,7 @@ import { renderTenantDocumentPdf } from "./tenant-document-pdf";
 export function invoiceBankingHash(company: BillingDocumentCompanyDetails) {
   const bank = company.banking;
   if (!bank?.bankName || !bank.accountName || !bank.accountNumber || !bank.branchCode) return null;
-  return createHash("sha256").update(JSON.stringify([bank.bankName, bank.accountName, bank.accountNumber, bank.branchCode, bank.swift ?? ""])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([bank.bankName, bank.accountName, bank.accountNumber, bank.branchCode, bank.swift ?? "", company.companyName, company.registrationNumber, company.vatNumber, company.addressLines])).digest("hex");
 }
 
 export function renderInvoicePdf(input: InvoiceRenderInput, reviewCopy = false) {

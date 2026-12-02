@@ -14,6 +14,13 @@ const invoiceBankingSchema = z.object({
   swift: z.string().trim().toUpperCase().regex(/^(?:[A-Z0-9]{8}(?:[A-Z0-9]{3})?)?$/),
 }).strict();
 
+const invoiceIssuerSchema = z.object({
+  companyName: z.string().trim().min(1).max(140),
+  registrationNumber: z.string().trim().min(1).max(40),
+  vatNumber: z.string().trim().regex(/^\d{10}$/).or(z.literal("")),
+  addressLines: z.array(z.string().trim().min(1).max(140)).min(1).max(4),
+}).strict();
+
 export async function GET() {
   try {
     const { organisationId, allowedFacilityIds } = await requirePermission("configuration.view");
@@ -47,7 +54,9 @@ export async function PUT(request: Request) {
         if (!input.facilityId || input.name !== "Default" || input.status !== "READY") return Response.json({ error: { message: "Select the store and save its approved invoice banking profile." } }, { status: 422 });
         const parsedBanking = invoiceBankingSchema.safeParse(input.config?.banking);
         if (!parsedBanking.success) return Response.json({ error: { message: "Check the account holder, bank, account number, six-digit branch code and optional SWIFT code." } }, { status: 422 });
-        input.config = { banking: parsedBanking.data };
+        const parsedIssuer = invoiceIssuerSchema.safeParse(input.config.issuer);
+        if (!parsedIssuer.success) return Response.json({ error: { message: "Enter the verified invoice issuer, registration number, address and VAT number where applicable." } }, { status: 422 });
+        input.config = { banking: parsedBanking.data, issuer: parsedIssuer.data };
       }
       if (input.facilityId) await requireFacility({ organisationId, facilityIds: allowedFacilityIds ?? [], unrestrictedFacilities: allowedFacilityIds === null }, input.facilityId);
       const profile = await db.$transaction(async tx => {
