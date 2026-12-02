@@ -95,6 +95,7 @@
 .face-tenant .face-photo-picker input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; margin:0; }
 .face-tenant .face-photo-picker:has(input:disabled) { opacity:.6; }
 .face-tenant .face-format-note { font-size:11px; color:#667168; margin-top:-8px; }
+.face-camera-preview { display:block; width:100%; height:auto; max-height:52vh; object-fit:contain; border-radius:12px; background:#102d23; }
 .face-tenant details { border-top:1px solid #e0e5dc; border-bottom:1px solid #e0e5dc; padding:15px 0; font-size:13px; }
 .face-tenant summary { cursor:pointer; font-weight:500; color:#243e2d; display:flex; align-items:center; justify-content:space-between; gap:12px; list-style:none; }
 .face-tenant summary::-webkit-details-marker { display:none; }

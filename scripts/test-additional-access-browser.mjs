@@ -8,7 +8,9 @@ const bundle = await build({
   entryPoints: ["tests/browser/additional-access-fixture.jsx"], bundle: true, write: false, outdir: "out", format: "esm", jsx: "automatic",
   plugins: [{ name: "navigation-fixture", setup(builder) {
     builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: "navigation", namespace: "fixture" }));
-    builder.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({ contents: "export const useRouter = () => ({refresh: () => {}});", loader: "js" }));
+    builder.onResolve({ filter: /^next\/image$/ }, () => ({ path: "image", namespace: "fixture" }));
+    builder.onLoad({ filter: /^image$/, namespace: "fixture" }, () => ({ contents: "export default function Image({unoptimized, ...props}) { return <img {...props} />; }", loader: "jsx", resolveDir: process.cwd() }));
+    builder.onLoad({ filter: /^navigation$/, namespace: "fixture" }, () => ({ contents: "export const useRouter = () => ({refresh: () => {}});", loader: "js" }));
   } }],
 });
 const server = createServer((req, res) => {
@@ -18,7 +20,7 @@ const server = createServer((req, res) => {
   res.end('<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>');
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {});
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 const base = `http://127.0.0.1:${server.address().port}`, writes = [], errors = [];
 try {
   const page = await browser.newPage();
@@ -70,6 +72,63 @@ try {
   await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.getByText("Second Person", { exact: false })).toBeVisible();
   assert.deepEqual(writes, ["PATCH", "POST", "POST"]);
+  const emailToken = "a".repeat(43);
+  let photoUploads = 0;
+  let fileChoosers = 0;
+  page.on("filechooser", () => fileChoosers++);
+  await page.route("**/api/access/capture", route => {
+    const request = route.request();
+    if (request.postData() === emailToken) {
+      return route.fulfill({ json: { data: { name: "Example Recipient", notice: "Synthetic privacy notice", consentLabel: "Synthetic photo consent", retentionHours: 72, policyHash: "fixture-policy" } } });
+    }
+    const body = request.postData();
+    for (const part of ['name="consent"', 'name="policyHash"', 'name="image"; filename="stor24-access-photo.jpg"', 'name="captureSource"']) assert.ok(body.includes(part), part);
+    assert.ok(body.includes("fixture-policy"));
+    photoUploads++;
+    return route.fulfill({ status: 201, json: { data: { captured: true } } });
+  });
+
+  await page.goto(base + "?email#" + emailToken);
+  const camera = page.getByRole("button", { name: "Take photo with camera" });
+  const video = page.getByLabel("Front camera preview");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(camera).toBeInViewport();
+  await expect(page.getByText("Synthetic privacy notice")).toBeVisible();
+
+  await camera.click();
+  await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThan(1);
+  await video.evaluate(element => { window.fixtureCameraTrack = element.srcObject.getVideoTracks()[0]; });
+  await page.getByRole("button", { name: "Cancel camera" }).click();
+  await expect.poll(() => page.evaluate(() => window.fixtureCameraTrack.readyState)).toBe("ended");
+
+  await camera.click();
+  await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThan(1);
+  await video.evaluate(element => { window.fixtureCameraTrack = element.srcObject.getVideoTracks()[0]; });
+  await page.getByRole("button", { name: "Capture photo", exact: true }).click();
+  const photo = page.getByAltText("Selected access photograph");
+  await expect.poll(() => photo.evaluate(element => element.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.fixtureCameraTrack.readyState)).toBe("ended");
+  assert.equal(fileChoosers, 0);
+  const submit = page.getByRole("button", { name: "Submit my photograph" });
+  await submit.click();
+  assert.equal(photoUploads, 0);
+  await page.getByLabel("Synthetic photo consent").check();
+  await submit.click();
+  await expect(page.getByRole("status")).toContainText("Your photo was saved for staff review.");
+  assert.equal(photoUploads, 1);
+
+  await page.reload();
+  await page.goto(base + "?email#" + emailToken);
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("Permission denied", "NotAllowedError"); };
+  });
+  await camera.click();
+  await expect(page.getByRole("alert")).toContainText("Check your browser’s camera permission");
+  await expect(page.getByLabel("Choose your access photograph")).toBeVisible();
+  assert.equal(fileChoosers, 0);
   assert.deepEqual(errors, []);
-  console.log("Additional access browser fixture: default-off, scoped controls, review and nomination passed.");
+  await page.getByLabel("Choose your access photograph").setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMioAAAAASUVORK5CYII=", "base64") });
+  await expect.poll(() => photo.evaluate(element => element.naturalWidth)).toBe(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  console.log("Additional access browser: scoped controls, review, nomination, emailed camera, consent and file fallback passed.");
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
