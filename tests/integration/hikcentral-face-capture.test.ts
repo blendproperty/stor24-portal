@@ -350,7 +350,13 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
   const requestPhoto = (customerId: string, facilityId = store.id) => emailHikCentralFaceHandoff(scope, { customerId, facilityId, version: 0 });
   try {
     await assert.rejects(requestPhoto(prospect.id), /PHOTO_POLICY_PENDING/);
-    process.env.HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON = JSON.stringify({ [org.id]: { enabled: true, version: "synthetic-email-policy", notice: "Synthetic photo consent notice used only in an isolated database test.", consentLabel: "Synthetic remote photo consent", approvalReference: "CI-only", retentionHours: 24, alternativeContact: "Contact synthetic staff for an alternative." } });
+    const policy = { enabled: true, version: "synthetic-email-policy", notice: "Synthetic photo consent notice used only in an isolated database test.", consentLabel: "Synthetic remote photo consent", approvalReference: "CI-only", retentionHours: 72, alternativeContact: "Contact synthetic staff for an alternative." };
+    process.env.HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON = JSON.stringify({ [org.id]: policy });
+    await assert.rejects(requestPhoto(prospect.id), /PHOTO_POLICY_PENDING/, "an unscoped policy must not enable a store");
+    process.env.HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON = JSON.stringify({ [org.id]: { [store.id]: policy } });
+    await db.lead.create({ data: { customerId: prospect.id, facilityId: other.id, source: "WALK_IN" } });
+    const bothStores = { ...scope, facilityIds: [store.id, other.id] };
+    await assert.rejects(emailHikCentralFaceHandoff(bothStores, { customerId: prospect.id, facilityId: other.id, version: 0 }), /PHOTO_POLICY_PENDING/);
     await assert.rejects(requestPhoto(prospect.id, other.id), /FACILITY_FORBIDDEN/);
     await requestPhoto(prospect.id);
     const first = emails.at(-1)!;
@@ -373,6 +379,7 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
       await assert.rejects(hikCentralFaceHandoff(token, undefined, true), /PHOTO_CHANGED/);
       const photo = await db.hikCentralFaceCapture.findUniqueOrThrow({ where: { customerId } });
       assert.equal(photo.status, "WAITING_REVIEW");
+      assert.equal(photo.expiresAt.getTime() - photo.consentAt.getTime(), 72 * 60 * 60_000);
       assert.ok(photo.encryptedImage);
       await assert.rejects(decideHikCentralFace(scope, photo.id, photo.version, "SEND"), /REMOTE_PHOTO_IDENTITY_REQUIRED/);
       await assert.rejects(decideHikCentralFace(scope, photo.id, photo.version, "SEND", true), /REMOTE_PHOTO_ACCESS_NOT_READY/);

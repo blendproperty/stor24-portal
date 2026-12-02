@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { activeWalkInPhoto, type WalkInPhotoBinding } from "@/lib/walk-in-photo";
 import { currentRoleAccess } from "@/lib/current-role-access";
-import { decryptPhoto, encryptPhoto, facialPhotoPolicy, normaliseFacialPhoto } from "@/lib/facial-photo-security";
+import { decryptPhoto, encryptPhoto, normaliseFacialPhoto, parseFacialPhotoPolicy } from "@/lib/facial-photo-security";
 import { loadHikCentralRuntimeConfiguration } from "@/lib/integrations/hikcentral-configuration";
 import { HikCentralAccessProvider } from "@/lib/integrations/hikcentral-provider";
 import { integrationEncryptionConfigured } from "@/lib/integrations/integration-secret-vault";
@@ -35,19 +35,22 @@ function handoffNotice(current: typeof policy, syntheticTestReason: string | nul
   return syntheticTestReason ? { ...current, notice: `${current.notice} This is an authorised virtual-person access test. After staff review and HikCentral acceptance, STOR24 will assign the configured Block24 and Midpoint access levels automatically. The photograph is fictional and cannot verify physical face recognition.`, consentLabel: "I am the authorised test operator. This is a fictional photograph for a controlled live API access test; no real person's consent or identity is being claimed.", syntheticTestReason } : current;
 }
 
-export function remoteHikCentralPhotoPolicy(organisationId: string) {
-  return facialPhotoPolicy(organisationId, process.env.HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON ?? "{}");
+export function remoteHikCentralPhotoPolicy(organisationId: string, facilityId: string) {
+  try {
+    const policies = JSON.parse(process.env.HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON ?? "{}");
+    return parseFacialPhotoPolicy(policies[organisationId]?.[facilityId]);
+  } catch { return null; }
 }
 
-async function currentPolicy(database: Database, organisationId: string, remote = false) {
+async function currentPolicy(database: Database, organisationId: string, remoteFacilityId?: string) {
   const [control, maintenance] = await Promise.all([
     database.facialPhotoControl.findUnique({ where: { organisationId } }),
     database.facialPhotoMaintenance.findUnique({ where: { id: "expiry" } }),
   ]);
   if (!control?.enabled || !integrationEncryptionConfigured()) throw Error("PHOTO_POLICY_PENDING");
   if (!maintenance || maintenance.completedAt.getTime() < Date.now() - 90 * 60_000) throw Error("PHOTO_MAINTENANCE_REQUIRED");
-  if (!remote) return { ...policy, hash: policyHash };
-  const approved = remoteHikCentralPhotoPolicy(organisationId);
+  if (!remoteFacilityId) return { ...policy, hash: policyHash };
+  const approved = remoteHikCentralPhotoPolicy(organisationId, remoteFacilityId);
   if (!approved) throw Error("PHOTO_POLICY_PENDING");
   return approved;
 }
@@ -114,7 +117,7 @@ export async function issueHikCentralFaceHandoff(scope: RequestScope, input: { f
     const readiness = await customerFaceAccessReadiness(scope, input.customerId, input.facilityId);
     if (await db.tenancy.count({ where: { customerId: input.customerId } }) || !readiness.mapping || readiness.approvalExpiresAt || readiness.grants.some(grant => grant.status !== "REVOKED")) throw Error("HIKCENTRAL_TEST_GRANT_NOT_READY");
   }
-  await currentPolicy(db, scope.organisationId, Boolean(emailRecipientHash));
+  await currentPolicy(db, scope.organisationId, emailRecipientHash ? input.facilityId : undefined);
   const { customer, personId } = await faceTarget(db, scope, input.customerId);
   if (customer.accessCompanyId && !await db.customer.findFirst({ where: { id: customer.accessCompanyId, organisationId: scope.organisationId, OR: [
     { leads: { some: { facilityId: input.facilityId } } }, { reservations: { some: { facilityId: input.facilityId } } }, { tenancies: { some: { facilityId: input.facilityId } } },
@@ -171,7 +174,7 @@ async function activeHandoff(token: string, walkIn?: WalkInPhotoBinding) {
 export async function hikCentralFaceHandoff(token: string, walkIn?: WalkInPhotoBinding, email = false) {
   const { handoff, scope, customer, syntheticTestReason, emailRecipientHash } = await activeHandoff(token, walkIn);
   if (Boolean(emailRecipientHash) !== email) throw Error("PHOTO_CHANGED");
-  const current = await currentPolicy(db, scope.organisationId, email);
+  const current = await currentPolicy(db, scope.organisationId, email ? handoff.facilityId : undefined);
   const notice = handoffNotice(current, syntheticTestReason);
   return { name: customer.companyName || [customer.firstName, customer.lastName].filter(Boolean).join(" ") || "Customer", unitNumber: "", purpose: "hikcentral" as const, notice: notice.notice, consentLabel: notice.consentLabel, alternativeContact: current.alternativeContact, retentionHours: current.retentionHours, policyHash: current.hash, expiresAt: handoff.expiresAt.toISOString() };
 }
@@ -185,7 +188,7 @@ export async function captureHikCentralFaceHandoff(token: string, input: { polic
     await db.$transaction(async tx => {
       if (walkIn) await activeWalkInPhoto(tx, walkIn, true);
       await lockCustomer(tx, customer.id);
-      const current = await currentPolicy(tx, scope.organisationId, email);
+      const current = await currentPolicy(tx, scope.organisationId, email ? handoff.facilityId : undefined);
       if (current.hash !== input.policyHash) throw Error("PHOTO_CONSENT_REQUIRED");
       if (emailRecipientHash && dlpRecipientHash(await remotePhotoEmail(tx, scope, customer.id, handoff.facilityId)) !== emailRecipientHash) throw Error("PHOTO_CHANGED");
       const linked = await faceTarget(tx, scope, customer.id);
@@ -251,7 +254,7 @@ export async function decideHikCentralFace(scope: RequestScope, id: string, vers
     if (decision === "SEND") {
       const email = isEmailedHikCentralPhoto(current.consentNotice);
       if (email && !identityConfirmed) throw Error("REMOTE_PHOTO_IDENTITY_REQUIRED");
-      if ((await currentPolicy(tx, scope.organisationId, email)).hash !== current.policyHash) throw Error("PHOTO_CONSENT_REQUIRED");
+      if ((await currentPolicy(tx, scope.organisationId, email ? current.facilityId : undefined)).hash !== current.policyHash) throw Error("PHOTO_CONSENT_REQUIRED");
       const previewed = await tx.auditEvent.findFirst({ where: { organisationId: scope.organisationId, actorId: scope.userId, entityType: "HikCentralFaceCapture", entityId: id, action: "hikcentral_face.previewed", after: { path: ["version"], equals: version } } });
       if (!previewed) throw Error("PHOTO_PREVIEW_REQUIRED");
     }

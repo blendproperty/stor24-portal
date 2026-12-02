@@ -113,12 +113,15 @@ try {
   await expect(page.getByText("Save the customer’s email on their STOR24 record first.")).toBeVisible();
   await page.getByRole("button",{name:/Taylor Prospect/}).click();
   await page.getByLabel("Store",{exact:true}).selectOption("ci-second");
+  await expect(page.getByRole("button",{name:"Email photo link"})).toBeDisabled();
+  await expect(page.getByText("Email photo links are off for this store.")).toBeVisible();
+  await page.getByLabel("Store",{exact:true}).selectOption("ci-midpoint");
   page.once("dialog",dialog=>dialog.dismiss());
   await page.getByRole("button",{name:"Email photo link"}).click();
   assert.equal(emailRequests.length,0);
   page.once("dialog",dialog=>dialog.accept());
   await page.getByRole("button",{name:"Email photo link"}).click();
   await expect(page.getByText("Photo link sent to the customer’s saved email.",{exact:false})).toBeVisible();
-  assert.deepEqual(emailRequests,[{action:"email-photo",customerId:"ci-prospect",facilityId:"ci-second",version:0}]);
+  assert.deepEqual(emailRequests,[{action:"email-photo",customerId:"ci-prospect",facilityId:"ci-midpoint",version:0}]);
   assert.deepEqual(errors,[]);console.log("Facial access: desktop/mobile, empty queue, scoped controls, private preview, stale review, policy hold and individual photo requests passed.");
 } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
