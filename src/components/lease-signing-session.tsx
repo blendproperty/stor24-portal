@@ -5,13 +5,16 @@ import { PageHeader } from "@/components/page-header";
 
 type Session = {
   accountId: string; reservationId: string | null; leadId: string | null;
-  completed: boolean; reconciling?: boolean; dispatchRequired?: boolean;
+  completed: boolean; paperAgreement?: boolean; paperCustomer?: string; paperUnit?: string; reconciling?: boolean; dispatchRequired?: boolean;
   paymentMethod?: string | null; mandate?: { status: string; signedPdfSha256: string | null } | null;
   signers: { name: string; order: number; status: string; signingUrl: string | null }[];
 };
 
 export function LeaseSigningSession({ documentId }: { documentId: string }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [scan, setScan] = useState<File | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -48,6 +51,23 @@ export function LeaseSigningSession({ documentId }: { documentId: string }) {
     } catch (error) { setError(error instanceof Error ? error.message : "Signing could not be prepared."); }
     finally { setBusy(false); }
   }
+  async function uploadScan() {
+    if (!scan || !confirmed || uploading) return;
+    setUploading(true); setError("");
+    try {
+      const response = await fetch(`/api/v1/documents/${encodeURIComponent(documentId)}/paper-agreement`, {
+        method: "POST", body: scan, headers: { "Content-Type": "application/pdf", "X-STOR24-Paper-Confirmed": "true" },
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error?.message ?? "The scan could not be uploaded. Refresh before trying again.");
+      }
+      setScan(null); setConfirmed(false);
+      await load();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "The scan could not be uploaded.");
+    } finally { setUploading(false); }
+  }
   async function prepareMandate() {
     setBusy(true); setError(""); setMandateUrl(null);
     try {
@@ -60,11 +80,23 @@ export function LeaseSigningSession({ documentId }: { documentId: string }) {
   }
   const signer = session?.signers.find(s => s.signingUrl);
   return <div className="page-stack">
-    <PageHeader eyebrow="Lead to lease" title={session?.completed ? "Lease agreement signed" : "Review and sign now"}
+    <PageHeader eyebrow="Lead to lease" title={session?.completed ? "Lease agreement signed" : session?.paperAgreement ? "Upload signed agreement" : "Review and sign now"}
       description="Complete agreement review and signing during the visit or call, then continue with this customer's account." />
     <section className="panel lease-signing-panel" aria-label="Agreement signing session" data-guide="assisted-signing">
-      <p>For a walk-in, let the customer review, initial and sign on the counter device. For a phone-in, share the customer signing link and stay on the call. The customer provides their own acceptance and signature.</p>
-      <p>After customer signing, the authorised representative completes their signing step if required. BlendSign sends the completed agreement afterwards.</p>
+      {session && !session.paperAgreement && <><p>For a walk-in, let the customer review, initial and sign on the counter device. For a phone-in, share the customer signing link and stay on the call. The customer provides their own acceptance and signature.</p>
+      <p>After customer signing, the authorised representative completes their signing step if required. BlendSign sends the completed agreement afterwards.</p></>}
+      {session?.paperAgreement && !session.completed && <form className="form-section" onSubmit={event => { event.preventDefault(); void uploadScan(); }}>
+        <p><strong>{session.paperCustomer || "Customer"}</strong>{session.paperUnit && <> · Unit {session.paperUnit}</>}</p>
+        <p>Scan the full agreement for this customer and unit, including all pages and required signatures, into one PDF (up to 8 MB).</p>
+        <label>Signed agreement PDF<input required type="file" accept="application/pdf,.pdf" disabled={uploading} onChange={event => {
+          const file = event.target.files?.[0] ?? null;
+          setConfirmed(false);
+          if (file && file.size > 8 * 1024 * 1024) { event.target.value = ""; setScan(null); setError("Use a PDF of 8 MB or less."); }
+          else { setScan(file); setError(""); }
+        }} /></label>
+        <label><input required type="checkbox" checked={confirmed} disabled={uploading} onChange={event => setConfirmed(event.target.checked)} /> I checked that this is the complete agreement for this customer and unit and that all required parties signed.</label>
+        <button className="button button-primary" disabled={busy || uploading || !scan || !confirmed}>{uploading ? "Saving scan..." : "Save signed agreement"}</button>
+      </form>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {session?.dispatchRequired && <p role="status">The lease and account are saved, but signing could not be prepared. Retry signing preparation for this saved lease.</p>}
       {session?.reconciling && <p role="status">BlendSign has completed signing. Waiting for the saved document confirmation; refresh before continuing.</p>}
@@ -77,6 +109,7 @@ export function LeaseSigningSession({ documentId }: { documentId: string }) {
         </>}
         <button type="button" className="button button-secondary" disabled={busy} onClick={() => void load()}>{busy ? "Checking signing status..." : "Refresh signing status"}</button>
       </div>
+      {session?.paperAgreement && session.completed && <a className="button button-secondary" href={`/api/v1/documents/${encodeURIComponent(documentId)}/signed`}>Download signed agreement</a>}
       {copied && <p role="status">Signing link copied. Share it with this signer during the call.</p>}
       {session?.completed && <p role="status">The signed agreement is saved. Continue with payment and move-in checks; signing does not confirm payment or key handover.</p>}
       {session?.completed && session.paymentMethod === "DEBIT_ORDER" && <section className="form-section" aria-label="Separate debit-order mandate">
@@ -88,6 +121,7 @@ export function LeaseSigningSession({ documentId }: { documentId: string }) {
       </section>}
       <div className="form-actions">
         {session && <a className="button button-secondary" href={`/operations/accounts?accountId=${encodeURIComponent(session.accountId)}`}>{session.completed ? "Continue to payment and account" : "Review saved account"}</a>}
+        {session?.paperAgreement && session.completed && <a className="button button-secondary" href={session.reservationId ? `/operations/move-in?reservation=${encodeURIComponent(session.reservationId)}` : "/operations/move-in"}>Review move-in checks</a>}
         {session?.leadId && <a className="button button-secondary" href={`/leads?lead=${encodeURIComponent(session.leadId)}`}>Back to enquiry journey</a>}
         {session?.dispatchRequired && <a className="button button-secondary" href="/integrations">Review signing dispatch</a>}
         {!session && <a className="button button-secondary" href={`/operations/accounts?documentId=${encodeURIComponent(documentId)}`}>Review saved account</a>}

@@ -43,7 +43,7 @@ export function MonthlyBillingWorkspace() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<{ documentId: string; invoiceNumber: string } | null>(null);
-  const [invoices, setInvoices] = useState<{ id: string; externalId: string }[]>([]);
+  const [invoices, setInvoices] = useState<{ id: string; externalId: string; pdfAvailable?: boolean }[]>([]);
   useEffect(() => { request("/api/v1/billing/monthly").then(setAccounts).catch(e => setError(e.message)); }, []);
   function edit(next: BillingPlan) { setBatchReview(null); setBatchConfirmed(false); setMulti(null); setMultiConfirmed(false); setNextPreview(null); setPlan(next); setApproved(false); setPreview(null); setReviewed(false); setResult(null); }
   async function select(id: string) {
@@ -69,7 +69,7 @@ export function MonthlyBillingWorkspace() {
   async function approveDraft() {
     if (!draft || !draftConfirmed) return;
     setBusy(true); setError("");
-    try { const data = await request("/api/v1/billing/monthly", { action:"approve-draft", accountId, period:draft.period, fingerprint:draft.fingerprint, confirm:true }); setResult(data); setDraft(null); setDraftConfirmed(false); setInvoices(items => [{ id:data.documentId, externalId:data.invoiceNumber }, ...items]); }
+    try { const data = await request("/api/v1/billing/monthly", { action:"approve-draft", accountId, period:draft.period, fingerprint:draft.fingerprint, confirm:true }); setResult(data); setDraft(null); setDraftConfirmed(false); setInvoices(items => [{ id:data.documentId, externalId:data.invoiceNumber, pdfAvailable:true }, ...items]); }
     catch(e) { setDraft(null); setError((e as Error).message); } finally { setBusy(false); }
   }
   function selectBatch(id: string, selected: boolean) {
@@ -97,7 +97,7 @@ export function MonthlyBillingWorkspace() {
   async function postMultiple() {
     if (!multi || !multiConfirmed) return;
     setBusy(true); setError("");
-    try { const data=await request("/api/v1/billing/monthly",{action:"post-multi",accountId,start:multiStart,count:multiCount,fingerprint:multi.fingerprint,confirm:true}); setResult(data); setInvoices(items=>[{id:data.documentId,externalId:data.invoiceNumber},...items]); setMulti(null); setMultiConfirmed(false); }
+    try { const data=await request("/api/v1/billing/monthly",{action:"post-multi",accountId,start:multiStart,count:multiCount,fingerprint:multi.fingerprint,confirm:true}); setResult(data); setInvoices(items=>[{id:data.documentId,externalId:data.invoiceNumber,pdfAvailable:true},...items]); setMulti(null); setMultiConfirmed(false); }
     catch(e) { setMulti(null); setMultiConfirmed(false); setError((e as Error).message); } finally { setBusy(false); }
   }
   async function sendInvoice(id: string) {
@@ -121,7 +121,7 @@ export function MonthlyBillingWorkspace() {
       const data = await request("/api/v1/billing/monthly", action === "plan" ? { action, accountId, plan } : action === "post" ? { action, accountId, period, fingerprint: preview?.fingerprint, confirm: true } : { action, accountId, period });
       if (action === "plan") { setHistory(null); setApproved(true); setPreview(null); }
       if (action === "preview") { setPreview(data); setReviewed(false); }
-      if (action === "post") { setResult(data); setPreview(null); setReviewed(false); setInvoices(items => [{ id: data.documentId, externalId: data.invoiceNumber }, ...items]); }
+      if (action === "post") { setResult(data); setPreview(null); setReviewed(false); setInvoices(items => [{ id: data.documentId, externalId: data.invoiceNumber, pdfAvailable: true }, ...items]); }
     } catch(e) { setError((e as Error).message); if (action !== "plan") setPreview(null); } finally { setBusy(false); }
   }
   return <div className="page-stack monthly-billing">
@@ -149,6 +149,6 @@ export function MonthlyBillingWorkspace() {
     {accountId && <button className="button button-primary" disabled={busy || !approved} onClick={() => void act("preview")}>{busy ? "Working…" : "Preview monthly invoice"}</button>}
     {preview && <section className="panel monthly-preview"><h2>Review {period} · {preview.customerName}</h2><div className="table-wrap"><table className="data-table"><thead><tr><th>Item</th><th>Amount</th><th>Included tax</th></tr></thead><tbody>{preview.lines.map(line => <tr key={line.key}><td>{line.description}</td><td>{line.type === "CREDIT" ? "−" : ""}{money(line.amount)}</td><td>{line.type === "CREDIT" ? "−" : ""}{money(line.taxAmount)}</td></tr>)}</tbody></table></div><p><strong>Invoice total: {money(preview.total)}</strong> · Included tax: {money(preview.taxTotal)}</p><label><input type="checkbox" checked={reviewed} disabled={busy||historyBusy} onChange={e => setReviewed(e.target.checked)}/> I have checked the charges, tax and period against the approved agreement.</label><button className="button button-primary" disabled={!reviewed || busy} onClick={() => void act("post")}>Post charges and save invoice</button></section>}
     {result && <section className="panel" role="status">Posted {result.invoiceNumber}. <a href={`/api/v1/billing/monthly/invoice/${result.documentId}`} target="_blank" rel="noreferrer">Open saved invoice</a></section>}
-    {invoices.length > 0 && <section className="panel"><h2>Saved monthly invoices</h2><p>Latest 60 invoices for this account. These remain available after you reload the page.</p>{invoices.map(invoice => <div key={invoice.id}><a href={`/api/v1/billing/monthly/invoice/${invoice.id}`} target="_blank" rel="noreferrer">{invoice.externalId}</a> <button type="button" className="button button-secondary" disabled={busy} onClick={() => void sendInvoice(invoice.id)}>Send / resend invoice</button></div>)}</section>}
+    {invoices.length > 0 && <section className="panel"><h2>Saved monthly invoices</h2><p>Latest 60 invoices for this account. These remain available after you reload the page.</p>{invoices.map(invoice => <div key={invoice.id}><a href={`/api/v1/billing/monthly/invoice/${invoice.id}`} target="_blank" rel="noreferrer">{invoice.externalId}</a> {invoice.pdfAvailable && <a className="button button-secondary" href={`/api/v1/billing/monthly/invoice/${invoice.id}?format=pdf`}>Download PDF</a>} <button type="button" className="button button-secondary" disabled={busy} onClick={() => void sendInvoice(invoice.id)}>Email invoice PDF</button></div>)}</section>}
   </div>;
 }

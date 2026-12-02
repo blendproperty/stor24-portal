@@ -1453,7 +1453,16 @@ model SettlementBalanceObservation {
   @@index([organisationId, createdAt])
 }
 
+model DocumentPdf {
+  documentId    String   @id
+  document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  bytes         Bytes
+  sha256        String
+  bankingSha256 String?
+}
+
 model Document {
+  pdf             DocumentPdf?
   scheduledBillingCharges ScheduledBillingCharge[]
   receiptImportPosting ReceiptImportPosting?
   receiptReallocationSource ReceiptReallocation? @relation("ReceiptReallocationSourceDocument")

@@ -476,8 +476,8 @@ export function AccountsWorkspace({
                   </strong>
                 </div>
               </div>
-              {selected.tenancy?.status === "DRAFT" && selected.tenancy.documents.filter(d => d.provider === "BLENDSIGN" && !d.signedAt && !["SIGNED", "CANCELLED", "DECLINED", "EXPIRED", "VOIDED"].includes(d.status)).slice(0, 1).map(d => (
-                <div className="account-actions" key={d.id}><Link className="button button-primary" href={`/operations/lease-signing?document=${encodeURIComponent(d.id)}`}>Review and sign now</Link><p>Complete signing with the customer during this visit or call.</p></div>
+              {selected.tenancy?.status === "DRAFT" && selected.tenancy.documents.filter(d => ["BLENDSIGN", "PAPER"].includes(d.provider ?? "") && !d.signedAt && !["SIGNED", "CANCELLED", "DECLINED", "EXPIRED", "VOIDED"].includes(d.status)).slice(0, 1).map(d => (
+                <div className="account-actions" key={d.id}><Link className="button button-primary" href={`/operations/lease-signing?document=${encodeURIComponent(d.id)}`}>{d.provider === "PAPER" ? "Upload signed agreement" : "Review and sign now"}</Link><p>Complete the agreement during this visit or call.</p></div>
               ))}
               {selected.tenancy?.documents.some(
                 (document) => document.status === "SIGNED",
@@ -495,7 +495,7 @@ export function AccountsWorkspace({
                           <Download size={16} />
                           Completed lease
                         </a>
-                        {document.provider !== "PUBLIC_RESERVATION" && <a
+                        {document.provider === "BLENDSIGN" && <a
                           className="button button-secondary"
                           href={`/api/v1/documents/${document.id}/certificate`}
                         >

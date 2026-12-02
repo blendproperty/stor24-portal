@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { PDFDocument } from "pdf-lib";
 import { db } from "../../src/lib/db";
-import { moveIn, completeBlendSignEnvelope, createReservation } from "../../src/lib/leasing-service";
+import { moveIn, completeBlendSignEnvelope, createReservation, recordPaperAgreement } from "../../src/lib/leasing-service";
 import { legacyPhotoStatus, submitLegacyPhoto, submitAssistedLegacyPhoto, withdrawAssistedLegacyPhoto, previewLegacyPhoto, reviewLegacyPhoto, withdrawLegacyPhoto, expireLegacyPhotos } from "../../src/lib/legacy-access-photo";
 import { issueLegacyPhotoHandoff, legacyPhotoHandoff, captureLegacyPhotoHandoff } from "../../src/lib/legacy-photo-handoff";
 import { primaryTrialSnapshot } from "../../src/lib/unit58-primary-photo-trial";
+import { readPaperAgreement } from "../../src/lib/paper-agreement";
 import { legacyHandoverReadiness, confirmLegacyHandover } from "../../src/lib/legacy-handover";
 import { leadsWorkspace } from "../../src/lib/leads-workspace-service";
 import { marketingWorkspace } from "../../src/lib/marketing-service";
@@ -21,12 +23,37 @@ test("reservation-free signed lease requires real scoped evidence and explicit h
   assert.equal(process.env.MERCHANDISE_DB_TEST,"isolated-ci");assert.equal(new URL(process.env.DATABASE_URL!).hostname,"localhost");
   const key=randomUUID(),org=await db.organisation.create({data:{name:"Synthetic legacy",slug:key}}),facility=await db.facility.create({data:{organisationId:org.id,name:"Synthetic store",code:key}}),staff=await db.user.create({data:{organisationId:org.id,name:"Test staff",email:`staff-${key}@example.invalid`}}),customer=await db.customer.create({data:{organisationId:org.id,firstName:"Test",email:`${key}@example.invalid`,emailVerifiedAt:new Date()}}),unitType=await db.unitType.create({data:{facilityId:facility.id,name:"Test",features:[]}}),unit=await db.unit.create({data:{facilityId:facility.id,unitTypeId:unitType.id,number:key,monthlyRate:100,status:"AVAILABLE"}});
   const scope={organisationId:org.id,userId:staff.id,facilityIds:[facility.id],unrestrictedFacilities:false},session={organisationId:org.id,email:customer.email!,customerIds:[customer.id]};
+  const paperUnit=await db.unit.create({data:{facilityId:facility.id,unitTypeId:unitType.id,number:`paper-${key}`,monthlyRate:100,status:"AVAILABLE"}});
   const originalLead=await db.lead.create({data:{facilityId:facility.id,customerId:customer.id,source:"Synthetic"}});
   const old={policy:process.env.FACIAL_ACCESS_POLICIES_JSON,trial:process.env.UNIT58_PRIMARY_PHOTO_TRIAL_JSON,key:process.env.INTEGRATION_CONFIG_ENCRYPTION_KEY,url:process.env.BLENDSIGN_BASE_URL,api:process.env.BLENDSIGN_API_KEY,fetch:globalThis.fetch};
   try {
     process.env.FACIAL_ACCESS_POLICIES_JSON=JSON.stringify({[org.id]:{enabled:true,version:"test",notice:"Synthetic consent notice with sufficient length for this isolated test.",consentLabel:"I agree to this synthetic test photograph",approvalReference:"TEST ONLY",retentionHours:24,alternativeContact:"Test store"}});process.env.INTEGRATION_CONFIG_ENCRYPTION_KEY="synthetic-encryption-key-only-0123456789";
     process.env.BLENDSIGN_BASE_URL="https://synthetic.invalid";process.env.BLENDSIGN_API_KEY="synthetic";
     await db.facialPhotoMaintenance.upsert({where:{id:"expiry"},create:{id:"expiry",completedAt:new Date()},update:{completedAt:new Date()}});
+    const paper = await moveIn(scope, { facilityId: facility.id, customerId: customer.id, unitId: paperUnit.id, startDate: new Date(), initialCharge: 100, accessState: "PENDING", paymentMethod: "EFT", paperAgreement: true });
+    const fixturePdf = await PDFDocument.create();
+    fixturePdf.addPage().drawText("Synthetic walk-in agreement");
+    const scan = await fixturePdf.save();
+    assert.equal(paper.document.provider, "PAPER");
+    assert.equal(paper.document.externalId, null);
+    assert.equal((await legacyHandoverReadiness(scope, paper.tenancy.id)).documentId, null);
+    await assert.rejects(recordPaperAgreement({ ...scope, facilityIds: [] }, paper.document.id, scan), /NOT_FOUND/);
+    await Promise.all([
+      recordPaperAgreement(scope, paper.document.id, scan),
+      recordPaperAgreement(scope, paper.document.id, scan),
+    ]);
+    const signedPaper = await db.document.findUniqueOrThrow({ where: { id: paper.document.id } });
+    assert.equal(signedPaper.status, "SIGNED");
+    assert.deepEqual(Buffer.from((await readPaperAgreement(signedPaper.id, signedPaper.sha256)).bytes), Buffer.from(scan));
+    fixturePdf.addPage();
+    await assert.rejects(recordPaperAgreement(scope, paper.document.id, await fixturePdf.save()), /CONFLICT/);
+    assert.equal(await db.auditEvent.count({ where: { entityId: signedPaper.id, action: "tenancy.paper_lease_uploaded" } }), 1);
+    assert.equal((await db.unit.findUniqueOrThrow({ where: { id: paperUnit.id } })).status, "RESERVED");
+    assert.equal((await db.ledgerEntry.findFirstOrThrow({ where: { accountId: paper.tenancy.accountId } })).description, "Move-in charge");
+    const paperHandover = await legacyHandoverReadiness(scope, paper.tenancy.id);
+    assert.equal(paperHandover.documentId, paper.document.id);
+    assert.equal(paperHandover.ready, false);
+    await assert.rejects(confirmLegacyHandover(scope, paper.tenancy.id, true), /MOVE_IN_NOT_READY/);
     const draft=await moveIn(scope,{facilityId:facility.id,customerId:customer.id,unitId:unit.id,startDate:new Date(),initialCharge:100,accessState:"PENDING",paymentMethod:"EFT",simulation:true});
     await db.document.update({where:{id:draft.document.id},data:{type:"LEASE_AGREEMENT",externalId:`fake-${key}`,status:"SENT"}});await completeBlendSignEnvelope(`fake-${key}`);
     assert.equal((await db.tenancy.findUniqueOrThrow({where:{id:draft.tenancy.id}})).status,"DRAFT");

@@ -8,7 +8,7 @@ import { billingPlanSchema, calculateMonthlyBill, currentBillingPeriod, nextBill
 import { scheduledInvoiceDate } from "@/lib/invoice-schedule";
 import { southAfricaDateKey } from "@/lib/south-africa-time";
 import { isTestPayment } from "./payments/payment-evidence";
-import { renderInvoiceHtml } from "./finance/invoice-renderer";
+import { renderInvoiceDocuments } from "./finance/invoice-pdf";
 import { getBillingDocumentCompanyDetails } from "./finance/billing-document-config";
 import { scheduledBillingGroupHash } from "./scheduled-billing-group";
 
@@ -35,7 +35,8 @@ export async function getMonthlyBillingPlan(scope: RequestScope, accountId: stri
 }
 export async function monthlyBillingInvoices(scope: RequestScope, accountId: string) {
   const { tenancy } = await context(db, scope, accountId);
-  return db.document.findMany({ where: { tenancyId: tenancy.id, type: "INVOICE", OR: [{ idempotencyKey: { startsWith: "monthly-invoice:" } }, { idempotencyKey: { startsWith: "multi-month-invoice:" } }] }, select: { id: true, externalId: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 60 });
+  return db.document.findMany({ where: { tenancyId: tenancy.id, type: "INVOICE", OR: [{ idempotencyKey: { startsWith: "monthly-invoice:" } }, { idempotencyKey: { startsWith: "multi-month-invoice:" } }] }, select: { id: true, externalId: true, createdAt: true, pdf: { select: { documentId: true } } }, orderBy: { createdAt: "desc" }, take: 60 })
+    .then(rows => rows.map(({ pdf, ...invoice }) => ({ ...invoice, pdfAvailable: Boolean(pdf) })));
 }
 export async function saveMonthlyBillingPlan(scope: RequestScope, accountId: string, value: unknown) {
   const plan = billingPlanSchema.parse(value);
@@ -172,9 +173,8 @@ export async function approveScheduledInvoiceDraftInIsolatedTest(scope: RequestS
     if (!positiveLines.length || bill.lines[0].type !== "CHARGE" || bill.lines[0].amount <= 0) throw new Error("BILLING_STAGING_REVIEW");
     const invoiceNumber = `INV-${period.replace("-", "")}-${bill.accountNumber}`;
     const company = await getBillingDocumentCompanyDetails(scope.organisationId, tenancy.facilityId, tx);
-    const html = renderInvoiceHtml({ invoiceNumber, issueDate: new Date(), facilityName: bill.facilityName, company, customerName: bill.customerName, accountNumber: bill.accountNumber, currentBalance: account.balance.toString(), futureChargeExcluded: true, lines: positiveLines.map(line => ({ id: line.key, description: line.description, effectiveAt: periodDates(period).effectiveAt, amount: line.type === "CREDIT" ? -line.amount : line.amount, taxAmount: line.type === "CREDIT" ? -line.taxAmount : line.taxAmount })) });
-    const sha256 = createHash("sha256").update(html).digest("hex");
-    const document = await tx.document.create({ data: { tenancyId: tenancy.id, type: "INVOICE", status: "GENERATED", storageKey: `inline:${sha256}`, content: html, sha256, externalId: invoiceNumber, idempotencyKey: `monthly-invoice:${accountId}:${period}` } });
+    const invoice = await renderInvoiceDocuments({ invoiceNumber, issueDate: new Date(), facilityName: bill.facilityName, company, customerName: bill.customerName, accountNumber: bill.accountNumber, currentBalance: account.balance.toString(), futureChargeExcluded: true, lines: positiveLines.map(line => ({ id: line.key, description: line.description, effectiveAt: periodDates(period).effectiveAt, amount: line.type === "CREDIT" ? -line.amount : line.amount, taxAmount: line.type === "CREDIT" ? -line.taxAmount : line.taxAmount })) });
+    const document = await tx.document.create({ data: { tenancyId: tenancy.id, type: "INVOICE", status: "GENERATED", storageKey: `inline:${invoice.sha256}`, content: invoice.content, sha256: invoice.sha256, pdf: { create: invoice.attachment }, externalId: invoiceNumber, idempotencyKey: `monthly-invoice:${accountId}:${period}` } });
     const lines = positiveLines.map((line, index) => ({ accountId, organisationId: scope.organisationId, facilityId: tenancy.facilityId, invoiceId: document.id, externalRef: index === 0 ? `RENT-${period}` : `BILL-${period}-${line.key}`, description: line.description, lineType: line.type, amount: new Prisma.Decimal(line.amount), taxAmount: new Prisma.Decimal(line.taxAmount), effectiveAt: periodDates(period).effectiveAt }));
     const groupHash = scheduledBillingGroupHash(lines);
     await tx.scheduledBillingCharge.createMany({ data: lines.map(line => ({ ...line, groupSize: lines.length, groupHash })) });
@@ -206,9 +206,8 @@ async function postBilling(scope: RequestScope, accountId: string, period: strin
       posted.push(await tx.ledgerEntry.create({ data: { accountId, type: line.type, amount: line.amount, taxAmount: line.taxAmount, description: line.description, effectiveAt: periodDates(period).effectiveAt, externalRef: index === 0 ? `RENT-${period}` : `BILL-${period}-${line.key}`, createdById: actorId, metadata: { billingPeriod: period, invoiceNumber, approvalReference: bill.approvalReference, fingerprint: bill.fingerprint, chargeKey: line.key } } }));
     }
     const account = await tx.account.update({ where: { id: accountId }, data: { balance: { increment: bill.total } } });
-    const html = renderInvoiceHtml({ invoiceNumber, issueDate: scheduled ? new Date() : periodDates(period).effectiveAt, facilityName: bill.facilityName, company, customerName: bill.customerName, accountNumber: bill.accountNumber, currentBalance: account.balance.toString(), lines: posted.map(line => ({ id: line.id, description: line.description, effectiveAt: line.effectiveAt, amount: Number(line.amount) * (line.type === "CREDIT" ? -1 : 1), taxAmount: Number(line.taxAmount) * (line.type === "CREDIT" ? -1 : 1) })) });
-    const sha256 = createHash("sha256").update(html).digest("hex");
-    const document = await tx.document.create({ data: { tenancyId: bill.tenancyId, type: "INVOICE", status: "GENERATED", storageKey: `inline:${sha256}`, content: html, sha256, externalId: invoiceNumber, idempotencyKey: `monthly-invoice:${accountId}:${period}` } });
+    const invoice = await renderInvoiceDocuments({ invoiceNumber, issueDate: scheduled ? new Date() : periodDates(period).effectiveAt, facilityName: bill.facilityName, company, customerName: bill.customerName, accountNumber: bill.accountNumber, currentBalance: account.balance.toString(), lines: posted.map(line => ({ id: line.id, description: line.description, effectiveAt: line.effectiveAt, amount: Number(line.amount) * (line.type === "CREDIT" ? -1 : 1), taxAmount: Number(line.taxAmount) * (line.type === "CREDIT" ? -1 : 1) })) });
+    const document = await tx.document.create({ data: { tenancyId: bill.tenancyId, type: "INVOICE", status: "GENERATED", storageKey: `inline:${invoice.sha256}`, content: invoice.content, sha256: invoice.sha256, pdf: { create: invoice.attachment }, externalId: invoiceNumber, idempotencyKey: `monthly-invoice:${accountId}:${period}` } });
     if (scheduled) await tx.configurationProfile.updateMany({where:{organisationId:scope.organisationId,facilityId:bill.facilityId,domain:DRAFT_DOMAIN,name:`${accountId}:${period}`,status:"READY"},data:{status:"POSTED"}});
     await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: bill.facilityId, actorId, action: "billing.month_posted", entityType: "Account", entityId: accountId, after: { period, invoiceNumber, documentId: document.id, total: bill.total, taxTotal: bill.taxTotal, fingerprint } } });
     return { documentId: document.id, invoiceNumber, total: bill.total };
@@ -250,9 +249,8 @@ export async function postMultiMonthInvoice(scope: RequestScope, accountId: stri
       lines.push({id:entry.id,description:entry.description,effectiveAt:entry.effectiveAt,amount:Number(entry.amount)*(entry.type==="CREDIT"?-1:1),taxAmount:Number(entry.taxAmount)*(entry.type==="CREDIT"?-1:1)});
     }
     const account=await tx.account.update({where:{id:accountId},data:{balance:{increment:snapshot.total}}});
-    const html=renderInvoiceHtml({invoiceNumber,issueDate:new Date(),facilityName:first.facilityName,company:snapshot.company,customerName:first.customerName,accountNumber:first.accountNumber,currentBalance:account.balance.toString(),lines});
-    const sha256=createHash("sha256").update(html).digest("hex");
-    const doc=await tx.document.create({data:{tenancyId:first.tenancyId,type:"INVOICE",status:"GENERATED",storageKey:`inline:${sha256}`,content:html,sha256,externalId:invoiceNumber,idempotencyKey:`multi-month-invoice:${accountId}:${start}:${count}`}});
+    const invoice=await renderInvoiceDocuments({invoiceNumber,issueDate:new Date(),facilityName:first.facilityName,company:snapshot.company,customerName:first.customerName,accountNumber:first.accountNumber,currentBalance:account.balance.toString(),lines});
+    const doc=await tx.document.create({data:{tenancyId:first.tenancyId,type:"INVOICE",status:"GENERATED",storageKey:`inline:${invoice.sha256}`,content:invoice.content,sha256:invoice.sha256,pdf:{create:invoice.attachment},externalId:invoiceNumber,idempotencyKey:`multi-month-invoice:${accountId}:${start}:${count}`}});
     await tx.auditEvent.create({data:{organisationId:scope.organisationId,facilityId:first.facilityId,actorId:scope.userId,action:"billing.multiple_months_posted",entityType:"Account",entityId:accountId,after:{periods:snapshot.periods,invoiceNumber,documentId:doc.id,total:snapshot.total,fingerprint}}});
     return {documentId:doc.id,invoiceNumber,total:snapshot.total};
   },{isolationLevel:"Serializable",timeout:30000});

@@ -1,5 +1,6 @@
 import { isFinancialReceipt } from "@/lib/payments/payment-evidence";
 import { protectDlpResponse } from "@/lib/dlp-transfer-service";
+import { readPaperAgreement, signedStaffAgreement } from "@/lib/paper-agreement";
 import { db } from "@/lib/db";
 import { requireTenantSession, tenantRateLimit } from "@/lib/tenant-portal-auth";
 import { tenantCustomerScope } from "@/lib/tenant-portal-security";
@@ -29,12 +30,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
       const owner = payment.account.customer;
       response = tenantPdf(await renderTenantDocumentPdf({ title: "Payment receipt", reference: id, customerName: owner.companyName || [owner.firstName, owner.lastName].filter(Boolean).join(" "), subtitle: payment.account.accountNumber, columns: ["Detail", "Recorded value"], rows: [["Date", formatSouthAfricaDate(payment.processedAt ?? payment.createdAt)], ["Amount", `${payment.currency} ${payment.amount.toFixed(2)}`], ["Method", payment.method]], notes: ["Receipt for a successful payment recorded in STOR24. This is not a tax invoice or independent bank settlement confirmation."] }), "stor24-payment-receipt.pdf");
     } else if (kind === "issued") {
-      const document = await db.document.findFirst({ where: { id, tenancy: { customer } }, select: { type: true, status: true, provider: true, externalId: true, content: true } });
+      const document = await db.document.findFirst({ where: { id, tenancy: { customer } }, select: { type: true, status: true, provider: true, externalId: true, content: true, signedAt: true, sha256: true } });
       if (!document) throw new Error("TENANT_NOT_FOUND");
       if (document.type === "LEASE_AGREEMENT" && document.status === "SIGNED" && document.provider === "BLENDSIGN" && document.externalId) {
         const upstream = await fetchBlendSignArtifact(document.externalId, "signed");
         if (!upstream.ok) throw new Error("DOCUMENT_UNAVAILABLE");
         response = tenantPdf(new Uint8Array(await upstream.arrayBuffer()), "stor24-signed-agreement.pdf");
+      } else if (document.provider === "PAPER" && signedStaffAgreement(document)) {
+        const pdf = await readPaperAgreement(id, document.sha256);
+        response = tenantPdf(pdf.bytes, "stor24-signed-agreement.pdf");
       } else if (["INVOICE", "STATEMENT"].includes(document.type) && document.status === "SENT" && document.content) {
         // Preserve the exact issued document; never regenerate or execute stored HTML in the portal.
         response = new Response(document.content, { headers: { ...tenantPrivateHeaders, "Content-Type": "text/html; charset=utf-8", "Content-Disposition": `attachment; filename="stor24-issued-${document.type.toLowerCase()}.html"`, "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:" } });

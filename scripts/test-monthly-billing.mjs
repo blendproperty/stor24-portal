@@ -57,7 +57,8 @@ try {
   await page.getByLabel("I reviewed the charges and customer notice status.").check();
   await page.getByRole("button", { name: "Approve and post invoice" }).click();
   assert.equal(calls.filter(c => c.action === "approve-draft").length,1);
-  await page.getByRole("button", { name: "Send / resend invoice" }).click();
+  await expect(page.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", /format=pdf$/);
+  await page.getByRole("button", { name: "Email invoice PDF" }).click();
   assert.equal(calls.filter(c => c.send).length,1);
   assert.equal(calls.find(c => c.send).send.email,"fixture@example.invalid");
   await page.getByRole("button", { name: "Review multiple months" }).click();
