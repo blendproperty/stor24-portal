@@ -8,6 +8,8 @@ import { marketProfileSchema } from './lead-market-profile';
 import { leadFollowupWhere } from "./lead-followup-policy";
 import { legacyHandedOverLeadIds } from "./handover-evidence";
 
+import { hasLeadLossReason } from "./lead-loss-reason";
+
 export const leadUpdateSchema = z.object({
   enquiryLocation: enquiryLocationInputSchema.optional(),
   marketProfile: marketProfileSchema.optional(),
@@ -66,7 +68,10 @@ export async function updateLead(scope: RequestScope, id: string, input: LeadUpd
     const converted = (await legacyHandedOverLeadIds(scope,[lead],tx)).has(lead.id) || (candidateIds.length > 0 && Boolean(await tx.auditEvent.findFirst({ where: { organisationId: scope.organisationId, facilityId: lead.facilityId, entityType: "Tenancy", entityId: { in: candidateIds }, action: "tenancy.key_handover_confirmed" }, select: { id: true } })));
     const hasConvertedBooking = lead.reservations.some(r => r.status === "CONVERTED");
     const displayedStage = converted ? "WON" : lead.stage === "WON" ? "HANDOVER_REVIEW" : lead.stage;
-    if (input.stage === "LOST" && lead.stage !== "LOST" && !input.lossReason?.trim()) throw new Error("LEAD_LOSS_REASON_REQUIRED");
+    const lossReason = input.stage === "LOST"
+      ? (input.lossReason === undefined && lead.stage === "LOST" ? lead.lossReason : input.lossReason?.trim()) || null
+      : null;
+    if (input.stage === "LOST" && !hasLeadLossReason(lossReason)) throw new Error("LEAD_LOSS_REASON_REQUIRED");
     if (input.stage === "HANDOVER_REVIEW" && displayedStage !== "HANDOVER_REVIEW") throw new Error("LEAD_BOOKING_STAGE");
     if (input.stage === "WON" && !converted) throw new Error("LEAD_BOOKING_STAGE");
     if (input.stage === "RESERVED" && !hasConvertedBooking && !lead.reservations.some(r => r.status === "ACTIVE" && r.journey === "RENTAL")) throw new Error("LEAD_BOOKING_STAGE");
@@ -83,7 +88,7 @@ export async function updateLead(scope: RequestScope, id: string, input: LeadUpd
     const changed = await tx.lead.updateMany({ where: { id, updatedAt: new Date(input.updatedAt) }, data: {
       ...(input.enquiryLocation !== undefined ? { enquiryLocation: location ?? Prisma.DbNull } : {}),
       stage: input.stage === "HANDOVER_REVIEW" ? lead.stage : input.stage, nextActionAt: input.nextActionAt ? new Date(input.nextActionAt) : null,
-      ...(input.lossReason !== undefined ? { lossReason: input.lossReason?.trim() || null } : {}),
+      lossReason,
       ...(input.expectedMoveIn !== undefined ? { expectedMoveIn: input.expectedMoveIn ? new Date(`${input.expectedMoveIn}T00:00:00.000Z`) : null } : {}),
       notes: input.notes || null, assignedToId: input.assignedToId,
     } });
@@ -91,7 +96,7 @@ export async function updateLead(scope: RequestScope, id: string, input: LeadUpd
     await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: lead.facilityId, actorId: scope.userId,
       action: "lead.updated", entityType: "Lead", entityId: id,
       before: { expectedMoveIn: lead.expectedMoveIn?.toISOString() ?? null, enquiryLocation: lead.enquiryLocation, stage: lead.stage, lossReason: lead.lossReason, nextActionAt: lead.nextActionAt?.toISOString() ?? null, assignedToId: lead.assignedToId, notes: lead.notes },
-      after: { expectedMoveIn: input.expectedMoveIn === undefined ? lead.expectedMoveIn?.toISOString() ?? null : input.expectedMoveIn, enquiryLocation: location, stage: input.stage === "HANDOVER_REVIEW" ? lead.stage : input.stage, lossReason: input.lossReason === undefined ? lead.lossReason : input.lossReason?.trim() || null, nextActionAt: input.nextActionAt, assignedToId: input.assignedToId, notes: input.notes || null } } });
+      after: { expectedMoveIn: input.expectedMoveIn === undefined ? lead.expectedMoveIn?.toISOString() ?? null : input.expectedMoveIn, enquiryLocation: location, stage: input.stage === "HANDOVER_REVIEW" ? lead.stage : input.stage, lossReason, nextActionAt: input.nextActionAt, assignedToId: input.assignedToId, notes: input.notes || null } } });
     if(input.marketProfile)await tx.auditEvent.create({data:{organisationId:scope.organisationId,facilityId:lead.facilityId,actorId:scope.userId,action:'lead.market_profile.captured',entityType:'Lead',entityId:id,after:{marketProfile:input.marketProfile}}});
     return { id };
   });

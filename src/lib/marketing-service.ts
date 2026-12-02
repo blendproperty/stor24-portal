@@ -4,6 +4,7 @@ import { db } from "./db";
 import { createHash } from "node:crypto";
 import { facilityWhere, requireFacility, type RequestScope } from "./scope";
 import { savedLeadAttributionSchema } from "./lead-attribution";
+import { reportableMarketingLead } from "./marketing-lead-scope";
 import {
   marketingInput,
   marketingUpdate,
@@ -18,6 +19,7 @@ export async function marketingWorkspace(scope: RequestScope) {
     orderBy: { name: "asc" },
   });
   const facilityIds = facilities.map((f) => f.id);
+  const leadWhere = { facilityId: { in: facilityIds }, ...reportableMarketingLead };
   const [campaigns, leads, count] = await Promise.all([
     db.marketingCampaign.findMany({
       where: {
@@ -29,7 +31,7 @@ export async function marketingWorkspace(scope: RequestScope) {
       take: 1000,
     }),
     db.lead.findMany({
-      where: { facilityId: { in: facilityIds } },
+      where: leadWhere,
       select: {
         id: true,
         customerId: true,
@@ -49,7 +51,7 @@ export async function marketingWorkspace(scope: RequestScope) {
       orderBy: { createdAt: "desc" },
       take: 20000,
     }),
-    db.lead.count({ where: { facilityId: { in: facilityIds } } }),
+    db.lead.count({ where: leadWhere }),
   ]);
   const evidence = leads.length
     ? await db.auditEvent.findMany({

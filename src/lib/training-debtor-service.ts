@@ -1,3 +1,4 @@
+import { testEnquiryReason } from "./lead-loss-reason";
 import { db } from "@/lib/db";
 import { trainingAccess } from "@/lib/move-in-training";
 import { trainingDebtorCreate, trainingDebtorRecord, type TrainingDebtorSnapshot } from "@/lib/training-debtor-contract";
@@ -44,7 +45,7 @@ export async function createTrainingDebtor(userId: string, raw: unknown) {
       communicationConsent: { email: false, sms: false, whatsapp: false, phone: false, source: "OWNER_TRAINING_ONLY" },
     } });
     // A closed training enquiry supplies the existing customer-page store scope, without reserving a unit.
-    await tx.lead.create({ data: { customerId: customer.id, facilityId: facility.id, source: "Staff training only", stage: "LOST", notes: "Closed synthetic training enquiry; no commercial follow-up or customer contact." } });
+    await tx.lead.create({ data: { customerId: customer.id, facilityId: facility.id, source: "Staff training only", stage: "LOST", lossReason: testEnquiryReason, notes: "Closed synthetic training enquiry; no commercial follow-up or customer contact." } });
     const record = trainingDebtorRecord.parse({ version: 1, trainingOnly: true, customerId: customer.id, facilityId: facility.id, reference: "TRAINING-DEBTOR-001", chargedCents: 100000, illustrativePaidCents: 40000 });
     await tx.auditEvent.create({ data: { organisationId: access.organisationId, facilityId: facility.id, actorId: userId, entityType: "Customer", entityId: customer.id, action: "customer.created", after: { trainingOnly: true } } });
     await tx.auditEvent.create({ data: { organisationId: access.organisationId, facilityId: facility.id, actorId: userId, entityType, entityId: customer.id, action, after: record } });
