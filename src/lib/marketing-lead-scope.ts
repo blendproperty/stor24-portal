@@ -9,8 +9,7 @@ export const reportableMarketingLead = {
       OR: [
         { lossReason: null },
         { NOT: { OR: [
-          { lossReason: { equals: "Test", mode: "insensitive" } },
-          ...[testEnquiryReason, duplicateEnquiryReason].flatMap(reason => [
+          ...["Test", testEnquiryReason, duplicateEnquiryReason].flatMap(reason => [
             { lossReason: { equals: reason, mode: "insensitive" as const } },
             { lossReason: { startsWith: reason + ":", mode: "insensitive" as const } },
           ]),
