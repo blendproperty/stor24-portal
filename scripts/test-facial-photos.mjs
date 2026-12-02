@@ -108,6 +108,7 @@ try {
   }
   await page.goto(base+"?requests&policy");
   await page.getByRole("button",{name:/Jordan Customer/}).click();
+  await expect(page.getByText("S24EXAMPLE",{exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:"Email photo link"})).toBeDisabled();
   await expect(page.getByText("Save the customer’s email on their STOR24 record first.")).toBeVisible();
   await page.getByRole("button",{name:/Taylor Prospect/}).click();

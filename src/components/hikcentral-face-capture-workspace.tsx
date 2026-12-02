@@ -6,6 +6,18 @@ import { useEffect, useRef, useState } from "react";
 
 type Person = { customerId: string; customerName: string; hasEmail?: boolean; personId: string | null; linkStatus: string | null; accessGrants?: { facilityId: string; status: string }[]; photo: { id: string; version: number; status: string; consentAt: string; providerAcceptedAt: string | null; emailPhoto?: boolean; syntheticTest: boolean } | null };
 type Facility = { id: string; name: string };
+
+const photoLabels: Record<string, string> = {
+  WAITING_REVIEW: "Photo awaiting review",
+  SENDING: "Sending to HikCentral",
+  PROVIDER_UNCERTAIN: "Provider result uncertain",
+  PROVIDER_ACCEPTED: "Accepted by HikCentral",
+  REJECTED: "New photo needed",
+  EXPIRED: "Photo expired",
+  WITHDRAWN: "Photo withdrawn",
+  PROVIDER_REMOVED: "New photo needed",
+  NOT_CAPTURED: "Not captured",
+};
 type AccessState = { eligible: boolean; approvalExpiresAt: string | null; syntheticTestActive: boolean; arrearsLocked: boolean; manuallyLocked: boolean; accessLocked: boolean; restorationReady: boolean; blockers: string[]; grants: { accessLevelId: string; status: string; grantedAt: string | null; revokedAt: string | null; lastError: string | null }[] };
 
 export function HikCentralFaceCaptureWorkspace({ people, facilities, canSend, canSyntheticTest, emailPhotoBlockedReason }: { people: Person[]; facilities: Facility[]; canSend: boolean; canSyntheticTest: boolean; emailPhotoBlockedReason?: string }) {
@@ -145,8 +157,13 @@ export function HikCentralFaceCaptureWorkspace({ people, facilities, canSend, ca
         <ul className="face-customer-results" aria-label={search.trim() ? "Matching customers" : "Recent customers"}>
           {visible.map(item => {
             const access = accessLabel(item);
-            const label = item.photo?.status === "WAITING_REVIEW" ? "Photo awaiting review" : access.text;
-            return <li key={item.customerId}><button type="button" aria-current={item.customerId === customerId ? "true" : undefined} onClick={() => selectCustomer(item.customerId)}><strong>{item.customerName}</strong><span>{label}</span></button></li>;
+            const status = item.photo?.status ?? "NOT_CAPTURED";
+            return <li key={item.customerId}>
+              <button type="button" aria-current={item.customerId === customerId ? "true" : undefined} onClick={() => selectCustomer(item.customerId)}>
+                <strong>{item.customerName}</strong>
+                <span>{photoLabels[status] ?? "Check photo status"} <span aria-hidden="true">·</span> {access.text}</span>
+              </button>
+            </li>;
           })}
         </ul>
         {!visible.length && <p>No matches. Check the name on the STOR24 enquiry or tenancy record.</p>}
