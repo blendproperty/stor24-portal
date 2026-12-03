@@ -1,11 +1,11 @@
 ## 2026-12-03 — Reserve Now WhatsApp reminder
 
 - **Implementation** targets opted-in, still-unconfirmed public Midpoint storage reservations after three minutes without verification activity. The original WhatsApp code and unit hold stay in force. The worker rechecks eligibility and limits attempts to one per reservation and per mobile number in 24 hours. Contact verification, expiry, unsuccessful code attempts, SMS-only verification, staff Counter visits and viewing bookings suppress reminders. The template uses a generic greeting before ownership is confirmed. A configured test handset restricts the sender to a labelled test booking even with the live flag off.
-- **Testing** passed 11 focused booking checks with an isolated PostgreSQL fixture for the timed claim, repeat-recipient suppression, authentication and signed-link lookup. No outbound provider call was made by the fixture.
-- **Commit and push** use branch `codex/reserve-now-whatsapp-20261203`. The release PR will track the exact head.
-- **Merge** is pending protected checks.
-- **Deployment and configuration** use the existing sender and template. Customer sends and Pay Now are held off pending the live handset and production configuration checks.
-- **Live production verification** requires one consenting test handset to receive the reminder, confirm the original reservation using its existing code, and demonstrate that STOP suppresses another send. Installation of the scoped key requires normal VPS sudo authentication. Existing payment, provider, data, training and approval gates remain open.
+- **Testing** passed 11 focused booking checks with an isolated PostgreSQL fixture for the timed claim, repeat-recipient suppression, authentication and signed-link lookup. No outbound provider call was made by the fixture. WhatChimp’s no-send preview returned sendable for the authorised handset. Exact-main CI 47028676101, security 47028676472, transactions 47028676434 and restricted runtime 47028676446 passed.
+- **Commit and push** include candidate d648ddf8 on PR #960.
+- **Merge** squashed PR #960 as 49e1be69.
+- **Deployment and configuration** succeeded in VPS run 47030568170. Customer sends remain off. The existing scoped key is protected locally. The desktop approval review blocked automatic launch of the test terminal, so the private local launch was handed to Brett.
+- **Live production verification** confirmed portal health 200 and a clean current host security check. The independent SSH-key alert remains retained. Still required is one consenting test handset to receive the reminder, confirm the original reservation using its existing code, and demonstrate that STOP suppresses another send. Installation of the scoped key requires normal VPS sudo authentication. Existing payment, provider, data, training and approval gates remain open.
 
 ## 2026-12-02 — Signed paper agreement form redesign
 
