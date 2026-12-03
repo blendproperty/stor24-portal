@@ -27,7 +27,7 @@ test('new enquiries email the default owner and overdue enquiries transfer once 
     await saveLeadSla(org.id, creator.id, facility.id, policy, null, new Date('2026-01-01T00:00:00Z'));
     const lead = await createManualLead(scope, {
       facilityId: facility.id, source: 'Phone in', submissionId: randomUUID(),
-      firstName: 'Private Fixture Name', phone: '+27000000000',
+      firstName: 'Private Fixture Name', lastName: 'Test', phone: '+27000000000',
     });
     assert.equal(lead.assignedToId, primary.id);
     const messages: EmailMessage[] = [];
