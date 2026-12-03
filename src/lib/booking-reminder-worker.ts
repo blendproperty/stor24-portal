@@ -37,11 +37,17 @@ export async function processBookingReminders(organisationId: string) {
   const channel = process.env.WHATCHIMP_STOR24_REMINDER_CHANNEL_ID;
   const linkKey = process.env.PUBLIC_BOOKING_API_KEY;
   const result = { attempted: 0, accepted: 0, review: 0 };
-  if (process.env.WHATCHIMP_STOR24_BOOKING_REMINDERS_ENABLED !== "true" || !publicReservationVerificationEnabled()) return result;
+  const testPhone = process.env.WHATCHIMP_STOR24_BOOKING_REMINDER_TEST_PHONE;
+  if ((!testPhone && process.env.WHATCHIMP_STOR24_BOOKING_REMINDERS_ENABLED !== "true") ||
+      !publicReservationVerificationEnabled()) return result;
+  if (testPhone && !/^\+27\d{9}$/.test(testPhone))
+    throw new Error("BOOKING_REMINDER_TEST_PHONE_INVALID");
+  // A configured handset always restricts sends, including if the live flag was set.
+  const testScope = testPhone ? { phone: testPhone, email: "reserve-now-test@example.invalid" } : undefined;
   if (!apiKey || !channel || !/^ch_[a-z0-9]+$/i.test(channel) || !linkKey || linkKey.length < 32)
     throw new Error("BOOKING_REMINDER_CONFIGURATION_REQUIRED");
   const bookings = await db.reservation.findMany({
-    where: readyBookings(organisationId, new Date()),
+    where: { ...readyBookings(organisationId, new Date()), customer: testScope },
     select: {
       id: true, facilityId: true, publicReference: true, holdExpiresAt: true, verificationExpiresAt: true,
       customer: { select: { phone: true } },
@@ -68,7 +74,7 @@ export async function processBookingReminders(organisationId: string) {
     // Claim only while the reservation is still eligible, before any external send.
     const claimed = await db.reservation.updateMany({
       where: { ...readyBookings(organisationId, new Date()), id: booking.id,
-        customer: { phone: booking.customer.phone },
+        customer: { ...testScope, phone: booking.customer.phone },
         holdExpiresAt: { equals: booking.holdExpiresAt, gt: new Date(Date.now() + 4 * minute) },
         verificationExpiresAt: { equals: booking.verificationExpiresAt, gt: new Date(Date.now() + 4 * minute) },
       },
@@ -79,7 +85,7 @@ export async function processBookingReminders(organisationId: string) {
     const stillPending = await db.reservation.findFirst({
       where: { ...pendingReminderBooking(new Date()), id: booking.id, verificationAttempts: 0,
         holdExpiresAt: booking.holdExpiresAt, verificationExpiresAt: booking.verificationExpiresAt,
-        customer: { phone: booking.customer.phone },
+        customer: { ...testScope, phone: booking.customer.phone },
       },
       select: { id: true },
     });

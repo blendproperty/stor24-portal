@@ -1,6 +1,6 @@
 ## 2026-12-03 — Reserve Now WhatsApp reminder
 
-- **Implementation** targets opted-in, still-unconfirmed public Midpoint storage reservations after three minutes without verification activity. The original WhatsApp code and unit hold stay in force. The worker rechecks eligibility and limits attempts to one per reservation and per mobile number in 24 hours. Contact verification, expiry, unsuccessful code attempts, SMS-only verification, staff Counter visits and viewing bookings suppress reminders. The template uses a generic greeting before ownership is confirmed.
+- **Implementation** targets opted-in, still-unconfirmed public Midpoint storage reservations after three minutes without verification activity. The original WhatsApp code and unit hold stay in force. The worker rechecks eligibility and limits attempts to one per reservation and per mobile number in 24 hours. Contact verification, expiry, unsuccessful code attempts, SMS-only verification, staff Counter visits and viewing bookings suppress reminders. The template uses a generic greeting before ownership is confirmed. A configured test handset restricts the sender to a labelled test booking even with the live flag off.
 - **Testing** passed 11 focused booking checks with an isolated PostgreSQL fixture for the timed claim, repeat-recipient suppression, authentication and signed-link lookup. No outbound provider call was made by the fixture.
 - **Commit and push** use branch `codex/reserve-now-whatsapp-20261203`. The release PR will track the exact head.
 - **Merge** is pending protected checks.

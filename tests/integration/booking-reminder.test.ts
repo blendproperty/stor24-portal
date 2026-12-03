@@ -35,7 +35,7 @@ test("an opted-in, unfinished Midpoint reservation is claimed once and resolves 
     const unit = await db.unit.create({ data: { facilityId: facility.id, unitTypeId: unitType.id, number: "REM1", monthlyRate: 900 } });
     const customer = await db.customer.create({ data: {
       organisationId: organisation.id, firstName: "Sam", lastName: "Synthetic", type: "INDIVIDUAL",
-      phone: "081" + String(Math.floor(1_000_000 + Math.random() * 8_999_999)), email: "sam@example.invalid",
+      phone: "+2781" + String(Math.floor(1_000_000 + Math.random() * 8_999_999)), email: "reserve-now-test@example.invalid",
     } });
     const old = new Date(Date.now() - 4 * 60_000);
     const expires = new Date(Date.now() + 6 * 60_000);
@@ -64,14 +64,22 @@ test("an opted-in, unfinished Midpoint reservation is claimed once and resolves 
     ]);
     delete process.env.WHATCHIMP_STOR24_BOOKING_REMINDERS_ENABLED;
     assert.deepEqual(await processBookingReminders(organisation.id), { attempted: 0, accepted: 0, review: 0 });
-    process.env.WHATCHIMP_STOR24_BOOKING_REMINDERS_ENABLED = "true";
+    const unrelatedCustomer = await db.customer.create({ data: {
+      organisationId: organisation.id, phone: customer.phone, email: "unrelated@example.invalid",
+    } });
+    const unrelatedBooking = await db.reservation.create({
+      data: { ...common, customerId: unrelatedCustomer.id, publicReference: "ST24-20261201-AB1248" },
+    });
+    process.env.WHATCHIMP_STOR24_BOOKING_REMINDER_TEST_PHONE = customer.phone!;
+
     const runs = await Promise.all([processBookingReminders(organisation.id), processBookingReminders(organisation.id)]);
     assert.equal(runs.reduce((count, run) => count + run.accepted, 0), 1);
     assert.equal(requests.length, 1);
     const [sent] = requests;
     assert.equal(sent.idempotencyKey, "booking-reminder:" + booking.id);
     assert.equal(sent.payload.from, "ch_Synthetic");
-    assert.equal(sent.payload.to, "+27" + customer.phone!.slice(1));
+    assert.equal(sent.payload.to, customer.phone);
+    assert.equal((await db.reservation.findUniqueOrThrow({ where: { id: unrelatedBooking.id } })).whatsappReminderClaimedAt, null);
     assert.equal(sent.payload.template.name, "stor24_continue_booking");
     assert.equal(sent.payload.template.values[0], "there");
     assert.deepEqual(sent.payload.template.buttons, [{ payload: "stor24_booking_reminder_stop", action: "unsubscribe" }]);
