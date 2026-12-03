@@ -9737,3 +9737,14 @@ Batch review is invalidated if the operator edits account billing terms; the syn
 - **Deployment and configuration:** Pending the normal portal release. This candidate contains only application, test and evidence changes.
 - **Live production verification:** Pending deployment and verification on Zaid's Edge workstation with a valid link and his camera.
 - **Outstanding:** Keep the real-device capture, consenting recipient delivery and staff review, expiry and erasure verification, HikCentral/reader acceptance, paper-tenancy reconciliation, data, training and approval gates open.
+
+
+### 2026-12-02 | Emailed photo camera production receipt
+
+- **Implementation:** PR #953 replaced the camera-labelled file picker with a live camera preview, capture and review. An existing photo remains an explicit separate option. The full privacy notice and explicit consent remain in the form before submission.
+- **Testing:** Edge with a synthetic camera passed capture, cancellation, track cleanup, permission-denied and file-fallback checks, and consent-gated multipart submission. TypeScript after Prisma generation, scoped lint, and 20 focused access and photo security tests passed. Candidate CI [46847613329](https://github.com/blendproperty/stor24-portal/actions/runs/46847613329), security 46847613666, merchandise transactions 46847613422 and restricted runtime 46847613457 passed. Exact-main CI [46850411390](https://github.com/blendproperty/stor24-portal/actions/runs/46850411390), security 46850411383, merchandise transactions 46850411386 and restricted runtime 46850411396 passed.
+- **Commit and push:** Candidate `a07e70c238cb13cbf5ca7a97aa66205e440fa7ea` was pushed to `codex/midpoint-photo-camera-20261202`. This production evidence is a documentation follow-up.
+- **Merge:** PR #953 squash-merged as `0bb83f8404d8b62be65237fd1ea0f9cda12513fc`. Remote main readback confirmed that revision and the implementation context.
+- **Deployment and configuration:** Exact-revision [deployment 46853793291](https://github.com/blendproperty/stor24-portal/actions/runs/46853793291) succeeded through the normal portal pipeline. No production configuration change was needed.
+- **Live production verification:** At approximately 11:46 SAST, the actual HTTPS emailed photo page returned 200 and allowed the same-origin camera. Edge displayed a live preview from a synthetic camera, captured a JPEG, opened no file chooser and blocked submission until consent. Browser interception supplied synthetic link details and handled the upload, so no live photo or customer record was written. The public portal health endpoint reported service and database OK.
+- **Outstanding:** Zaid's own Edge device and valid link, real recipient delivery and staff review, expiry and erasure, HikCentral and reader acceptance, paper-tenancy reconciliation, data, training and approval gates remain open.
