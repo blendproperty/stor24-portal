@@ -12,8 +12,10 @@
 - **Testing** passed 11 focused booking checks with an isolated PostgreSQL fixture for the timed claim, repeat-recipient suppression, authentication and signed-link lookup. No outbound provider call was made by the fixture. WhatChimp’s no-send preview returned sendable for the authorised handset. Exact-main CI 47028676101, security 47028676472, transactions 47028676434 and restricted runtime 47028676446 passed.
 - **Commit and push** include candidate d648ddf8 on PR #960.
 - **Merge** squashed PR #960 as 49e1be69.
-- **Deployment and configuration** succeeded in VPS run 47030568170. Customer sends remain off. The existing scoped key is protected locally. The desktop approval review blocked automatic launch of the test terminal, so the private local launch was handed to Brett.
-- **Live production verification** confirmed portal health 200 and a clean current host security check. The independent SSH-key alert remains retained. Still required is one consenting test handset to receive the reminder, confirm the original reservation using its existing code, and demonstrate that STOP suppresses another send. Installation of the scoped key requires normal VPS sudo authentication. Existing payment, provider, data, training and approval gates remain open.
+- **Deployment and configuration** succeeded in VPS run 47030568170. The scoped sender credential was installed for a single labelled test with customer sending disabled. The guarded activation stopped at the test booking check before changing customer settings. Pay Now remains off.
+- **Live production verification** confirmed portal and database health and a clean host security check. Brett reported actual WhatsApp delivery and confirming the reservation through the reminder link. WhatChimp recorded the test contact as unsubscribed at 06:35:58 SAST and a subsequent no-send preview returned sendable=false. The server has not corroborated the complete test booking record or released the test hold through the activation script. Existing payment, provider, data, training and approval gates remain open.
+
+- **WhatChimp opt-out copy** saved and reloaded the active STOR24 Stop bot messages prompt using the published number +27 87 235 7799. The separately reported reply with a Re-subscribe button requires verification in WhatChimp's legacy editor.
 
 ## 2026-12-02 — Signed paper agreement form redesign
 
