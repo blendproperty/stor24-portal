@@ -1,3 +1,4 @@
+import { createRoutedLead } from './lead-assignment';
 import { leasingCustomerWhere, requireLeasingCustomer } from "./leasing-customer-scope";
 export { leasingCustomerWhere, requireLeasingCustomer } from "./leasing-customer-scope";
 import {publicInitialRent} from "./public-initial-rent";
@@ -260,7 +261,7 @@ export async function createLead(
   if (data.desiredUnitTypeId && !await db.unitType.findFirst({ where: { id: data.desiredUnitTypeId, facilityId: data.facilityId } })) throw new Error("FORBIDDEN");
   if (data.assignedToId && !await db.user.findFirst({ where: { id: data.assignedToId, organisationId: scope.organisationId, active: true, roleAssignments: { some: { OR: [{ facilityId: data.facilityId }, { facilityId: null }] } } } })) throw new Error("FORBIDDEN");
   return db.$transaction(async (tx) => {
-    const entity = await tx.lead.create({ data });
+    const entity = data.assignedToId ? await tx.lead.create({ data }) : (await createRoutedLead(tx, scope.organisationId, data)).lead;
     await audit(tx, scope, "lead.created", "Lead", entity.id, data.facilityId);
     return entity;
   });

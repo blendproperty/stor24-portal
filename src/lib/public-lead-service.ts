@@ -1,3 +1,4 @@
+import { createRoutedLead } from './lead-assignment';
 import { recordEnquiryLocation } from "@/lib/enquiry-location";
 import { bookingPreferenceRecord } from "@/lib/privacy-preferences";
 import { db } from "@/lib/db";
@@ -65,18 +66,16 @@ export async function createPublicLead(input: PublicLeadInput, ipHash: string) {
       },
     });
 
-    const lead = await tx.lead.create({
-      data: {
-        enquiryLocation: recordEnquiryLocation(input.enquiryLocation, "PUBLIC_SELF_REPORTED"),
-        facilityId: facility.id,
-        customerId: customer.id,
-        productLine: input.productLine ?? "STORAGE",
-        businessDetails: input.businessDetails,
-        stage: "NEW",
-        source: "PUBLIC_QUOTE_FORM",
-        expectedMoveIn: input.intendedMoveIn,
-        notes: notes || undefined,
-      },
+    const { lead } = await createRoutedLead(tx, facility.organisationId, {
+      enquiryLocation: recordEnquiryLocation(input.enquiryLocation, "PUBLIC_SELF_REPORTED"),
+      facilityId: facility.id,
+      customerId: customer.id,
+      productLine: input.productLine ?? "STORAGE",
+      businessDetails: input.businessDetails,
+      stage: "NEW",
+      source: "PUBLIC_QUOTE_FORM",
+      expectedMoveIn: input.intendedMoveIn,
+      notes: notes || undefined,
     });
 
     await tx.auditEvent.create({
