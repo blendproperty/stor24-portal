@@ -324,9 +324,6 @@ export async function createPublicReservation(input: PublicReservationInput, ipH
           viewingAt: input.viewingAt,
           verificationExpiresAt: verificationEnabled ? holdExpiresAt : null,
           verificationCodeHash: verificationEnabled ? "PENDING" : null,
-          whatsappReminderConsentAt: input.whatsappBookingReminder && verificationEnabled &&
-            source === "PUBLIC_WEBSITE" && input.facilitySlug === "midpoint" &&
-            (input.productLine ?? "STORAGE") === "STORAGE" ? new Date() : undefined,
           publicReference: createPublicReference(),
           idempotencyKey: input.idempotencyKey,
           source,
@@ -390,6 +387,14 @@ export async function createPublicReservation(input: PublicReservationInput, ipH
         }
       });
       throw new Error("OTP_DELIVERY_FAILED");
+    }
+    if (input.whatsappBookingReminder && otp.channel === "WHATSAPP" && input.facilitySlug === "midpoint" &&
+        !walkIn && input.journey === "RENTAL" && (input.productLine ?? "STORAGE") === "STORAGE") {
+      await db.reservation.updateMany({
+        where: { id: created.id, status: "ACTIVE", contactVerifiedAt: null,
+          verificationCodeHash: verificationHash(created.id, verificationCode) },
+        data: { whatsappReminderConsentAt: new Date() },
+      });
     }
     await db.auditEvent.create({ data: { organisationId: facility.organisationId, facilityId: facility.id, action: "public_reservation.verification_sent", entityType: "Reservation", entityId: created.id, requestId: input.idempotencyKey, after: { channel: otp.channel, expiresAt: created.verificationExpiresAt?.toISOString() } } });
     return { ...reservationResult(created), newlyCreatedForMeasurement:true, verificationRequired: true, verificationChannel: otp.channel, verificationExpiresAt: created.verificationExpiresAt?.toISOString() ?? null };

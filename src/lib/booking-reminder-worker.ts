@@ -1,33 +1,32 @@
 import { db } from "@/lib/db";
-import { bookingReminderToken } from "@/lib/booking-reminder-link";
+import { bookingReminderToken, pendingReminderBooking } from "@/lib/booking-reminder-link";
 import { guardDlpTransfer } from "@/lib/dlp-transfer-service";
 import { normalizeTwilioRecipient } from "@/lib/integrations/twilio-provider";
+import { publicReservationVerificationEnabled } from "@/lib/public-booking-contract";
+import { privacyHash, rateLimit } from "@/lib/request-security";
 import type { Prisma } from "@/generated/prisma/client";
 
-const hour = 60 * 60 * 1000;
+const minute = 60_000;
 
 function readyBookings(organisationId: string, now: Date): Prisma.ReservationWhereInput {
-  const cutoff = new Date(now.getTime() - hour);
+  const minimumExpiry = new Date(now.getTime() + 4 * minute);
   return {
-    facility: { publicSlug: "midpoint", active: true, publicBookingEnabled: true, organisationId }, source: "PUBLIC_WEBSITE",
-    productLine: "STORAGE", journey: "RENTAL", status: "ACTIVE",
-    convertedTenancyId: null, whatsappReminderConsentAt: { not: null },
+    ...pendingReminderBooking(now),
+    facility: { publicSlug: "midpoint", active: true, publicBookingEnabled: true, organisationId },
+    updatedAt: { lte: new Date(now.getTime() - 3 * minute) },
     whatsappReminderClaimedAt: null, publicReference: { not: null },
-    customer: { phoneVerifiedAt: { not: null } },
-    contactVerifiedAt: { lte: cutoff }, updatedAt: { lte: cutoff },
-    holdExpiresAt: { gt: new Date(now.getTime() + 30 * 60 * 1000) },
-    OR: [{ publicLease: null }, { publicLease: { status: "READY" } }],
-    publicPaymentSessions: { none: {} },
+    holdExpiresAt: { gt: minimumExpiry }, verificationExpiresAt: { gt: minimumExpiry },
+    verificationAttempts: 0,
   };
 }
 
-function whatChimpReminderBody(from: string, to: string, firstName: string, token: string) {
+function whatChimpReminderBody(from: string, to: string, token: string) {
   return {
     from, to,
     template: {
       name: "stor24_continue_booking",
       language: "en",
-      values: [firstName, token],
+      values: ["there", token],
       buttons: [{ payload: "stor24_booking_reminder_stop", action: "unsubscribe" }],
     },
   };
@@ -38,28 +37,34 @@ export async function processBookingReminders(organisationId: string) {
   const channel = process.env.WHATCHIMP_STOR24_REMINDER_CHANNEL_ID;
   const linkKey = process.env.PUBLIC_BOOKING_API_KEY;
   const result = { attempted: 0, accepted: 0, review: 0 };
-  if (process.env.WHATCHIMP_STOR24_BOOKING_REMINDERS_ENABLED !== "true") return result;
+  const testPhone = process.env.WHATCHIMP_STOR24_BOOKING_REMINDER_TEST_PHONE;
+  if ((!testPhone && process.env.WHATCHIMP_STOR24_BOOKING_REMINDERS_ENABLED !== "true") ||
+      !publicReservationVerificationEnabled()) return result;
+  if (testPhone && !/^\+27\d{9}$/.test(testPhone))
+    throw new Error("BOOKING_REMINDER_TEST_PHONE_INVALID");
+  // A configured handset always restricts sends, including if the live flag was set.
+  const testScope = testPhone ? { phone: testPhone, email: "reserve-now-test@example.invalid" } : undefined;
   if (!apiKey || !channel || !/^ch_[a-z0-9]+$/i.test(channel) || !linkKey || linkKey.length < 32)
     throw new Error("BOOKING_REMINDER_CONFIGURATION_REQUIRED");
   const bookings = await db.reservation.findMany({
-    where: readyBookings(organisationId, new Date()),
+    where: { ...readyBookings(organisationId, new Date()), customer: testScope },
     select: {
-      id: true, facilityId: true, publicReference: true, holdExpiresAt: true,
-      customer: { select: { phone: true, firstName: true } },
+      id: true, facilityId: true, publicReference: true, holdExpiresAt: true, verificationExpiresAt: true,
+      customer: { select: { phone: true } },
     },
-    orderBy: { contactVerifiedAt: "asc" },
+    orderBy: { holdExpiresAt: "asc" },
     take: 10,
   });
   for (const booking of bookings) {
     const now = new Date();
     const to = normalizeTwilioRecipient(booking.customer.phone ?? "");
-    const firstName = booking.customer.firstName?.trim() || "there";
-    if (!to || !booking.publicReference || !booking.holdExpiresAt) continue;
-    const token = bookingReminderToken(booking.publicReference, booking.holdExpiresAt, linkKey);
+    if (!to || !booking.publicReference || !booking.holdExpiresAt || !booking.verificationExpiresAt) continue;
+    const expiresAt = new Date(Math.min(booking.holdExpiresAt.getTime(), booking.verificationExpiresAt.getTime()));
+    const token = bookingReminderToken(booking.publicReference, expiresAt, linkKey);
     try {
       await guardDlpTransfer({
         organisationId, facilityId: booking.facilityId, resourceId: booking.id,
-        channel: "WHATSAPP", classification: "confidential", content: firstName,
+        channel: "WHATSAPP", classification: "confidential", content: "STOR24 reservation reminder",
         approvedRecipient: to, recipient: to,
       });
     } catch {
@@ -69,12 +74,22 @@ export async function processBookingReminders(organisationId: string) {
     // Claim only while the reservation is still eligible, before any external send.
     const claimed = await db.reservation.updateMany({
       where: { ...readyBookings(organisationId, new Date()), id: booking.id,
-        customer: { phone: booking.customer.phone, phoneVerifiedAt: { not: null } },
-        holdExpiresAt: { equals: booking.holdExpiresAt, gt: new Date(Date.now() + 30 * 60 * 1000) },
+        customer: { ...testScope, phone: booking.customer.phone },
+        holdExpiresAt: { equals: booking.holdExpiresAt, gt: new Date(Date.now() + 4 * minute) },
+        verificationExpiresAt: { equals: booking.verificationExpiresAt, gt: new Date(Date.now() + 4 * minute) },
       },
       data: { whatsappReminderClaimedAt: now },
     });
     if (claimed.count !== 1) continue;
+    if (await rateLimit("reserve-now-reminder:" + privacyHash(to), 1, 24 * 60 * minute)) continue;
+    const stillPending = await db.reservation.findFirst({
+      where: { ...pendingReminderBooking(new Date()), id: booking.id, verificationAttempts: 0,
+        holdExpiresAt: booking.holdExpiresAt, verificationExpiresAt: booking.verificationExpiresAt,
+        customer: { ...testScope, phone: booking.customer.phone },
+      },
+      select: { id: true },
+    });
+    if (!stillPending) continue;
     result.attempted++;
     let outcome = "delivery_unknown";
     let unavailable = false;
@@ -85,7 +100,7 @@ export async function processBookingReminders(organisationId: string) {
           Authorization: "Bearer " + apiKey, "Content-Type": "application/json",
           "Idempotency-Key": "booking-reminder:" + booking.id,
         },
-        body: JSON.stringify(whatChimpReminderBody(channel, to, firstName, token)),
+        body: JSON.stringify(whatChimpReminderBody(channel, to, token)),
         signal: AbortSignal.timeout(8000),
         redirect: "error",
       });

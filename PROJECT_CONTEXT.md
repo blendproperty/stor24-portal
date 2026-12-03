@@ -1,3 +1,12 @@
+## 2026-12-03 — Reserve Now WhatsApp reminder
+
+- **Implementation** targets opted-in, still-unconfirmed public Midpoint storage reservations after three minutes without verification activity. The original WhatsApp code and unit hold stay in force. The worker rechecks eligibility and limits attempts to one per reservation and per mobile number in 24 hours. Contact verification, expiry, unsuccessful code attempts, SMS-only verification, staff Counter visits and viewing bookings suppress reminders. The template uses a generic greeting before ownership is confirmed. A configured test handset restricts the sender to a labelled test booking even with the live flag off.
+- **Testing** passed 11 focused booking checks with an isolated PostgreSQL fixture for the timed claim, repeat-recipient suppression, authentication and signed-link lookup. No outbound provider call was made by the fixture.
+- **Commit and push** use branch `codex/reserve-now-whatsapp-20261203`. The release PR will track the exact head.
+- **Merge** is pending protected checks.
+- **Deployment and configuration** use the existing sender and template. Customer sends and Pay Now are held off pending the live handset and production configuration checks.
+- **Live production verification** requires one consenting test handset to receive the reminder, confirm the original reservation using its existing code, and demonstrate that STOP suppresses another send. Installation of the scoped key requires normal VPS sudo authentication. Existing payment, provider, data, training and approval gates remain open.
+
 ## 2026-12-02 — Signed paper agreement form redesign
 
 - **Implementation** gives paper upload a dedicated layout with the customer and unit, a labelled PDF picker, signature confirmation, an explicit notice about closing the electronic link and the save action. Staff can return to the account or switch signing methods. Electronic signer statuses and refresh actions appear in the electronic workflow.

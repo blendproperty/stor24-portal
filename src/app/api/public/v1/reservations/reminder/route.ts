@@ -1,4 +1,4 @@
-import { bookingReminderReference } from "@/lib/booking-reminder-link";
+import { bookingReminderReference, pendingReminderBooking } from "@/lib/booking-reminder-link";
 import { db } from "@/lib/db";
 import { publicApiAuthorized } from "@/lib/public-booking-contract";
 
@@ -14,10 +14,8 @@ export async function POST(request: Request) {
   if (!reference) return new Response(null, { status: 404, headers });
   const booking = await db.reservation.findFirst({
     where: {
-      publicReference: reference, source: "PUBLIC_WEBSITE", journey: "RENTAL",
-      productLine: "STORAGE", status: "ACTIVE", contactVerifiedAt: { not: null },
-      whatsappReminderConsentAt: { not: null }, holdExpiresAt: { gt: new Date() },
-      convertedTenancyId: null, facility: { publicSlug: "midpoint", active: true, publicBookingEnabled: true },
+      ...pendingReminderBooking(new Date()),
+      publicReference: reference, whatsappReminderClaimedAt: { not: null },
     },
     select: { id: true },
   });
