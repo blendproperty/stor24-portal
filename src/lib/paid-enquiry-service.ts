@@ -1,6 +1,7 @@
 import { createRoutedLead } from './lead-assignment';
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
+import { googleEnquiryReviewContact, googleEnquiryReviewEvent } from './paid-enquiry-contract';
 
 type PaidEnquiry = {
   source: 'Google Ads form' | 'WhatsApp' | 'Facebook Ads form';
@@ -11,9 +12,18 @@ type PaidEnquiry = {
   lastName?: string;
   companyName?: string;
   requirements?: string;
+  reviewReason?: 'POSSIBLE_JOB_ENQUIRY' | 'MISSING_STORAGE_DETAILS';
 };
 
-export async function capturePaidEnquiry(input: PaidEnquiry) {
+type GoogleEnquiryDecision = {
+  actorId: string;
+  organisationId: string;
+  facilityId: string;
+  inboxId: string;
+  action: 'release' | 'dismiss';
+};
+
+export async function capturePaidEnquiry(input: PaidEnquiry, decision?: GoogleEnquiryDecision) {
   const facilities = await db.facility.findMany({
     where: { publicSlug: 'midpoint', publicBookingEnabled: true, active: true },
     select: { id: true, organisationId: true },
@@ -21,6 +31,8 @@ export async function capturePaidEnquiry(input: PaidEnquiry) {
   });
   if (facilities.length !== 1) throw new Error('PAID_ENQUIRY_FACILITY_UNAVAILABLE');
   const { id: facilityId, organisationId } = facilities[0];
+  if (decision && (input.source !== 'Google Ads form' || decision.facilityId !== facilityId
+    || decision.organisationId !== organisationId)) throw new Error('FORBIDDEN');
   const selfStorage = input.source === 'Facebook Ads form';
   const productLine = selfStorage ? 'STORAGE' : 'MICRO_WAREHOUSE';
   const receipt = createHash('sha256').update(input.source + ':' + input.eventId).digest('hex');
@@ -33,6 +45,33 @@ export async function capturePaidEnquiry(input: PaidEnquiry) {
     }
     const scope = { organisationId, facilityId, action: 'paid_enquiry.received', entityType: 'PaidEnquiry', entityId: receipt };
     if (await tx.auditEvent.findFirst({ where: scope, select: { id: true } })) return 'replay';
+
+    if (input.source === 'Google Ads form') {
+      const reviewKey = { organisationId, provider: googleEnquiryReviewEvent.provider, externalEventId: input.eventId };
+      if (decision) {
+        const review = await tx.webhookInbox.updateMany({
+          where: { ...reviewKey, ...googleEnquiryReviewEvent, facilityId, id: decision.inboxId, status: 'PENDING' },
+          data: { status: 'SUCCEEDED', processedAt: new Date(), payload: {} },
+        });
+        if (!review.count) return 'replay';
+        await tx.auditEvent.create({ data: {
+          ...scope, action: 'paid_enquiry.job_review_decided', actorId: decision.actorId,
+          after: { action: decision.action },
+        } });
+        if (decision.action === 'dismiss') return 'dismissed';
+      } else {
+        if (await tx.webhookInbox.findUnique({
+          where: { organisationId_provider_externalEventId: reviewKey }, select: { id: true },
+        })) return 'replay';
+        if (input.reviewReason) {
+          const contact = googleEnquiryReviewContact.parse(input);
+          await tx.webhookInbox.create({ data: {
+            ...reviewKey, ...googleEnquiryReviewEvent, facilityId, payload: contact, failureCode: input.reviewReason,
+          } });
+          return 'held';
+        }
+      }
+    }
 
     const matches = await tx.$queryRaw<Array<{ id: string; customerId: string; emailConflict: boolean }>>`
       SELECT l.id, c.id AS "customerId", (c.email IS NOT NULL AND c.email <> '' AND ${input.email ?? ''} <> ''

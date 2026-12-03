@@ -9,6 +9,8 @@ import { POST as google } from '../../src/app/api/integrations/google-ads/lead/r
 import { POST as whatsapp } from '../../src/app/api/integrations/whatchimp/website-incoming/route';
 import { captureWhatChimpEnquiry } from '../../src/lib/whatchimp-enquiry-service';
 import { keyHash, WHAT_CHIMP_DOMAIN } from '../../src/lib/whatchimp-enquiry-contract';
+import { googleEnquiryReviewContact, googleEnquiryReviewEvent } from '../../src/lib/paid-enquiry-contract';
+import { capturePaidEnquiry } from '../../src/lib/paid-enquiry-service';
 
 test('paid lead routes authenticate, ignore test data and reconcile concurrent contact deliveries', async () => {
   assert.equal(process.env.MERCHANDISE_DB_TEST, 'isolated-ci');
@@ -29,6 +31,8 @@ test('paid lead routes authenticate, ignore test data and reconcile concurrent c
       { column_id: 'EMAIL', string_value: 'Fixture@example.com' },
       { column_id: 'FIRST_NAME', string_value: 'Fixture' },
       { column_id: 'LAST_NAME', string_value: 'Lead' },
+      { column_id: 'CUSTOM_QUESTION', column_name: 'What is your space requirement?', string_value: '12 desks' },
+      { column_id: 'CUSTOM_QUESTION', column_name: 'When do you plan to move in or start using the space?', string_value: 'Next month' },
     ];
     const googleRequest = (overrides: Record<string, unknown> = {}) => google(new Request('http://localhost', {
       method: 'POST', body: JSON.stringify({
@@ -52,6 +56,32 @@ test('paid lead routes authenticate, ignore test data and reconcile concurrent c
     assert.equal((await googleRequest({ is_test: true, campaign_id: 123, user_column_data: [] })).status, 200);
     assert.equal((await whatsappRequest('Hi, please help', 'evt_unrelated')).status, 204);
     assert.equal(await db.lead.count({ where }), 0);
+    const answerFields = (space: string, timing: string) => fields.map((field, index) =>
+      index === 4 ? { ...field, string_value: space } : index === 5 ? { ...field, string_value: timing } : field);
+    const job = { lead_id: 'job-fixture', user_column_data: answerFields("Good day, I'm looking for a job", 'Immediately') };
+    assert.deepEqual((await Promise.all([googleRequest(job), googleRequest(job)])).map(r => r.status), [200, 200]);
+    assert.equal((await googleRequest({ lead_id: 'junk-fixture', user_column_data: answerFields('anything', 'asdf') })).status, 200);
+    assert.equal((await googleRequest({ lead_id: 'timing-fixture', user_column_data: answerFields('some pallets', 'qwerty') })).status, 200);
+    assert.equal((await googleRequest({ lead_id: 'role-fixture', user_column_data: answerFields('General Worker', 'Today') })).status, 200);
+    const held = await db.webhookInbox.findMany({ where: { ...where, ...googleEnquiryReviewEvent, status: 'PENDING' } });
+    assert.equal(held.length, 4);
+    assert.equal(held.find(event => event.externalEventId === 'job-fixture')?.failureCode, 'POSSIBLE_JOB_ENQUIRY');
+    assert.equal(held.find(event => event.externalEventId === 'role-fixture')?.failureCode, 'POSSIBLE_JOB_ENQUIRY');
+    const junk = held.find(event => event.externalEventId === 'junk-fixture')!;
+    assert.equal(junk.failureCode, 'MISSING_STORAGE_DETAILS');
+    assert.equal(held.find(event => event.externalEventId === 'timing-fixture')?.failureCode, 'MISSING_STORAGE_DETAILS');
+    assert.equal(await db.lead.count({ where }), 0);
+    assert.equal(await db.customer.count({ where: { organisationId: org.id } }), 0);
+    const reviewer = await db.user.create({ data: { organisationId: org.id, name: 'Fixture reviewer', email: `reviewer-${seed}@example.invalid` } });
+    const review = (event: typeof junk, action: 'release' | 'dismiss', organisationId = org.id) =>
+      capturePaidEnquiry({ ...googleEnquiryReviewContact.parse(event.payload), eventId: event.externalEventId, source: 'Google Ads form' }, {
+        action, actorId: reviewer.id, inboxId: event.id, facilityId: facility.id, organisationId,
+      });
+    await assert.rejects(review(junk, 'release', 'wrong-organisation'), /FORBIDDEN/);
+    assert.equal(await review(junk, 'dismiss'), 'dismissed');
+    assert.equal((await googleRequest({ lead_id: junk.externalEventId })).status, 200);
+    assert.equal(await db.lead.count({ where }), 0);
+    assert.deepEqual((await db.webhookInbox.findUniqueOrThrow({ where: { id: junk.id } })).payload, {});
     const enquiry = "Hi! I'm looking for micro warehouse space for my business. What are your monthly rates?";
     assert.deepEqual((await Promise.all([googleRequest(), googleRequest(), whatsappRequest(enquiry)])).map(r => r.status), [200, 200, 204]);
     assert.equal(await db.lead.count({ where }), 1);
@@ -74,6 +104,16 @@ test('paid lead routes authenticate, ignore test data and reconcile concurrent c
     assert.equal(await db.lead.count({ where: { ...where, customerId: null } }), 1);
     assert.equal(await db.customer.count({ where: { organisationId: org.id } }), 1);
     assert.equal(await db.reservation.count({ where }), 0);
+    const inbox = held.find(event => event.externalEventId === 'timing-fixture')!;
+    assert.deepEqual((await Promise.all([review(inbox, 'release'), review(inbox, 'release')])).sort(), ['matched', 'replay']);
+    assert.equal(await db.lead.count({ where }), 2);
+    const directFields = answerFields("I'm unemployed and need storage for my tools", 'Not sure yet')
+      .map(field => field.column_id === 'PHONE_NUMBER' ? { ...field, string_value: '082 000 0102' }
+        : field.column_id === 'EMAIL' ? { ...field, string_value: 'other-renter@example.com' } : field);
+    assert.equal((await googleRequest({ lead_id: 'private-genuine', user_column_data: directFields })).status, 200);
+    const privateLead = await db.lead.findFirstOrThrow({ where: { ...where, customer: { phone: '+27820000102' } }, include: { customer: true } });
+    assert.match(privateLead.notes ?? '', /Space requirement: I'm unemployed and need storage for my tools\nMove-in timing: Not sure yet/);
+    assert.equal(privateLead.customer?.companyName, null);
   } finally {
     delete process.env.GOOGLE_ADS_STOR24_LEAD_WEBHOOK_KEY;
     delete process.env.WHATCHIMP_STOR24_INCOMING_SECRET;
