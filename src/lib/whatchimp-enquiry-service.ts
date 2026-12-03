@@ -27,6 +27,7 @@ export async function captureWhatChimpEnquiry(connectionId: string, input: Enqui
   const inbox = `https://app.whatchimp.com/all/livechat?subscriber_id=${input.phone.slice(1)}-${input.botId}&from_media=whatsapp`;
   try { return await db.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organisationId}:${facilityId}:whatchimp:${input.phone}`}, 0))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organisationId + ':paid-enquiry:phone:' + input.phone}, 0))`;
     const live = await tx.configurationProfile.findUnique({ where: { id: connectionId } });
     if (!live || live.updatedAt.getTime() !== connection.updatedAt.getTime() || !intakeConfigSchema.parse(live.config).enabled) throw Error('INTAKE_DISABLED');
     const adReceipt = adReferral ? createHash('sha256').update(adReferral.messageId).digest('hex') : undefined;
@@ -49,16 +50,24 @@ export async function captureWhatChimpEnquiry(connectionId: string, input: Enqui
       const earlier = await tx.configurationProfile.findFirst({ where: { organisationId, facilityId, domain: WHAT_CHIMP_SESSION, config: { path: ['phone'], equals: input.phone } }, orderBy: { createdAt: 'desc' } });
       const prior = earlier?.config as Session | undefined;
       const reusable = prior ? await tx.customer.findFirst({ where: { id: prior.customerId, organisationId, phone: input.phone, phoneVerifiedAt: null, tenancies: { none: {} }, reservations: { none: {} } } }) : null;
+      const captured = input.action === 'start' ? await tx.lead.findMany({
+        where: { facilityId, productLine: 'MICRO_WAREHOUSE', stage: 'NEW', source: { in: ['WhatsApp', 'Google Ads form'] },
+          customer: { organisationId, phone: input.phone, phoneVerifiedAt: null, tenancies: { none: {} }, reservations: { none: {} } },
+          reservations: { none: {} },
+        },
+        select: { id: true, customerId: true }, take: 2,
+      }) : [];
+      const existing = captured.length === 1 && captured[0].customerId ? captured[0] : undefined;
       // A previous bot-created prospect may be reused. Never infer tenant identity from a phone match.
-      const customer = reusable ?? await tx.customer.create({ data: { organisationId, firstName: input.displayName || 'WhatsApp enquiry', phone: input.phone, communicationConsent: { source: 'WHATCHIMP_STORAGE_ENQUIRY', purpose: 'RESPOND_TO_ENQUIRY', recordedAt: now.toISOString(), whatsapp: true, email: false, sms: false, phone: false } } });
+      const customer = existing?.customerId ? { id: existing.customerId } : reusable ?? await tx.customer.create({ data: { organisationId, firstName: input.displayName || 'WhatsApp enquiry', phone: input.phone, communicationConsent: { source: 'WHATCHIMP_STORAGE_ENQUIRY', purpose: 'RESPOND_TO_ENQUIRY', recordedAt: now.toISOString(), whatsapp: true, email: false, sms: false, phone: false } } });
       const recipient = config.recipientUserId ? await tx.user.findFirst({ where: { id: config.recipientUserId, organisationId, active: true }, include: { roleAssignments: { include: { role: true } } } }) : null;
       const eligible = recipient && recipient.email.trim().toLowerCase() === config.recipientEmail?.trim().toLowerCase() && currentRoleAccess(recipient.roleAssignments, 'leads.view', facilityId).allowed && currentRoleAccess(recipient.roleAssignments, 'leads.manage', facilityId).allowed;
-      const lead = await tx.lead.create({ data: { facilityId, customerId: customer.id, source: 'WhatsApp', stage: 'NEW', nextActionAt: hours.nextOpening, assignedToId: eligible ? recipient.id : null } });
-      if (config.recipientUserId) await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: WHAT_CHIMP_NOTICE, name: lead.id, status: eligible ? 'PENDING' : 'REVIEW_REQUIRED', config: { connectionId, recipientUserId: config.recipientUserId } } });
+      const lead = existing ?? await tx.lead.create({ data: { facilityId, customerId: customer.id, source: 'WhatsApp', stage: 'NEW', nextActionAt: hours.nextOpening, assignedToId: eligible ? recipient.id : null } });
+      if (!existing && config.recipientUserId) await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: WHAT_CHIMP_NOTICE, name: lead.id, status: eligible ? 'PENDING' : 'REVIEW_REQUIRED', config: { connectionId, recipientUserId: config.recipientUserId } } });
       const state: Session = { phone: input.phone, leadId: lead.id, customerId: customer.id, answers: {}, submitted: false, generatedNotes: '' };
       record = await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: WHAT_CHIMP_SESSION, name: randomUUID(), status: 'CAPTURING', config: state as unknown as Prisma.InputJsonValue } });
       await tx.auditEvent.create({ data: { organisationId, facilityId, action: 'whatchimp.enquiry.started', entityType: 'Lead', entityId: lead.id, after: { source: 'WhatsApp', stage: 'NEW', sessionId: record.id, routing } } });
-      await tx.auditEvent.create({ data: { organisationId, facilityId, action: 'lead.created', entityType: 'Lead', entityId: lead.id, after: { source: 'WhatsApp', stage: 'NEW', customerId: customer.id, customerCreated: !reusable } } });
+      if (!existing) await tx.auditEvent.create({ data: { organisationId, facilityId, action: 'lead.created', entityType: 'Lead', entityId: lead.id, after: { source: 'WhatsApp', stage: 'NEW', customerId: customer.id, customerCreated: !reusable } } });
     }
     const state = record.config as unknown as Session;
     const previousState = JSON.stringify(state);
