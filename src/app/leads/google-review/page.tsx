@@ -42,7 +42,7 @@ export default async function GoogleEnquiryReviewPage() {
     <PageHeader eyebrow="Customers & sales" title="Held Google Ads enquiries"
       description="Review possible job enquiries and submissions with unclear storage details. Release genuine enquiries into Lead to lease." />
     <Link href="/leads" className="button button-secondary">Back to Lead to lease</Link>
-    <section className="panel">
+    <section className="panel google-enquiry-review">
       <div className="table-wrap">
         <table className="data-table">
           <thead><tr><th>Received</th><th>Contact</th><th>Form answers</th><th>Review</th></tr></thead>
