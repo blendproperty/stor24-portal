@@ -1,3 +1,12 @@
+## 2026-12-03 — Lead priority score and colour bands
+
+- **Implementation.** The Leads worklist shows a dedicated Priority score column and red Hot, amber Warm, blue Cold and grey Needs details bands. Scoring uses recorded South Africa move-in dates, saved sales stage, requested size and contact details across all sources. The imminent move-in override applies today through three calendar days ahead. Grey entries omit the number when date or contact evidence is missing or the date has passed. Booked, closed, training and reserved-domain test enquiries omit the score. Updates to the saved lead are reflected when the worklist reloads. The existing stage, assignment, ordering and escalation behaviour are retained.
+- **Testing.** Prisma generation, repository typecheck, scoped ESLint and the Chromium Leads worklist suite passed. The browser fixture verified column placement, all four colours, scores and exclusions, existing worklist actions, and desktop and mobile layouts at 1440, 390 and 320 pixels. The staff guide describes the bands.
+- **Commit and push.** Candidate branch `codex/lead-priority-bands-20261203`. The pull request records the exact revision and hosted checks.
+- **Merge.** Pending protected checks.
+- **Deployment and configuration.** Pending the normal release workflow. No schema or configuration change.
+- **Live production verification.** Pending authenticated Leads worklist and staff acceptance. The score is provisional. The worklist does not confirm availability, booking blockers or active replies as scoring inputs, and the displayed points reflect the subset of evidence present. Preserve the existing provider, data, training and approval gates.
+
 ## 2026-12-03 — Hold job enquiries before Google Ads lead creation
 
 - **Implementation.** Existing STOR24 Google Ads form 438607306900 asks two required questions for space and timing, with company name optional. Its authenticated CRM receiver reads the submitted answers, holds clear employment requests and answers without recognisable storage or timing details in the existing webhook inbox, then acknowledges the held provider delivery. Staff with scoped lead management access can review and dismiss entries. Staff with facility lead creation permission can release a genuine enquiry through the normal deduplication and assignment path. Held entries create no prospect, sales lead or staff assignment notice, and the held contact payload is cleared on decision. Genuine replies, including concise dimensions or a renter with no company, keep the regular path.

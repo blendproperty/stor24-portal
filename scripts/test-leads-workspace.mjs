@@ -8,7 +8,9 @@ let protectedLost="";
 let stage,bookings,patch,assignment,reservation,capture,rejectReservation,newLead,refreshFailed;
 let bulk,bulkError=false,bulkRefreshFailed=false,readOnly=false,bulkClosed=new Set(),bulkDeleted=new Set();
 const booking=(extra={})=>({id:'saved/booking',status:'ACTIVE',journey:'RENTAL',quotedRate:1400,convertedTenancyId:null,unit:{number:'101'},publicLease:null,convertedTenancy:null,...extra});
-const make=()=>({leads:[...Array.from({length:8},(_,i)=>({id:`lead${i}`,lossReason:i===0?patch?.lossReason:null,stage:bulkClosed.has(`lead${i}`)?'LOST':i===0?stage:['NEW','CONTACTED','QUALIFIED','QUOTED','VIEWING_BOOKED','RESERVED','WON','LOST'][i],source:i===7&&protectedLost==='training'?'Staff training only':i%2?'Phone':'PUBLIC_QUOTE_FORM',createdAt:new Date(Date.now()-i*7*86400000).toISOString(),updatedAt:'2026-10-02T08:00:00Z',notes:'Household furniture',expectedMoveIn:'2026-10-15T00:00:00Z',nextActionAt:null,assignedToId:i===0?assignment?.assignedToId??null:null,assignedTo:i===0&&assignment?.assignedToId?{id:'staff',name:'Example Sales Owner'}:null,facility:{id:'store',name:'Midpoint'},desiredUnitType:{name:'10 m²'},customer:{id:`customer${i}`,firstName:`Example ${i+1}`,lastName:'Customer',email:'example@example.invalid',phone:'+27000000000',companyName:null},attribution:null,reservations:i===0?bookings:i===7&&protectedLost==='booking'?[booking({status:'CANCELLED'})]:[]})),...(newLead?[newLead]:[])].filter(l=>!bulkDeleted.has(l.id)),count:newLead?9:8,facilities:[{id:'store',name:'Midpoint',canCreate:true,canManage:!readOnly,canReserve:true}],staff:[{id:'staff',name:'Example Sales Owner',facilityIds:['store']}]});
+const moveInAfter = days => new Date(Date.now() + days * 86_400_000).toISOString();
+const priorityDates = [moveInAfter(1), null, moveInAfter(45), moveInAfter(5), null];
+const make=()=>({leads:[...Array.from({length:8},(_,i)=>({id:`lead${i}`,lossReason:i===0?patch?.lossReason:null,stage:bulkClosed.has(`lead${i}`)?'LOST':i===0?stage:['NEW','CONTACTED','QUALIFIED','QUOTED','VIEWING_BOOKED','RESERVED','WON','LOST'][i],source:i===7&&protectedLost==='training'?'Staff training only':i%2?'Phone':'PUBLIC_QUOTE_FORM',createdAt:new Date(Date.now()-i*7*86400000).toISOString(),updatedAt:'2026-10-02T08:00:00Z',notes:'Household furniture',expectedMoveIn:priorityDates[i] ?? null,nextActionAt:null,assignedToId:i===0?assignment?.assignedToId??null:null,assignedTo:i===0&&assignment?.assignedToId?{id:'staff',name:'Example Sales Owner'}:null,facility:{id:'store',name:'Midpoint'},desiredUnitType:{name:'10 m²'},customer:{id:`customer${i}`,firstName:`Example ${i+1}`,lastName:'Customer',email:i===4?'example@example.invalid':null,phone:'+27000000000',companyName:null},attribution:null,reservations:i===0?bookings:i===7&&protectedLost==='booking'?[booking({status:'CANCELLED'})]:[]})),...(newLead?[newLead]:[])].filter(l=>!bulkDeleted.has(l.id)),count:newLead?9:8,facilities:[{id:'store',name:'Midpoint',canCreate:true,canManage:!readOnly,canReserve:true}],staff:[{id:'staff',name:'Example Sales Owner',facilityIds:['store']}]});
 const server=createServer(async(req,res)=>{
  if(req.url==='/satoshi.ttf'){res.setHeader('Content-Type','font/ttf');return res.end(await readFile('public/brand/Satoshi-Variable.ttf'));}
  if(req.url==='/app.js'){res.setHeader('Content-Type','text/javascript');return res.end(bundle.outputFiles[0].text);}
@@ -50,6 +52,26 @@ try{
   const page=await browser.newPage({viewport:{width,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const base=`http://127.0.0.1:${server.address().port}`;
   await page.goto(base);await expect(page.getByRole('heading',{name:'Leads & sales performance'})).toBeVisible();await expect(page.locator('.leads-name')).toHaveCount(7);
+  if (width === 1440) await expect(page.getByRole('columnheader', { name: 'Priority score' })).toBeVisible();
+  const priorityRows = page.locator('.leads-register tbody tr');
+  for (const [index, priority, label, color] of [
+    [0, 'hot', 'Hot', 'rgb(180, 35, 24)'],
+    [1, 'unknown', 'Needs details', 'rgb(83, 98, 115)'],
+    [2, 'cold', 'Cold', 'rgb(23, 86, 169)'],
+    [3, 'warm', 'Warm', 'rgb(138, 75, 8)'],
+  ]) {
+    const row = priorityRows.nth(index);
+    await expect(row).toHaveAttribute('data-priority', priority);
+    await expect(row.getByText(label, { exact: true })).toBeVisible();
+    await expect(row).toHaveCSS('box-shadow', new RegExp(color.replace(/[()]/g, '.')));
+  }
+  await expect(priorityRows.nth(0)).toContainText('45/100');
+  await expect(priorityRows.nth(0)).toContainText('Urgent move-in');
+  await expect(priorityRows.nth(1)).not.toContainText('/100');
+  await expect(priorityRows.nth(2)).toContainText('25/100');
+  await expect(priorityRows.nth(3)).toContainText('55/100');
+  await expect(priorityRows.nth(4).locator('.leads-priority-label')).toHaveCount(0);
+  await expect(priorityRows.nth(5).locator('.leads-priority-label')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Tracked origin'})).toBeVisible();await expect(page.getByRole('heading',{name:'Recorded enquiry channels'})).toBeVisible();await expect(page.locator('.leads-chart').filter({has:page.getByRole('heading',{name:'Tracked origin'})})).toContainText('Unknown');
   if(!await page.locator('.leads-search').evaluate(label=>{const input=label.querySelector('input'),icon=label.querySelector('svg');return input.getBoundingClientRect().left+parseFloat(getComputedStyle(input).paddingLeft)>icon.getBoundingClientRect().right+4;}))throw Error('Search text overlaps the icon');
   await expect(page.locator('.profile-card-heading').first()).toContainText('7 enquiries');
@@ -166,7 +188,7 @@ try{
   if(patch.stage!=='CONTACTED'||patch.nextActionAt!=='2026-10-12T12:30:00.000Z')throw Error('Stage or SAST payload mismatch');
   await page.getByRole('button',{name:'Choose an available unit',exact:true}).click();
   await page.getByRole('button',{name:'Select unit 101, R 1400 per month'}).focus();await page.keyboard.press('Enter');await expect(page.getByLabel('Available unit')).toHaveValue('unit');
-  await expect(page.getByLabel('Intended move-in')).toHaveValue('2026-10-15');
+  await expect(page.getByLabel('Intended move-in')).toHaveValue(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Johannesburg' }).format(new Date(priorityDates[0])));
   await page.getByLabel('Monthly quote (R)').fill('0');await page.getByRole('button',{name:'Confirm reservation',exact:true}).click();await expect(page.getByRole('dialog').getByRole('alert')).toContainText('greater than zero');await page.getByLabel('Monthly quote (R)').fill('1400');
   rejectReservation=true;await page.getByRole('button',{name:'Confirm reservation',exact:true}).click();await expect(page.getByRole('dialog').getByRole('alert')).toContainText('no longer available');await expect(page.getByLabel('Available unit')).toHaveValue('unit');
   rejectReservation=false;await page.getByRole('button',{name:'Confirm reservation',exact:true}).click();
