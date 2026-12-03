@@ -13,7 +13,7 @@ export const googleEnquiryPayload = z.object({
   user_column_data: z.array(z.object({ column_id: z.string(), string_value: z.string().trim().max(500).optional() })).max(40).optional(),
 });
 
-export function matchesGoogleEnquiryKey(key: string, expected: string) {
+export function matchesLeadWebhookToken(key: string, expected: string) {
   const digest = (value: string) => createHash('sha256').update(value).digest();
   return timingSafeEqual(digest(key), digest(expected));
 }

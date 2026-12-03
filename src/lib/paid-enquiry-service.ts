@@ -3,13 +3,14 @@ import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
 
 type PaidEnquiry = {
-  source: 'Google Ads form' | 'WhatsApp';
+  source: 'Google Ads form' | 'WhatsApp' | 'Facebook Ads form';
   eventId: string;
   phone: string;
   email?: string;
   firstName?: string;
   lastName?: string;
   companyName?: string;
+  requirements?: string;
 };
 
 export async function capturePaidEnquiry(input: PaidEnquiry) {
@@ -20,6 +21,8 @@ export async function capturePaidEnquiry(input: PaidEnquiry) {
   });
   if (facilities.length !== 1) throw new Error('PAID_ENQUIRY_FACILITY_UNAVAILABLE');
   const { id: facilityId, organisationId } = facilities[0];
+  const selfStorage = input.source === 'Facebook Ads form';
+  const productLine = selfStorage ? 'STORAGE' : 'MICRO_WAREHOUSE';
   const receipt = createHash('sha256').update(input.source + ':' + input.eventId).digest('hex');
 
   return db.$transaction(async tx => {
@@ -38,9 +41,10 @@ export async function capturePaidEnquiry(input: PaidEnquiry) {
       CROSS JOIN LATERAL (SELECT regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g') AS digits) p
       WHERE l."facilityId" = ${facilityId} AND c."organisationId" = ${organisationId}
         AND l.stage NOT IN ('LOST', 'WON')
-        AND (l."productLine" = 'MICRO_WAREHOUSE'
-          OR l.notes LIKE '%Google Ads native form: Find Room for Your Business.%'
-          OR l.notes LIKE '%asked for monthly rates for micro-warehouse space%' OR l.source = 'WhatsApp')
+        AND ((${selfStorage} AND l."productLine" = 'STORAGE')
+          OR (NOT ${selfStorage} AND (l."productLine" = 'MICRO_WAREHOUSE'
+            OR l.notes LIKE '%Google Ads native form: Find Room for Your Business.%'
+            OR l.notes LIKE '%asked for monthly rates for micro-warehouse space%' OR l.source = 'WhatsApp')))
         AND ((CASE WHEN p.digits ~ '^0[0-9]{9}$' THEN '27' || substr(p.digits, 2)
           WHEN p.digits LIKE '00%' THEN substr(p.digits, 3) ELSE p.digits END) = ${input.phone.slice(1)}
           OR (${input.email ?? ''} <> '' AND lower(trim(c.email)) = ${input.email ?? ''}))
@@ -50,7 +54,7 @@ export async function capturePaidEnquiry(input: PaidEnquiry) {
     const needsReview = matches.length > 0 && !cleanMatch;
     let leadId = cleanMatch ? matches[0].id : undefined;
     const reviewKey = needsReview
-      ? createHash('sha256').update(input.phone + '|' + (input.email ?? '')).digest('hex')
+      ? createHash('sha256').update((selfStorage ? 'STORAGE|' : '') + input.phone + '|' + (input.email ?? '')).digest('hex')
       : undefined;
     if (reviewKey) {
       const previous = await tx.auditEvent.findFirst({
@@ -74,24 +78,32 @@ export async function capturePaidEnquiry(input: PaidEnquiry) {
     if (!leadId) {
       // Contact conflicts go to staff without attaching the submission to someone else's record.
       const customer = needsReview ? null : await tx.customer.create({ data: {
-        organisationId, firstName: input.firstName || (input.source === 'WhatsApp' ? 'WhatsApp enquiry' : 'Google Ads enquiry'),
+        organisationId, firstName: input.firstName || (input.source === 'WhatsApp' ? 'WhatsApp enquiry' : selfStorage ? 'Facebook enquiry' : 'Google Ads enquiry'),
         lastName: input.lastName, companyName: input.companyName, phone: input.phone, email: input.email,
       } });
-      const enquiryNotes = input.source === 'WhatsApp'
-        ? 'Inbound WhatsApp enquiry asking for monthly micro-warehouse rates for a business.'
-        : 'Google Ads native form: Find Room for Your Business. Unit size and move-in date are to confirm.';
+      const sourceNotes = {
+        WhatsApp: 'Inbound WhatsApp enquiry asking for monthly micro-warehouse rates for a business.',
+        'Google Ads form': 'Google Ads native form: Find Room for Your Business. Unit size and move-in date are to confirm.',
+        'Facebook Ads form': 'Facebook Instant Form: STOR24 Midpoint self-storage quote.',
+      };
+      const enquiryNotes = [sourceNotes[input.source], input.requirements].filter(Boolean).join('\n');
       const reviewNotes = needsReview ? [
         'Review conflicting CRM contact matches before replying.',
         'Submitted contact: ' + [input.firstName, input.lastName, input.companyName, input.phone, input.email].filter(Boolean).join(' · '),
       ].join('\n') : '';
       const { lead } = await createRoutedLead(tx, organisationId, {
-        facilityId, customerId: customer?.id, productLine: 'MICRO_WAREHOUSE',
+        facilityId, customerId: customer?.id, productLine,
         source: input.source, notes: [enquiryNotes, reviewNotes].filter(Boolean).join('\n'), nextActionAt: new Date(),
       });
       leadId = lead.id;
     }
     await tx.auditEvent.create({ data: {
-      ...scope, after: { source: input.source, leadId, ...(reviewKey ? { reviewKey } : {}), disposition: needsReview ? 'REVIEW' : cleanMatch ? 'MATCHED' : 'CREATED' },
+      ...scope, after: {
+        source: input.source, leadId,
+        ...(reviewKey ? { reviewKey } : {}),
+        ...(input.requirements ? { formAnswers: input.requirements } : {}),
+        disposition: needsReview ? 'REVIEW' : cleanMatch ? 'MATCHED' : 'CREATED',
+      },
     } });
     return needsReview ? 'review' : cleanMatch ? 'matched' : 'created';
   });

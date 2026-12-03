@@ -1,5 +1,5 @@
 import { boundedEnquiryBytes } from '@/lib/whatchimp-enquiry-body';
-import { googleEnquiryPayload, matchesGoogleEnquiryKey, readGoogleEnquiry } from '@/lib/paid-enquiry-contract';
+import { googleEnquiryPayload, matchesLeadWebhookToken, readGoogleEnquiry } from '@/lib/paid-enquiry-contract';
 import { capturePaidEnquiry } from '@/lib/paid-enquiry-service';
 
 export const runtime = 'nodejs';
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   catch { return reply(400); }
   const valid = googleEnquiryPayload.safeParse(payload);
   if (!valid.success) return reply(400);
-  if (!matchesGoogleEnquiryKey(valid.data.google_key, key)) return reply(401);
+  if (!matchesLeadWebhookToken(valid.data.google_key, key)) return reply(401);
   const enquiry = readGoogleEnquiry(valid.data);
   if (!enquiry) return reply(422);
   if (enquiry.test) return reply(200);
