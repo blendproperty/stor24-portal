@@ -4,6 +4,11 @@ import { permissionGranted } from "../src/lib/permissions.ts";
 import { createResetToken, hashResetToken } from "../src/lib/password-reset.ts";
 import { isPublicPathname, proxy } from "../src/proxy.ts";
 
+test('only the dedicated Meta lead webhook is public', () => {
+  assert.equal(isPublicPathname('/api/integrations/meta/lead'), true);
+  for (const path of ['/api/integrations/meta', '/api/integrations/meta/lead/private', '/api/integrations/meta/lead-extra']) assert.equal(isPublicPathname(path), false);
+});
+
 test("additional photo handoff exempts only the token page and upload handler", () => {
   assert.equal(isPublicPathname(`/access/capture/${"a".repeat(43)}`), true);
   assert.equal(isPublicPathname("/api/access/capture"), true);
