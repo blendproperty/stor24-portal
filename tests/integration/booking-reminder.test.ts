@@ -5,10 +5,11 @@ import { db } from "../../src/lib/db";
 import { processBookingReminders } from "../../src/lib/booking-reminder-worker";
 import { POST as resume } from "../../src/app/api/public/v1/reservations/reminder/route";
 
-test("verified, opted-in Midpoint checkout is claimed once and resolves the right booking", async (t) => {
+test("an opted-in, unfinished Midpoint reservation is claimed once and resolves only while the original hold is active", async (t) => {
   const url = new URL(process.env.DATABASE_URL!);
   assert.equal(url.hostname, "127.0.0.1");
   assert.equal(url.pathname, "/stor24_reminder_test");
+  process.env.PUBLIC_RESERVATION_VERIFICATION_ENABLED = "true";
   process.env.PUBLIC_BOOKING_API_KEY = "synthetic-booking-api-key-for-reminder";
   process.env.AUTH_SECRET = "synthetic-auth-secret-for-only-this-fixture";
   process.env.WHATCHIMP_STOR24_REMINDER_API_KEY = "synthetic-fixture-key";
@@ -34,20 +35,21 @@ test("verified, opted-in Midpoint checkout is claimed once and resolves the righ
     const unit = await db.unit.create({ data: { facilityId: facility.id, unitTypeId: unitType.id, number: "REM1", monthlyRate: 900 } });
     const customer = await db.customer.create({ data: {
       organisationId: organisation.id, firstName: "Sam", lastName: "Synthetic", type: "INDIVIDUAL",
-      phone: "0810000000", phoneVerifiedAt: new Date(), email: "sam@example.invalid",
+      phone: "081" + String(Math.floor(1_000_000 + Math.random() * 8_999_999)), email: "sam@example.invalid",
     } });
-    const old = new Date(Date.now() - 90 * 60_000);
-    const expires = new Date(Date.now() + 2 * 60 * 60_000);
+    const old = new Date(Date.now() - 4 * 60_000);
+    const expires = new Date(Date.now() + 6 * 60_000);
     const common = {
       facilityId: facility.id, customerId: customer.id, unitId: unit.id, quotedRate: 900,
-      source: "PUBLIC_WEBSITE", holdExpiresAt: expires, contactVerifiedAt: old, whatsappReminderConsentAt: old, updatedAt: old,
+      source: "PUBLIC_WEBSITE", holdExpiresAt: expires, verificationExpiresAt: expires, verificationCodeHash: "a".repeat(64),
+      whatsappReminderConsentAt: old, updatedAt: old,
     };
     const booking = await db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1234" } });
     const excluded = await Promise.all([
       db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1235", whatsappReminderConsentAt: null } }),
       db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1236", status: "CANCELLED" } }),
       db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1237", holdExpiresAt: old } }),
-      db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1238", contactVerifiedAt: null } }),
+      db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1238", verificationCodeHash: null } }),
       db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1239", contactVerifiedAt: new Date() } }),
       db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1244", updatedAt: new Date() } }),
       db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1240", source: "PUBLIC_WALK_IN" } }),
@@ -57,6 +59,8 @@ test("verified, opted-in Midpoint checkout is claimed once and resolves the righ
         amount: 900, description: "Synthetic checkout", checkoutTokenHash: randomUUID(), idempotencyKey: randomUUID(),
         providerReference: randomUUID(), expiresAt: expires,
       } } } }),
+      db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1245", verificationAttempts: 1 } }),
+      db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1246", verificationExpiresAt: old } }),
     ]);
     delete process.env.WHATCHIMP_STOR24_BOOKING_REMINDERS_ENABLED;
     assert.deepEqual(await processBookingReminders(organisation.id), { attempted: 0, accepted: 0, review: 0 });
@@ -67,9 +71,9 @@ test("verified, opted-in Midpoint checkout is claimed once and resolves the righ
     const [sent] = requests;
     assert.equal(sent.idempotencyKey, "booking-reminder:" + booking.id);
     assert.equal(sent.payload.from, "ch_Synthetic");
-    assert.equal(sent.payload.to, "+27810000000");
+    assert.equal(sent.payload.to, "+27" + customer.phone!.slice(1));
     assert.equal(sent.payload.template.name, "stor24_continue_booking");
-    assert.equal(sent.payload.template.values[0], "Sam");
+    assert.equal(sent.payload.template.values[0], "there");
     assert.deepEqual(sent.payload.template.buttons, [{ payload: "stor24_booking_reminder_stop", action: "unsubscribe" }]);
     assert.equal(await db.reservation.count({ where: { id: { in: excluded.map(row => row.id) }, whatsappReminderClaimedAt: { not: null } } }), 0);
 
@@ -82,7 +86,11 @@ test("verified, opted-in Midpoint checkout is claimed once and resolves the righ
     const resolved = await lookup(token, process.env.PUBLIC_BOOKING_API_KEY);
     assert.equal(resolved.headers.get("Cache-Control"), "private, no-store");
     assert.deepEqual(await resolved.json(), { reference: "ST24-20261201-AB1234" });
-    await db.reservation.update({ where: { id: booking.id }, data: { status: "CANCELLED" } });
+    // A second unfinished reservation for the same number cannot trigger a second message.
+    await db.reservation.create({ data: { ...common, publicReference: "ST24-20261201-AB1247" } });
+    assert.equal((await processBookingReminders(organisation.id)).accepted, 0);
+    assert.equal(requests.length, 1);
+    await db.reservation.update({ where: { id: booking.id }, data: { contactVerifiedAt: new Date() } });
     assert.equal((await lookup(token, process.env.PUBLIC_BOOKING_API_KEY)).status, 404);
   } finally {
     await db.auditEvent.deleteMany({ where: { organisationId: organisation.id } });

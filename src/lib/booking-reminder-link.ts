@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
 import { publicReservationReferenceSchema } from "./public-booking-contract";
 
 function signature(data: string, key: string) {
@@ -18,4 +19,15 @@ export function bookingReminderReference(token: string, key: string | undefined,
       Number(expiry) * 1000 <= now.getTime()) return null;
   const expected = signature(reference + "." + expiry, key);
   return timingSafeEqual(Buffer.from(supplied), Buffer.from(expected)) ? reference : null;
+}
+
+export function pendingReminderBooking(now: Date): Prisma.ReservationWhereInput {
+  return {
+    source: "PUBLIC_WEBSITE", productLine: "STORAGE", journey: "RENTAL", status: "ACTIVE",
+    facility: { publicSlug: "midpoint", active: true, publicBookingEnabled: true },
+    contactVerifiedAt: null, convertedTenancyId: null, whatsappReminderConsentAt: { not: null },
+    holdExpiresAt: { gt: now }, verificationExpiresAt: { gt: now },
+    verificationCodeHash: { not: null }, verificationAttempts: { lt: 5 },
+    publicLease: null, publicPaymentSessions: { none: {} },
+  };
 }
