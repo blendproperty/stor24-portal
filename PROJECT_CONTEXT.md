@@ -1,3 +1,12 @@
+## 2026-12-03 — Google Ads lead form webhook enabled
+
+- **Implementation.** Continued the deployed paid-enquiry intake from PR #963. Google Ads form `438607306900` on STOR24 Midrand campaign `24458642099` now exports leads to the existing CRM webhook.
+- **Testing.** Brett reported HTTP 200 from the authenticated production CRM synthetic test and confirmed Google Ads' Send test data passed before activation. The test path does not create prospect records. The live no-key request returned HTTP 400, confirming the configured endpoint validates the request body. Google Ads visibly reported webhook export after saving.
+- **Commit, push and merge.** No application code changed during activation. The receiver was previously squash-merged as `b8404af572845bc66a6c588ae04d4dfa8671ea00`.
+- **Deployment and configuration.** Brett installed the dedicated key through the Hostinger web console and entered it directly in Google Ads. Enabled only the tested lead form association. Original portal deploy was run 47043460068.
+- **Live production verification.** Google Ads API confirmed this exact asset association was ENABLED and the Ads interface showed webhook export and Under review. Actual ad delivery and the first genuine provider-to-CRM write remain unverified. The historical submission remains on hold. The live WhatsApp duplicate test remains outstanding.
+- **Facebook check.** Meta Ads readback found four active STOR24 website-lead ad sets and one active WhatsApp conversation ad set. No active Meta instant-form ad set was found in the checked STOR24 accounts. No Meta settings were changed.
+
 ## 2026-12-03 - Midpoint enquiry assignment and SLA ownership
 
 - **Implementation:** The Leads workspace saves the assigned owner separately from sales-stage, booking and loss-reason edits. The portal checks store scope and current lead permissions and records owner changes. Under a configured store policy, new staff, offline, website, Google Ads, booking and WhatChimp enquiries route to the default owner and queue a staff email with a portal link. The existing SLA worker can transfer unanswered enquiries to a named escalation owner and email the configured recipients. Claims prevent automatic replay after an uncertain send. No schema migration is required.
