@@ -103,6 +103,7 @@ test("anonymous enquiries create separate unverified prospects without enriching
   const before = structuredClone(victim), created: Bag[] = [], leads: Bag[] = [];
   const db: Bag = {
     facility: { findFirst: async () => ({ id: own, organisationId: "org", name: "Synthetic", publicSlug: "synthetic" }) },
+    configurationProfile: { findUnique: async () => null },
     customer: { findFirst: async () => victim, update: async ({ data }: Bag) => Object.assign(victim, data), create: async ({ data }: Bag) => { const row = { id: `prospect-${created.length}`, ...data }; created.push(row); return row; } },
     lead: { create: async ({ data }: Bag) => { const row = { id: `lead-${leads.length}`, ...data }; leads.push(row); return row; } }, auditEvent: { create: async () => ({}) },
   };

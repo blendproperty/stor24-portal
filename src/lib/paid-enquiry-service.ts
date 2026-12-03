@@ -1,3 +1,4 @@
+import { createRoutedLead } from './lead-assignment';
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
 
@@ -83,10 +84,10 @@ export async function capturePaidEnquiry(input: PaidEnquiry) {
         'Review conflicting CRM contact matches before replying.',
         'Submitted contact: ' + [input.firstName, input.lastName, input.companyName, input.phone, input.email].filter(Boolean).join(' · '),
       ].join('\n') : '';
-      const lead = await tx.lead.create({ data: {
+      const { lead } = await createRoutedLead(tx, organisationId, {
         facilityId, customerId: customer?.id, productLine: 'MICRO_WAREHOUSE',
         source: input.source, notes: [enquiryNotes, reviewNotes].filter(Boolean).join('\n'), nextActionAt: new Date(),
-      } });
+      });
       leadId = lead.id;
     }
     await tx.auditEvent.create({ data: {

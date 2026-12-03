@@ -1,3 +1,4 @@
+import { createRoutedLead } from './lead-assignment';
 import { createHash, randomUUID } from 'node:crypto';
 import { db } from '@/lib/db';
 import { Prisma } from '@/generated/prisma/client';
@@ -62,8 +63,8 @@ export async function captureWhatChimpEnquiry(connectionId: string, input: Enqui
       const customer = existing?.customerId ? { id: existing.customerId } : reusable ?? await tx.customer.create({ data: { organisationId, firstName: input.displayName || 'WhatsApp enquiry', phone: input.phone, communicationConsent: { source: 'WHATCHIMP_STORAGE_ENQUIRY', purpose: 'RESPOND_TO_ENQUIRY', recordedAt: now.toISOString(), whatsapp: true, email: false, sms: false, phone: false } } });
       const recipient = config.recipientUserId ? await tx.user.findFirst({ where: { id: config.recipientUserId, organisationId, active: true }, include: { roleAssignments: { include: { role: true } } } }) : null;
       const eligible = recipient && recipient.email.trim().toLowerCase() === config.recipientEmail?.trim().toLowerCase() && currentRoleAccess(recipient.roleAssignments, 'leads.view', facilityId).allowed && currentRoleAccess(recipient.roleAssignments, 'leads.manage', facilityId).allowed;
-      const lead = existing ?? await tx.lead.create({ data: { facilityId, customerId: customer.id, source: 'WhatsApp', stage: 'NEW', nextActionAt: hours.nextOpening, assignedToId: eligible ? recipient.id : null } });
-      if (!existing && config.recipientUserId) await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: WHAT_CHIMP_NOTICE, name: lead.id, status: eligible ? 'PENDING' : 'REVIEW_REQUIRED', config: { connectionId, recipientUserId: config.recipientUserId } } });
+      const { lead, managed } = existing ? { lead: existing, managed: false } : await createRoutedLead(tx, organisationId, { facilityId, customerId: customer.id, source: 'WhatsApp', stage: 'NEW', nextActionAt: hours.nextOpening, assignedToId: eligible ? recipient.id : null });
+      if (!existing && !managed && config.recipientUserId) await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: WHAT_CHIMP_NOTICE, name: lead.id, status: eligible ? 'PENDING' : 'REVIEW_REQUIRED', config: { connectionId, recipientUserId: config.recipientUserId } } });
       const state: Session = { phone: input.phone, leadId: lead.id, customerId: customer.id, answers: {}, submitted: false, generatedNotes: '' };
       record = await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: WHAT_CHIMP_SESSION, name: randomUUID(), status: 'CAPTURING', config: state as unknown as Prisma.InputJsonValue } });
       await tx.auditEvent.create({ data: { organisationId, facilityId, action: 'whatchimp.enquiry.started', entityType: 'Lead', entityId: lead.id, after: { source: 'WhatsApp', stage: 'NEW', sessionId: record.id, routing } } });
