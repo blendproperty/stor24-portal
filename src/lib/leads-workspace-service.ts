@@ -45,8 +45,8 @@ export async function leadsWorkspace(scope: RequestScope, followupsDue = false) 
       select: { id: true, name: true, roleAssignments: { include: { role: true } } }, orderBy: { name: "asc" } }),
   ]);
   const evidence = leads.length ? await db.auditEvent.findMany({ where: { organisationId: scope.organisationId,
-    entityType: "Lead", entityId: { in: leads.map(l => l.id) }, action: { in: ["public_lead.created", "lead.attribution.captured", "lead.market_profile.captured"] } },
-    select: { entityId: true, after: true }, orderBy: { occurredAt: "asc" } }) : [];
+    entityType: "Lead", entityId: { in: leads.map(l => l.id) }, action: { in: ["public_lead.created", "lead.attribution.captured", "lead.market_profile.captured", "lead.source.corrected"] } },
+    select: { entityId: true, action: true, after: true }, orderBy: { occurredAt: "asc" } }) : [];
   const tenancyIds = leads.flatMap(lead => lead.reservations.flatMap(r => r.convertedTenancyId ? [r.convertedTenancyId] : []));
   const handovers = tenancyIds.length ? await db.auditEvent.findMany({
     where: { organisationId: scope.organisationId, entityType: "Tenancy", entityId: { in: tenancyIds }, action: "tenancy.key_handover_confirmed" },
@@ -59,9 +59,15 @@ export async function leadsWorkspace(scope: RequestScope, followupsDue = false) 
     const parsed = savedLeadAttributionSchema.safeParse(after?.attribution);
     return parsed.success ? [[event.entityId, parsed.data] as const] : [];
   }));
+  const originalSubmissionDates = new Map(evidence.flatMap(event => {
+    if (event.action !== "lead.source.corrected") return [];
+    const after = event.after as { source?: unknown; originalSubmissionDate?: unknown } | null;
+    const parsed = z.iso.date().safeParse(after?.originalSubmissionDate);
+    return after?.source === "Google Ads form" && parsed.success ? [[event.entityId, parsed.data] as const] : [];
+  }));
   const marketProfiles=new Map(evidence.flatMap(event=>{const parsed=marketProfileSchema.safeParse((event.after as {marketProfile?:unknown}|null)?.marketProfile);return parsed.success?[[event.entityId,parsed.data] as const]:[];}));
   return { facilities, staff: staff.map(person => ({ id: person.id, name: person.name, facilityIds: facilities.filter(f => currentRoleAccess(person.roleAssignments, "leads.view", f.id).allowed && currentRoleAccess(person.roleAssignments, "leads.manage", f.id).allowed).map(f => f.id) })).filter(person => person.facilityIds.length), count,
-    leads: leads.map(lead => ({ ...lead, enquiryLocation: readEnquiryLocation(lead.enquiryLocation), attribution: attribution.get(lead.id) ?? null,marketProfile:marketProfiles.get(lead.id)??null,
+    leads: leads.map(lead => ({ ...lead, originalSubmissionDate: originalSubmissionDates.get(lead.id) ?? null, enquiryLocation: readEnquiryLocation(lead.enquiryLocation), attribution: attribution.get(lead.id) ?? null,marketProfile:marketProfiles.get(lead.id)??null,
       stage: legacyWon.has(lead.id) || lead.reservations.some(r => r.status === "CONVERTED" && r.convertedTenancyId && handedOver.has(`${lead.facilityId}:${r.convertedTenancyId}`)) ? "WON" : lead.stage === "WON" ? "HANDOVER_REVIEW" : lead.stage,
       reservations: lead.reservations.map(r => ({ ...r, handedOver: Boolean(r.status === "CONVERTED" && r.convertedTenancyId && handedOver.has(`${lead.facilityId}:${r.convertedTenancyId}`)), quotedRate: Number(r.quotedRate) })) })) };
 }

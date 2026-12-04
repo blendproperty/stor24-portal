@@ -6,6 +6,7 @@ type PriorityLead = {
   source: string;
   attribution?: SavedLeadAttribution | null;
   createdAt: string;
+  originalSubmissionDate?: string | null;
   notes: string | null;
   expectedMoveIn: string | null;
   desiredUnitType: { name: string } | null;
@@ -17,9 +18,9 @@ const day = 86_400_000;
 const intentPoints: Readonly<Record<string, number>> = {
   NEW: 10,
   CONTACTED: 12,
-  QUALIFIED: 15,
-  QUOTED: 18,
-  VIEWING_BOOKED: 20,
+  QUALIFIED: 13,
+  QUOTED: 14,
+  VIEWING_BOOKED: 15,
 };
 
 const enquiryRoutePoints: Readonly<Record<string, number>> = {
@@ -79,7 +80,7 @@ function localDay(value: string | null) {
   return date && Number.isFinite(date.getTime()) ? Date.parse(southAfricaDateKey(date)) : NaN;
 }
 
-function notedTiming(notes: string, createdAt: string): number {
+function notedTiming(notes: string, receivedDay: number): number {
   const answers = [...notes.matchAll(/^(?:Move-in timing|Timing|Preferred start):[ \t]*(.+)$/gim)];
   if (answers.length !== 1) return NaN;
 
@@ -93,14 +94,13 @@ function notedTiming(notes: string, createdAt: string): number {
     return Number.isFinite(time) && new Date(time).toISOString().startsWith(key) ? time : NaN;
   }
 
-  const created = localDay(createdAt);
-  if (/^(?:asap|a\.s\.a\.p|as soon as possible|urgent(?:ly)?|immediately|today|right now)$/.test(answer)) return created;
-  if (answer === "tomorrow") return created + day;
+  if (/^(?:asap|a\.s\.a\.p|as soon as possible|urgent(?:ly)?|immediately|today|right now)$/.test(answer)) return receivedDay;
+  if (answer === "tomorrow") return receivedDay + day;
   const window = answer.match(/^within (?:the next |next )?(\d{1,2}|a|one) (days?|weeks?|months?)$/);
   if (!window) return NaN;
   const length = window[1] === "a" || window[1] === "one" ? 1 : Number(window[1]);
   const unit = window[2].startsWith("week") ? 7 : window[2].startsWith("month") ? 30 : 1;
-  return created + length * unit * day;
+  return receivedDay + length * unit * day;
 }
 
 export function leadPriority(lead: PriorityLead, today: number) {
@@ -109,13 +109,16 @@ export function leadPriority(lead: PriorityLead, today: number) {
     || lead.source === "Staff training only"
     || /\.invalid$/i.test(lead.customer?.email?.trim() ?? "")) return null;
 
+  const createdDay = localDay(lead.createdAt);
+  const originalDay = Date.parse(lead.originalSubmissionDate ?? "");
+  const receivedDay = originalDay <= createdDay ? originalDay : createdDay;
   const moveIn = lead.expectedMoveIn
     ? localDay(lead.expectedMoveIn)
-    : notedTiming(lead.notes ?? "", lead.createdAt);
+    : notedTiming(lead.notes ?? "", receivedDay);
   const days = (moveIn - today) / day;
   const timingUnconfirmed = !Number.isFinite(days) || days < 0;
   const urgent = days >= 0 && days <= 3;
-  const timing = timingUnconfirmed ? 0 : urgent ? 30 : days <= 7 ? 22 : days <= 30 ? 12 : 5;
+  const timing = timingUnconfirmed ? 0 : urgent ? 25 : days <= 7 ? 20 : days <= 30 ? 12 : 5;
   const capturedRequirement = [...(lead.notes ?? "").matchAll(/^(?:Space requirement|Items \/ quantity|Storage use|Unit size):[ \t]*(.+)$/gim)]
     .some(([, answer]) => /[a-z0-9]/i.test(answer) && !/^(?:not provided(?: yet)?|not sure|unknown|n\/?a|none|no|yes|unsure|other|storage|space|self.storage|business|personal)[.!]?$/i.test(answer.trim()));
   const requirements = lead.desiredUnitType ? 15 : capturedRequirement ? 10 : 0;
@@ -124,7 +127,11 @@ export function leadPriority(lead: PriorityLead, today: number) {
   const contactToConfirm = !phone && !email;
   const intent = !contactToConfirm || lead.stage !== "NEW" ? (intentPoints[lead.stage] ?? 0) : 0;
   const { route, acquisition } = channelPoints(lead);
-  const points = timing + intent + requirements + phone + email + route + acquisition;
+  const evidencePoints = timing + intent + requirements + phone + email + route + acquisition;
+  const age = (today - receivedDay) / day;
+  // A timestamp alone does not turn an empty enquiry into a scored lead.
+  const freshness = !evidencePoints || age < 0 ? 0 : age === 0 ? 10 : age <= 3 ? 7 : age <= 7 ? 4 : age <= 14 ? 2 : 0;
+  const points = evidencePoints + freshness;
   const urgencyAdjustment = urgent ? Math.max(0, 75 - points) : 0;
   const score = points + urgencyAdjustment;
   const band: keyof typeof priorityLabels = !score ? "unknown" : score >= 75 ? "hot" : score >= 45 ? "warm"
@@ -132,6 +139,6 @@ export function leadPriority(lead: PriorityLead, today: number) {
 
   return {
     band, score: score || null, timingUnconfirmed, urgent, contactToConfirm,
-    breakdown: { route, acquisition, intent, requirements, phone, email, timing, urgencyAdjustment },
+    breakdown: { route, acquisition, intent, requirements, phone, email, timing, freshness, urgencyAdjustment },
   };
 }

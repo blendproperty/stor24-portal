@@ -65,17 +65,17 @@ try{
     await expect(row.getByText(label, { exact: true })).toBeVisible();
     await expect(row).toHaveCSS('background-color', color);
   }
-  await expect(priorityRows.nth(0)).toContainText('75/100');
+  await expect(priorityRows.nth(0)).toContainText('80/100');
   await expect(priorityRows.nth(0)).toContainText('Urgent move-in');
-  await expect(priorityRows.nth(1)).toContainText('37/100');
-  const detail = priorityRows.nth(1).getByText('37/100', { exact: true });
+  await expect(priorityRows.nth(1)).toContainText('41/100');
+  const detail = priorityRows.nth(1).getByText('41/100', { exact: true });
   await detail.click();
   await expect(priorityRows.nth(1).getByText('Enquiry route', { exact: true })).toBeVisible();
   await expect(priorityRows.nth(1).locator('dl dd').first()).toHaveText('20');
   await detail.click();
   await expect(priorityRows.nth(1)).toContainText('Timing to confirm');
   await expect(priorityRows.nth(2)).not.toContainText('/100');
-  await expect(priorityRows.nth(3)).toContainText('65/100');
+  await expect(priorityRows.nth(3)).toContainText('59/100');
   await expect(priorityRows.nth(4).locator('.leads-priority-label')).toHaveCount(0);
   await expect(priorityRows.nth(5).locator('.leads-priority-label')).toHaveCount(0);
   for (const priority of ['hot', 'warm', 'qualify', 'unknown']) {
