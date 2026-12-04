@@ -282,6 +282,12 @@ export const extendedGuides: WorkflowGuide[] = [
     ["Reserve and complete the journey", "In the enquiry detail choose Reserve a unit, select available inventory and confirm the quote and date. The saved hold is linked to this enquiry and advances it to Reserved. Manage live bookings in Reservations and complete the real Move-in checks; Moved in cannot be manually claimed from a sales-stage dropdown.", ".leads-register", undefined, "A reservation does not prove payment, signature or handover. Existing release gates remain."],
   ]),
 
+  guide("google-enquiry-review", "Review held Google Ads enquiries", "Customer journey", "/leads/google-review", "Held Google Ads enquiries", "Check suspected job enquiries and unclear responses before releasing genuine storage leads.", [
+    ["Read the submitted answers", "Review the space and timing answers and the reason the submission was held. A brief but specific request for storage can be genuine, even without a company name.", ".google-enquiry-review"],
+    ["Release a genuine storage enquiry", "Once the answers establish a storage need, use Release to leads. It checks for an existing open enquiry before creating a new sales record and uses the normal assignment rules.", ".google-enquiry-review"],
+    ["Dismiss a job enquiry", "Use Dismiss enquiry for an employment request or a submission you have confirmed is unusable. Dismissal closes this review and clears its stored contact details.", ".google-enquiry-review"],
+  ]),
+
   guide("unsigned-move-in", "Prepare an unsigned rental agreement", "Customer journey", "/operations/move-in", "Move in", "Select the unit and account details before an agreement is sent.", [
     ["Choose the booking or unit", "Prefer Move in on the existing reservation. On Select unit, use the store and unit filters and check the selected unit's rate and availability. A signed reservation follows the separate Move-in checks path described in Prepare a move-in.", '[data-guide="move-in-workspace"]'],
     ["Confirm the account details", "Continue to Account details. Select the existing customer or use Add a new customer if there is no record. Check Start date, Monthly rent, Initial charge and Payment method. Initial charge is provisional until finance rules are confirmed. Do not create a duplicate customer or lease to bypass a blocker.", '[data-guide="move-in-workspace"]'],

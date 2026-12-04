@@ -39,6 +39,10 @@ Before live work, show the exact source commit, current baseline inventory, reco
 
 ## Response, acknowledgement and rollback
 
+Use the named administrator and pinned host key (`ssh stor24-admin` from Brett's Windows workstation) for routine work on the shared VPS, including maintenance for other applications. Authenticate to sudo when required. Reserve the Hostinger console for recovery. The guest agent can temporarily append a root login key when the console opens.
+
+A finding can remain active after a temporary key has gone. Compare the current protected baseline, the independent report and the retained finding's first-seen time with the console audit. If the baseline matches, retain it and obtain approval to archive and clear only the reviewed finding. The next scheduled GitHub run verifies the independent result. The Host checks job covers backup, resources and security, so check the actual finding and fresh backup result when it fails.
+
 A HIGH finding means a selected file changed, not that compromise is established. Preserve evidence; compare root-only before/after fingerprints and planned maintenance records, inspect through a trusted administration path, and apply the separate emergency isolation plan if incident triage warrants it. Do not automatically turn on the emergency blocking rule, revoke access, restore data or rotate credentials through this detector.
 
 For an authorized lasting change, retain/export the old baseline and findings securely, review the new state, and explicitly approve rebaselining and acknowledgement. Move the old baseline to protected incident storage, initialize a new one and verify the report. An authorized Cloudflare namespace owner may then remove only the reviewed `security-findings:<MARKER>` keys (and legacy `security-findings` if applicable) after evidence export; deletion must be followed by an authenticated remote readback and subsequent poll. Rebaseline first so the next host upload cannot immediately re-latch the change. The public Worker deliberately has no acknowledgement API. Never remove the whole namespace or ordinary backup/resource/dashboard evidence.

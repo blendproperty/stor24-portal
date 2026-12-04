@@ -1,3 +1,4 @@
+import { createRoutedLead } from './lead-assignment';
 import { db } from "@/lib/db";
 import { requireFacility, type RequestScope } from "@/lib/scope";
 import type { OfflineLeadSyncInput } from "@/lib/validators";
@@ -37,16 +38,14 @@ export async function syncOfflineLead(scope: RequestScope, input: OfflineLeadSyn
           },
         },
       });
-      const lead = await tx.lead.create({
-        data: {
-          facilityId: input.facilityId,
-          customerId: customer.id,
-          desiredUnitTypeId: input.desiredUnitTypeId,
-          expectedMoveIn: input.expectedMoveIn ? new Date(`${input.expectedMoveIn}T00:00:00.000Z`) : undefined,
-          source: "OFFLINE_PWA",
-          notes: input.notes,
-          offlineSubmissionId: input.submissionId,
-        },
+      const { lead } = await createRoutedLead(tx, scope.organisationId, {
+        facilityId: input.facilityId,
+        customerId: customer.id,
+        desiredUnitTypeId: input.desiredUnitTypeId,
+        expectedMoveIn: input.expectedMoveIn ? new Date(`${input.expectedMoveIn}T00:00:00.000Z`) : undefined,
+        source: "OFFLINE_PWA",
+        notes: input.notes,
+        offlineSubmissionId: input.submissionId,
       });
       await tx.auditEvent.create({
         data: {

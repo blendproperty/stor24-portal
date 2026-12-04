@@ -9,6 +9,7 @@ const rules: Record<string, string[]> = {
   "/reservations/prices": ["reservation_prices.view"],
   "/tenants": ["operations.view"], "/users": ["@owner"],
   "/leads": ["leads.view"], "/reservations": ["reservations.manage"],
+  "/leads/google-review": ["leads.manage"],
   "/marketing": ["leads.view"],
   "/identity": ["identity.review"], "/units": ["inventory.view"],
   "/invoicing": ["billing.view"], "/payments": ["payments.view"],
