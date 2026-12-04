@@ -14,10 +14,10 @@ type PriorityLead = {
 const day = 86_400_000;
 const intentPoints: Readonly<Record<string, number>> = {
   NEW: 10,
-  CONTACTED: 10,
-  QUALIFIED: 10,
-  QUOTED: 20,
-  VIEWING_BOOKED: 20,
+  CONTACTED: 15,
+  QUALIFIED: 20,
+  QUOTED: 25,
+  VIEWING_BOOKED: 30,
 };
 
 export const priorityLabels = {
@@ -69,15 +69,14 @@ export function leadPriority(lead: PriorityLead, today: number) {
   const timingUnconfirmed = !Number.isFinite(days) || days < 0;
   const urgent = days >= 0 && days <= 3;
   const timing = timingUnconfirmed ? 0 : urgent ? 35 : days <= 7 ? 25 : days <= 30 ? 15 : 5;
-  const requirements = lead.desiredUnitType ? 5 : 0;
+  const capturedRequirement = [...(lead.notes ?? "").matchAll(/^(?:Space requirement|Items \/ quantity|Storage use|Unit size):[ \t]*(.+)$/gim)]
+    .some(([, answer]) => /[a-z0-9]/i.test(answer) && !/^(?:not provided(?: yet)?|not sure|unknown|n\/?a|none|no|yes|unsure|other|storage|space|self.storage|business|personal)[.!]?$/i.test(answer.trim()));
+  const requirements = lead.desiredUnitType ? 25 : capturedRequirement ? 10 : 0;
   const contacts = Number(Boolean(lead.customer?.email?.trim())) + Number(Boolean(lead.customer?.phone?.trim()));
   const intent = contacts || lead.stage !== "NEW" ? (intentPoints[lead.stage] ?? 0) : 0;
-  const score = timing + intent + requirements + contacts * 5;
+  const points = timing + intent + requirements + contacts * 5;
+  const score = urgent ? Math.max(75, points) : points;
+  const band: keyof typeof priorityLabels = !score ? "unknown" : score >= 75 ? "hot" : score >= 45 ? "warm" : "cold";
 
-  let band: keyof typeof priorityLabels;
-  if (urgent) band = "hot";
-  else if (!score || !contacts) band = "unknown";
-  else band = timingUnconfirmed || score >= 45 ? "warm" : "cold";
-
-  return { band, score: score || null, timingUnconfirmed };
+  return { band, score: score || null, timingUnconfirmed, urgent, contactToConfirm: !contacts };
 }

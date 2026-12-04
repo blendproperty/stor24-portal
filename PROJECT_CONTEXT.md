@@ -1,3 +1,12 @@
+## 2026-12-04 — Full-row lead colours, priority filters and aligned 100-point scoring
+
+- **Implementation.** The full enquiry row uses red Hot, amber Warm, blue Cold or grey Needs details, with the score and text label beside Stage. Priority filters and Reset filters work with the existing selectors and clear bulk selection. The Leads page explains the points. Scores 75–100 are Hot, 45–74 Warm and 1–44 Cold. No scoreable information is grey. Timing contributes up to 35, saved sales progress 30, unit requirement 25 and contact details 10. A confirmed urgent move-in raises the total to at least 75. Unknown timing keeps the recorded points and displays Timing to confirm. Scores use the same evidence across all channels, and availability is not assumed.
+- **Testing.** Repository typecheck, scoped ESLint, four unit regressions and Chromium Leads worklist checks passed. The worklist suite checks all four full-row fills, score guidance, filtering, reset, and existing workflows at 1440, 390 and 320 pixels. Reviewed the desktop fixture visually.
+- **Commit and push.** Candidate branch `codex/leads-priority-filters-20261204` targets `main`.
+- **Merge.** Pending protected checks.
+- **Deployment and configuration.** Pending the normal release workflow. No schema or settings changes.
+- **Live production verification.** Pending. Preserve staff acceptance and all existing provider, data, UAT, training and approval gates.
+
 ## 2026-12-04 — Score contactable enquiries with incomplete move-in timing
 
 - **Implementation.** The live rollout exposed a data gap: valid paid-form and WhatsApp enquiries can have saved contact details and customer answers in notes while the move-in field is empty. The worklist now awards points for the saved stage, phone, email and requested unit. A reachable enquiry with unconfirmed timing displays its provisional points and amber Warm with Timing to confirm. A saved date takes precedence over notes. Recognised intake timing labels can supply a valid explicit date or a narrowly recognised relative answer, anchored to the original South Africa enquiry date. Stale or ambiguous timing remains unconfirmed. All sources use common rules.
