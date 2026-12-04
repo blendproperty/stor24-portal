@@ -103,12 +103,7 @@ function notedTiming(notes: string, receivedDay: number): number {
   return receivedDay + length * unit * day;
 }
 
-export function leadPriority(lead: PriorityLead, today: number) {
-  if (["RESERVED", "HANDOVER_REVIEW", "WON", "LOST"].includes(lead.stage)
-    || lead.reservations.some(booking => ["ACTIVE", "CONVERTED"].includes(booking.status))
-    || lead.source === "Staff training only"
-    || /\.invalid$/i.test(lead.customer?.email?.trim() ?? "")) return null;
-
+export function leadMoveInTiming(lead: Pick<PriorityLead, "createdAt" | "originalSubmissionDate" | "expectedMoveIn" | "notes">, today: number) {
   const createdDay = localDay(lead.createdAt);
   const originalDay = Date.parse(lead.originalSubmissionDate ?? "");
   const receivedDay = originalDay <= createdDay ? originalDay : createdDay;
@@ -118,6 +113,16 @@ export function leadPriority(lead: PriorityLead, today: number) {
   const days = (moveIn - today) / day;
   const timingUnconfirmed = !Number.isFinite(days) || days < 0;
   const urgent = days >= 0 && days <= 3;
+  return { days, receivedDay, timingUnconfirmed, urgent };
+}
+
+export function leadPriority(lead: PriorityLead, today: number) {
+  if (["RESERVED", "HANDOVER_REVIEW", "WON", "LOST"].includes(lead.stage)
+    || lead.reservations.some(booking => ["ACTIVE", "CONVERTED"].includes(booking.status))
+    || lead.source === "Staff training only"
+    || /\.invalid$/i.test(lead.customer?.email?.trim() ?? "")) return null;
+
+  const { days, receivedDay, timingUnconfirmed, urgent } = leadMoveInTiming(lead, today);
   const timing = timingUnconfirmed ? 0 : urgent ? 25 : days <= 7 ? 20 : days <= 30 ? 12 : 5;
   const capturedRequirement = [...(lead.notes ?? "").matchAll(/^(?:Space requirement|Items \/ quantity|Storage use|Unit size):[ \t]*(.+)$/gim)]
     .some(([, answer]) => /[a-z0-9]/i.test(answer) && !/^(?:not provided(?: yet)?|not sure|unknown|n\/?a|none|no|yes|unsure|other|storage|space|self.storage|business|personal)[.!]?$/i.test(answer.trim()));

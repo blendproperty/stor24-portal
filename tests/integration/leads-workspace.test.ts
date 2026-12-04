@@ -76,7 +76,16 @@ test('lead updates are scoped, concurrent-safe, auditable and cannot fabricate a
  assert.equal((await db.lead.findUniqueOrThrow({where:{id:a.id}})).stage,'NEW');
  const unitType=await db.unitType.create({data:{facilityId:f.id,name:'Bulk cancellation fixture',features:[]}});
  const unit=await db.unit.create({data:{facilityId:f.id,unitTypeId:unitType.id,number:'Bulk fixture',monthlyRate:100,status:'RESERVED'}});
- const hold=await db.reservation.create({data:{facilityId:f.id,customerId:captured.customerId!,leadId:b.id,unitId:unit.id,quotedRate:100,journey:'VIEWING'}});
+ const viewingAt = new Date('2026-12-03T09:00:00Z');
+ const hold=await db.reservation.create({data:{facilityId:f.id,customerId:captured.customerId!,leadId:b.id,unitId:unit.id,quotedRate:100,journey:'VIEWING',viewingAt}});
+ await db.facility.update({where:{id:f.id},data:{publicSlug:'midpoint'}});
+ const viewing = () => leadsWorkspace(scope).then(workspace => workspace.leads.find(row => row.id === b.id));
+ assert.deepEqual((await viewing())?.reservations[0]?.viewingAt, viewingAt);
+ await db.auditEvent.create({data:{organisationId:org.id,facilityId:f.id,entityType:'Lead',entityId:b.id,action:'lead.updated'}});
+ assert.equal((await viewing())?.lastStaffReviewAt, null);
+ const staffReview = await db.auditEvent.create({data:{organisationId:org.id,facilityId:f.id,actorId:user.id,entityType:'Lead',entityId:b.id,action:'lead.updated'}});
+ assert.deepEqual((await viewing())?.lastStaffReviewAt, staffReview.occurredAt);
+ await db.facility.update({where:{id:f.id},data:{publicSlug:`fixture-${key}`}});
  await assert.rejects(cancelTestLeads(scope,selection),/LEAD_BOOKING_STAGE/);
  assert.equal((await db.lead.findUniqueOrThrow({where:{id:a.id}})).stage,'NEW');
  await db.reservation.update({where:{id:hold.id},data:{status:'CONVERTED'}});
