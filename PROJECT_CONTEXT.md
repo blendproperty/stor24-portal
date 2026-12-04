@@ -1,3 +1,12 @@
+## 2026-12-04 — OneDrive download verified, independent STOR24 restore blocked
+
+- **Implementation.** Rehearsed retrieval without contacting the production VPS. The signed-in OneDrive web folder STOR24 Backups / Database showed stor24-20261204T010514Z.dump.gpg and its checksum as the newest pair. The Windows sync view only listed archives through 23 October, so the drill downloaded exactly the latest pair directly from OneDrive.
+- **Testing.** At 07:25:31 SAST the independently downloaded encrypted archive was 947,784 bytes and matched the OneDrive sidecar SHA-256 5aefff38f232f0ba150cb810d0666d2f91c138bb5e2a3110a415d28fba81e072. GnuPG and a local PostgreSQL 17 image were available for the isolated restore. The recovery runbook identifies the passphrase as server-local, and no independent approved source was verified. Decryption and PostgreSQL restore were therefore blocked.
+- **Commit and push.** Evidence is on codex/stor24-onedrive-recovery-evidence-20261204. **Merge.** The documentation pull request records the exact candidate, protected checks and merged revision.
+- **Deployment and configuration.** Documentation only. No production connections, secret transfers, key custody changes, archive changes, deployment or provider writes were made.
+- **Live production verification.** Independent cloud retrieval and encrypted archive integrity passed for the 03:05 SAST scheduled backup. The separate 05:31 SAST VPS archive restore remains verified as recorded below. Restore of the OneDrive copy, independent key retrieval, complete host-loss recovery and the existing provider, data, UAT, training, recovery and approval gates remain open.
+
+
 ## 2026-12-04 — Isolated restore of the latest STOR24 Operations Platform database archive
 
 - **Implementation.** The approved restore drill used the repository procedure for checksum verification, server-local decryption and PostgreSQL custom-archive restore. The newest local encrypted archive at drill start was stor24-20261204T033113Z.dump.gpg, created during the [05:31 SAST pre-deployment backup](https://github.com/blendproperty/stor24-portal/actions/runs/47259742849). It was 947,787 bytes and matched SHA-256 d4c3a780430e95f81d60dfe250a70fd94c9771fb7ad25d1a72dae01dfe5c5e10. The earlier scheduled OneDrive upload was a separate backup.
