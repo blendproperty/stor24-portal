@@ -10,6 +10,8 @@ test('lead updates are scoped, concurrent-safe, auditable and cannot fabricate a
  const attribution={version:1 as const,consent:'granted' as const,landingPage:'/business-storage',conversionPage:'/book',pages:['/business-storage','/contact'],source:'google' as const,medium:'cpc' as const};
  const quote=await createPublicLead({firstName:'Fixture',lastName:'Visitor',email:`visitor-${key}@example.invalid`,phone:'+27000000000',facilitySlug:`fixture-${key}`,attribution,enquiryLocation:{city:"Pretoria",postalCode:"0081"}},'fixture-ip-hash');
  const attributed=(await leadsWorkspace(scope)).leads.find(l=>l.id===quote.id);assert.deepEqual(attributed?.attribution,attribution);assert.equal(attributed?.enquiryLocation?.postalCode,"0081");assert.equal(attributed?.enquiryLocation?.source,"PUBLIC_SELF_REPORTED");assert.equal(await db.reservation.count({where:{leadId:quote.id}}),0);
+ await db.auditEvent.create({data:{organisationId:org.id,facilityId:f.id,entityType:"Lead",entityId:lead.id,action:"lead.source.corrected",after:{source:"Google Ads form",originalSubmissionDate:"2026-11-24"}}});
+ assert.equal((await leadsWorkspace(scope)).leads.find(row=>row.id===lead.id)?.originalSubmissionDate,"2026-11-24");
  assert.equal((await leadsWorkspace(scope)).leads.length,2);assert.equal((await leadsWorkspace({...scope,facilityIds:[]})).leads.length,0);
  const captureInput={facilityId:f.id,source:"Other" as const,enquiryLocation:{city:"Johannesburg",province:"Gauteng",postalCode:"2001"},sourceDetail:"School newsletter",firstName:"Manual",lastName:"Customer",phone:"+27000000000",submissionId:randomUUID()};
  const captures=await Promise.all([createManualLead(scope,captureInput),createManualLead(scope,captureInput)]);assert.equal(captures[0].id,captures[1].id);
