@@ -150,6 +150,7 @@ export function LeadsWorkspace({ initialCustomerId = "", initialLeadId = "", fol
         <td className="leads-priority-cell">{priority ? <>
           <strong className="leads-priority-label">{priorityLabels[priority.band]}</strong>
           {priority.score !== null && <span className="secondary-cell">{priority.score}/100{priority.band === "hot" && " · Urgent move-in"}</span>}
+          {priority.timingUnconfirmed && priority.band !== "unknown" && <span className="secondary-cell">Timing to confirm</span>}
         </> : <span aria-label="No priority score">—</span>}</td>
         <td>{l.assignedTo?.name||"Unassigned"}<span className="secondary-cell">{l.nextActionAt?formatSouthAfricaDateTime(l.nextActionAt):"No follow-up scheduled"}</span></td><td>{formatSouthAfricaDate(l.createdAt)}</td><td><button className="leads-open" aria-label={`Open ${name(l)}`} onClick={()=>{setSelected(l);setJourneyStep(1);setJourneyBooking("");setHistory(null);setHistoryError(false);setReserving(false);setError("");}}><ChevronRight size={18}/></button></td></tr>;
     })}{!filtered.length&&<tr><td colSpan={8} className="empty-cell">No enquiries match these filters.</td></tr>}</tbody></table></div>{filtered.length>100&&<p className="leads-caption">First 100 matching enquiries shown. Narrow your filters to find a customer; charts include all {filtered.length} matches.</p>}</section>
