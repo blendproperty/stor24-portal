@@ -123,11 +123,12 @@ export async function run(env, fetcher = fetch) {
   const history = await get(`${api}/actions/workflows/monitor-production.yml/runs?status=completed&per_page=10`);
   // Delivery tests must not create recovery notifications or consume a real incident's cooldown.
   history.workflow_runs = history.workflow_runs?.filter(r => r.display_title !== OWNER_EMAIL_TEST_RUN_NAME);
+  const hostCheckNames = ['Host checks (backup, resources and security)', 'backup'];
   const previousRun = history.workflow_runs?.find(r => String(r.id) !== env.GITHUB_RUN_ID);
   let previous;
   if (previousRun) {
     const previousJobs = await get(`${api}/actions/runs/${previousRun.id}/jobs?per_page=100`);
-    const checks = previousJobs.jobs?.filter(j => ['readiness', 'backup'].includes(j.name)) || [];
+    const checks = previousJobs.jobs?.filter(j => j.name === 'readiness' || hostCheckNames.includes(j.name)) || [];
     if (checks.length === 2) previous = { conclusion: checks.every(j => j.conclusion === SUCCESS) ? SUCCESS : 'failure' };
   }
   const kind = notificationKind(current, previous, env.ALERT_TEST === 'true');
@@ -144,7 +145,7 @@ export async function run(env, fetcher = fetch) {
   try {
     const jobs = await get(`${api}/actions/runs/${env.GITHUB_RUN_ID}/jobs?per_page=100`);
     for (const name of ['readiness', 'backup']) {
-      const job = jobs.jobs?.find(j => j.name === name);
+      const job = jobs.jobs?.find(j => name === 'backup' ? hostCheckNames.includes(j.name) : j.name === name);
       if (!job) continue;
       if (name === 'readiness') enriched.READINESS_STEPS = job.steps;
       if (!/^\d+$/.test(String(job.id))) continue;

@@ -160,13 +160,16 @@ test('SMTP rejection and invalid recipients cannot report successful email accep
 
 test('real run enrichment includes the exact readiness failure and keeps backup evidence if log fetch fails', async t => {
   let body;
+  let hostLogRequested = false;
   t.mock.method(nodemailer, 'createTransport', () => ({ close() {}, async sendMail(message) { body = message.text; return { accepted: [message.to] }; } }));
   const result = await run({ ...env, READINESS_RESULT: 'failure', GITHUB_RUN_ID: '10', GITHUB_REPOSITORY: 'blendproperty/stor24-portal', ALERT_CHANNELS: 'EMAIL' }, async url => {
     if (url.includes('/workflows/')) return new Response(JSON.stringify({ workflow_runs: [] }));
-    if (url.includes('/runs/10/jobs')) return new Response(JSON.stringify({ jobs: [{ id: 20, name: 'readiness', steps: [{ name: 'Verify Cloudflare origin protection cannot be bypassed directly', conclusion: 'failure' }] }, { id: 21, name: 'backup' }] }));
+    if (url.includes('/runs/10/jobs')) return new Response(JSON.stringify({ jobs: [{ id: 20, name: 'readiness', steps: [{ name: 'Verify Cloudflare origin protection cannot be bypassed directly', conclusion: 'failure' }] }, { id: 21, name: 'Host checks (backup, resources and security)' }] }));
     if (url.includes('/jobs/20/logs')) return new Response('STOR24_ORIGIN_UNVERIFIED host=cms.stor24.co.za probe=plain curl=28 attempts=3\n');
+    if (url.includes('/jobs/21/logs')) hostLogRequested = true;
     throw Error('PRIVATE_ACCESS_ERROR');
   });
   assert.equal(result.severity, 'WARNING'); assert.match(body, /cms.stor24.co.za.*curl 28/);
+  assert.equal(hostLogRequested, true);
   assert.doesNotMatch(body, /PRIVATE_ACCESS_ERROR/);
 });
