@@ -1,8 +1,10 @@
+import type { SavedLeadAttribution } from "./lead-attribution";
 import { southAfricaDateKey } from "./south-africa-time";
 
 type PriorityLead = {
   stage: string;
   source: string;
+  attribution?: SavedLeadAttribution | null;
   createdAt: string;
   notes: string | null;
   expectedMoveIn: string | null;
@@ -14,15 +16,60 @@ type PriorityLead = {
 const day = 86_400_000;
 const intentPoints: Readonly<Record<string, number>> = {
   NEW: 10,
-  CONTACTED: 15,
-  QUALIFIED: 20,
-  QUOTED: 25,
-  VIEWING_BOOKED: 30,
+  CONTACTED: 12,
+  QUALIFIED: 15,
+  QUOTED: 18,
+  VIEWING_BOOKED: 20,
 };
+
+const enquiryRoutePoints: Readonly<Record<string, number>> = {
+  whatsapp: 20,
+  phone: 20,
+  "phone in": 20,
+  "walk-in": 20,
+  walkin: 20,
+  public_walk_in: 20,
+  public_booking: 20,
+  public_website: 20,
+  public_viewing: 20,
+  public_quote_form: 15,
+  "google ads form": 15,
+  messenger: 15,
+  "facebook messenger": 15,
+  "instagram dm": 15,
+  website: 10,
+  email: 10,
+  sms: 10,
+  "facebook ads form": 10,
+  "instagram ads form": 10,
+};
+
+const googleSearchCampaigns = new Set(["stor24_midrand_brand", "stor24_midrand_search", "stor24_micro_warehouse"]);
+
+function channelPoints(lead: PriorityLead) {
+  const source = lead.source.trim().toLowerCase();
+  const route = Object.hasOwn(enquiryRoutePoints, source) ? enquiryRoutePoints[source] : 0;
+  const attribution = lead.attribution;
+  // The native form already accounts for its platform.
+  if (["google ads form", "facebook ads form", "instagram ads form"].includes(source) || !attribution) {
+    return { route, acquisition: 0 };
+  }
+  if (attribution.method === "whatsapp_ad") return { route, acquisition: 2 };
+  if (attribution.source === "google" && attribution.medium === "cpc") {
+    const search = googleSearchCampaigns.has(attribution.advertising?.campaign ?? "");
+    return { route, acquisition: search ? 5 : 3 };
+  }
+  if (attribution.source === "google" && attribution.medium === "organic") return { route, acquisition: 3 };
+  if (["facebook", "instagram", "meta"].includes(attribution.source) && ["paid_social", "cpc", "display"].includes(attribution.medium)) {
+    return { route, acquisition: 2 };
+  }
+  return { route, acquisition: 0 };
+}
 
 export const priorityLabels = {
   hot: "Hot",
   warm: "Warm",
+  qualify: "Qualify",
   cold: "Cold",
   unknown: "Needs details",
 };
@@ -68,15 +115,23 @@ export function leadPriority(lead: PriorityLead, today: number) {
   const days = (moveIn - today) / day;
   const timingUnconfirmed = !Number.isFinite(days) || days < 0;
   const urgent = days >= 0 && days <= 3;
-  const timing = timingUnconfirmed ? 0 : urgent ? 35 : days <= 7 ? 25 : days <= 30 ? 15 : 5;
+  const timing = timingUnconfirmed ? 0 : urgent ? 30 : days <= 7 ? 22 : days <= 30 ? 12 : 5;
   const capturedRequirement = [...(lead.notes ?? "").matchAll(/^(?:Space requirement|Items \/ quantity|Storage use|Unit size):[ \t]*(.+)$/gim)]
     .some(([, answer]) => /[a-z0-9]/i.test(answer) && !/^(?:not provided(?: yet)?|not sure|unknown|n\/?a|none|no|yes|unsure|other|storage|space|self.storage|business|personal)[.!]?$/i.test(answer.trim()));
-  const requirements = lead.desiredUnitType ? 25 : capturedRequirement ? 10 : 0;
-  const contacts = Number(Boolean(lead.customer?.email?.trim())) + Number(Boolean(lead.customer?.phone?.trim()));
-  const intent = contacts || lead.stage !== "NEW" ? (intentPoints[lead.stage] ?? 0) : 0;
-  const points = timing + intent + requirements + contacts * 5;
-  const score = urgent ? Math.max(75, points) : points;
-  const band: keyof typeof priorityLabels = !score ? "unknown" : score >= 75 ? "hot" : score >= 45 ? "warm" : "cold";
+  const requirements = lead.desiredUnitType ? 15 : capturedRequirement ? 10 : 0;
+  const phone = lead.customer?.phone?.trim() ? 5 : 0;
+  const email = lead.customer?.email?.trim() ? 5 : 0;
+  const contactToConfirm = !phone && !email;
+  const intent = !contactToConfirm || lead.stage !== "NEW" ? (intentPoints[lead.stage] ?? 0) : 0;
+  const { route, acquisition } = channelPoints(lead);
+  const points = timing + intent + requirements + phone + email + route + acquisition;
+  const urgencyAdjustment = urgent ? Math.max(0, 75 - points) : 0;
+  const score = points + urgencyAdjustment;
+  const band: keyof typeof priorityLabels = !score ? "unknown" : score >= 75 ? "hot" : score >= 45 ? "warm"
+    : timingUnconfirmed || contactToConfirm ? "qualify" : "cold";
 
-  return { band, score: score || null, timingUnconfirmed, urgent, contactToConfirm: !contacts };
+  return {
+    band, score: score || null, timingUnconfirmed, urgent, contactToConfirm,
+    breakdown: { route, acquisition, intent, requirements, phone, email, timing, urgencyAdjustment },
+  };
 }

@@ -1,3 +1,12 @@
+## 2026-12-04 — Channel intent points and per-enquiry score breakdown
+
+- **Implementation.** Lead priority now allocates up to 25 points to the enquiry route and tracked acquisition combined, 30 to timing, 20 to sales progress, 15 to storage requirements and 10 to contact. WhatsApp, phone, walk-in and booking or viewing routes earn 20, Google Ads native forms and website quotes earn 15, and Meta native forms earn 10. Confirmed Google Search campaigns add 5, Google paid clicks of other or unknown campaign types and Google organic add 3, and tracked Meta ads add 2 to a separate route. Native forms count once. Below 45 points, missing timing or contact shows purple Qualify. The priority filter includes Qualify, and the score expands to show the exact points.
+- **Testing.** Repository typecheck, scoped ESLint, five score regression tests and the Chromium Leads worklist checks at 1440, 390 and 320 pixels passed. Tests cover channel ranking, native form deduplication, timing and contact gaps, urgency, score breakdown, filtering and existing worklist actions.
+- **Commit and push.** Candidate branch `codex/leads-channel-intent-20261204` targets main.
+- **Merge.** Pending protected checks.
+- **Deployment and configuration.** Pending the normal release workflow. No schema or settings changes.
+- **Live production verification.** Pending readback on existing leads. The channel points are proposed operating weights. Preserve staff acceptance, calibration against reservations and verified move-ins, and existing provider, data, UAT, training and approval gates.
+
 ## 2026-12-04 — Full-row lead colours, priority filters and aligned 100-point scoring
 
 - **Implementation.** The full enquiry row uses red Hot, amber Warm, blue Cold or grey Needs details, with the score and text label beside Stage. Priority filters and Reset filters work with the existing selectors and clear bulk selection. The Leads page explains the points. Scores 75–100 are Hot, 45–74 Warm and 1–44 Cold. No scoreable information is grey. Timing contributes up to 35, saved sales progress 30, unit requirement 25 and contact details 10. A confirmed urgent move-in raises the total to at least 75. Unknown timing keeps the recorded points and displays Timing to confirm. Scores use the same evidence across all channels, and availability is not assumed.

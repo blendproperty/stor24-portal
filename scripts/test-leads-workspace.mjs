@@ -10,7 +10,7 @@ let bulk,bulkError=false,bulkRefreshFailed=false,readOnly=false,bulkClosed=new S
 const booking=(extra={})=>({id:'saved/booking',status:'ACTIVE',journey:'RENTAL',quotedRate:1400,convertedTenancyId:null,unit:{number:'101'},publicLease:null,convertedTenancy:null,...extra});
 const moveInAfter = days => new Date(Date.now() + days * 86_400_000).toISOString();
 const priorityDates = [moveInAfter(1), null, null, moveInAfter(5)];
-const make=()=>({leads:[...Array.from({length:8},(_,i)=>({id:`lead${i}`,lossReason:i===0?patch?.lossReason:null,stage:bulkClosed.has(`lead${i}`)?'LOST':i===0?stage:['NEW','CONTACTED','NEW','QUOTED','VIEWING_BOOKED','RESERVED','WON','LOST'][i],source:i===7&&protectedLost==='training'?'Staff training only':i%2?'Phone':'PUBLIC_QUOTE_FORM',createdAt:new Date(Date.now()-i*7*86400000).toISOString(),updatedAt:'2026-10-02T08:00:00Z',notes:i===1?'WhatsApp storage enquiry\nPreferred start: Not provided yet':'Household furniture',expectedMoveIn:priorityDates[i] ?? null,nextActionAt:null,assignedToId:i===0?assignment?.assignedToId??null:null,assignedTo:i===0&&assignment?.assignedToId?{id:'staff',name:'Example Sales Owner'}:null,facility:{id:'store',name:'Midpoint'},desiredUnitType:i===0?{name:'10 m²'}:null,customer:{id:`customer${i}`,firstName:`Example ${i+1}`,lastName:'Customer',email:i===4?'example@example.invalid':null,phone:i===2||i===7?null:'+27000000000',companyName:null},attribution:null,reservations:i===0?bookings:i===7&&protectedLost==='booking'?[booking({status:'CANCELLED'})]:[]})),...(newLead?[newLead]:[])].filter(l=>!bulkDeleted.has(l.id)),count:newLead?9:8,facilities:[{id:'store',name:'Midpoint',canCreate:true,canManage:!readOnly,canReserve:true}],staff:[{id:'staff',name:'Example Sales Owner',facilityIds:['store']}]});
+const make=()=>({leads:[...Array.from({length:8},(_,i)=>({id:`lead${i}`,lossReason:i===0?patch?.lossReason:null,stage:bulkClosed.has(`lead${i}`)?'LOST':i===0?stage:['NEW','CONTACTED','NEW','QUOTED','VIEWING_BOOKED','RESERVED','WON','LOST'][i],source:i===7&&protectedLost==='training'?'Staff training only':i===2?'Other':i%2?'Phone':'PUBLIC_QUOTE_FORM',createdAt:new Date(Date.now()-i*7*86400000).toISOString(),updatedAt:'2026-10-02T08:00:00Z',notes:i===1?'WhatsApp storage enquiry\nPreferred start: Not provided yet':'Household furniture',expectedMoveIn:priorityDates[i] ?? null,nextActionAt:null,assignedToId:i===0?assignment?.assignedToId??null:null,assignedTo:i===0&&assignment?.assignedToId?{id:'staff',name:'Example Sales Owner'}:null,facility:{id:'store',name:'Midpoint'},desiredUnitType:i===0?{name:'10 m²'}:null,customer:{id:`customer${i}`,firstName:`Example ${i+1}`,lastName:'Customer',email:i===4?'example@example.invalid':null,phone:i===2||i===7?null:'+27000000000',companyName:null},attribution:null,reservations:i===0?bookings:i===7&&protectedLost==='booking'?[booking({status:'CANCELLED'})]:[]})),...(newLead?[newLead]:[])].filter(l=>!bulkDeleted.has(l.id)),count:newLead?9:8,facilities:[{id:'store',name:'Midpoint',canCreate:true,canManage:!readOnly,canReserve:true}],staff:[{id:'staff',name:'Example Sales Owner',facilityIds:['store']}]});
 const server=createServer(async(req,res)=>{
  if(req.url==='/satoshi.ttf'){res.setHeader('Content-Type','font/ttf');return res.end(await readFile('public/brand/Satoshi-Variable.ttf'));}
  if(req.url==='/app.js'){res.setHeader('Content-Type','text/javascript');return res.end(bundle.outputFiles[0].text);}
@@ -56,7 +56,7 @@ try{
   const priorityRows = page.locator('.leads-register tbody tr');
   for (const [index, priority, label, color] of [
     [0, 'hot', 'Hot', 'rgb(255, 219, 219)'],
-    [1, 'cold', 'Cold', 'rgb(217, 234, 255)'],
+    [1, 'qualify', 'Qualify', 'rgb(238, 227, 251)'],
     [2, 'unknown', 'Needs details', 'rgb(231, 236, 240)'],
     [3, 'warm', 'Warm', 'rgb(255, 231, 172)'],
   ]) {
@@ -67,22 +67,29 @@ try{
   }
   await expect(priorityRows.nth(0)).toContainText('75/100');
   await expect(priorityRows.nth(0)).toContainText('Urgent move-in');
-  await expect(priorityRows.nth(1)).toContainText('20/100');
+  await expect(priorityRows.nth(1)).toContainText('37/100');
+  const detail = priorityRows.nth(1).getByText('37/100', { exact: true });
+  await detail.click();
+  await expect(priorityRows.nth(1).getByText('Enquiry route', { exact: true })).toBeVisible();
+  await expect(priorityRows.nth(1).locator('dl dd').first()).toHaveText('20');
+  await detail.click();
   await expect(priorityRows.nth(1)).toContainText('Timing to confirm');
   await expect(priorityRows.nth(2)).not.toContainText('/100');
-  await expect(priorityRows.nth(3)).toContainText('55/100');
+  await expect(priorityRows.nth(3)).toContainText('65/100');
   await expect(priorityRows.nth(4).locator('.leads-priority-label')).toHaveCount(0);
   await expect(priorityRows.nth(5).locator('.leads-priority-label')).toHaveCount(0);
-  for (const priority of ['hot', 'warm', 'cold', 'unknown']) {
+  for (const priority of ['hot', 'warm', 'qualify', 'unknown']) {
     await page.getByLabel('Filter priority', { exact: true }).selectOption(priority);
     await expect(priorityRows).toHaveCount(1);
     await expect(priorityRows.first()).toHaveAttribute('data-priority', priority);
   }
+  await page.getByLabel('Filter priority', { exact: true }).selectOption('cold');
+  await expect(page.getByText('No enquiries match these filters.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Reset filters', exact: true }).click();
   await expect(page.getByLabel('Filter priority', { exact: true })).toHaveValue('');
   await expect(priorityRows).toHaveCount(7);
   await page.getByText('How priority is scored', { exact: true }).click();
-  await expect(page.getByText(/Hot 75–100 · Warm 45–74 · Cold 1–44/)).toBeVisible();
+  await expect(page.getByText(/Hot 75–100 · Warm 45–74/)).toBeVisible();
   await page.getByText('How priority is scored', { exact: true }).click();
   await expect(page.getByRole('heading',{name:'Tracked origin'})).toBeVisible();await expect(page.getByRole('heading',{name:'Recorded enquiry channels'})).toBeVisible();await expect(page.locator('.leads-chart').filter({has:page.getByRole('heading',{name:'Tracked origin'})})).toContainText('Unknown');
   if(!await page.locator('.leads-search').evaluate(label=>{const input=label.querySelector('input'),icon=label.querySelector('svg');return input.getBoundingClientRect().left+parseFloat(getComputedStyle(input).paddingLeft)>icon.getBoundingClientRect().right+4;}))throw Error('Search text overlaps the icon');

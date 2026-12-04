@@ -15,15 +15,20 @@ const enquiry = {
 };
 
 test("reachable enquiries earn points with timing to confirm across channels", () => {
-  for (const source of ["Google Ads form", "Facebook Ads form", "WhatsApp", "Phone in", "Walk-in"]) {
-    assert.deepEqual(leadPriority({ ...enquiry, source }, today), {
-      band: "cold", score: 20, timingUnconfirmed: true, urgent: false, contactToConfirm: false,
-    });
+  for (const [source, channel] of [["Google Ads form", 15], ["Facebook Ads form", 10], ["WhatsApp", 20], ["Phone in", 20], ["Walk-in", 20]] as const) {
+    const priority = leadPriority({ ...enquiry, source }, today);
+    assert.equal(priority?.band, "qualify");
+    assert.equal(priority?.score, 20 + channel);
+    assert.equal(priority?.breakdown.route, channel);
+    assert.equal(priority?.breakdown.email, 5);
+    assert.equal(priority?.timingUnconfirmed, true);
   }
-  assert.equal(leadPriority({ ...enquiry, customer: { email: null, phone: "+27110000000" } }, today)?.score, 15);
-  assert.deepEqual(leadPriority({ ...enquiry, customer: null }, today), {
-    band: "unknown", score: null, timingUnconfirmed: true, urgent: false, contactToConfirm: true,
-  });
+  const noEmail = leadPriority({ ...enquiry, customer: { email: null, phone: "+27110000000" } }, today);
+  assert.equal(noEmail?.score, 30);
+  assert.equal(noEmail?.breakdown.email, 0);
+  const unknown = leadPriority({ ...enquiry, source: "Other", customer: null }, today);
+  assert.equal(unknown?.band, "unknown");
+  assert.equal(unknown?.score, null);
 });
 
 test("common intake timing labels use confirmed dates or the original enquiry day", () => {
@@ -33,25 +38,43 @@ test("common intake timing labels use confirmed dates or the original enquiry da
     "Preferred start: 06/12/2026",
     "Preferred start: 2026-12-06",
   ]) {
-    assert.deepEqual(leadPriority({ ...enquiry, notes }, today), {
-      band: "hot", score: 75, timingUnconfirmed: false, urgent: true, contactToConfirm: false,
-    });
+    const priority = leadPriority({ ...enquiry, notes }, today);
+    assert.equal(priority?.band, "hot");
+    assert.equal(priority?.score, 75);
+    assert.equal(priority?.breakdown.timing, 30);
+    assert.equal(priority?.breakdown.urgencyAdjustment, 10);
   }
-  assert.equal(leadPriority({ ...enquiry, notes: "Timing: ASAP", createdAt: "2026-12-02T09:00:00Z" }, today)?.band, "cold");
+  assert.equal(leadPriority({ ...enquiry, notes: "Timing: ASAP", createdAt: "2026-12-02T09:00:00Z" }, today)?.band, "qualify");
   assert.equal(leadPriority({ ...enquiry, notes: "Timing: ASAP", expectedMoveIn: "2027-01-20" }, today)?.band, "cold");
   for (const notes of ["Timing: not sure", "Other: tomorrow", "Timing: 2026-12-32", "Timing: tomorrow\nTiming: next year"]) {
     assert.equal(leadPriority({ ...enquiry, notes }, today)?.timingUnconfirmed, true);
   }
 });
 
-test("scores and bands agree and the scale reaches 100", () => {
+const search = {
+  version: 1, consent: "granted", landingPage: "/book", conversionPage: "/book", pages: ["/book"],
+  source: "google", medium: "cpc", advertising: { campaign: "stor24_midrand_search", campaignId: "24315694704" },
+} as const;
+
+test("WhatsApp outranks native forms and Search adds more than Meta for the same route", () => {
+  const attributedSearch = { ...search, pages: [...search.pages] };
+  const meta = { source: "meta", medium: "paid_social", method: "whatsapp_ad", adId: "12345" } as const;
+  const whatsapp = { ...enquiry, source: "WhatsApp" };
+  assert.equal(leadPriority({ ...whatsapp, attribution: attributedSearch }, today)?.score, 45);
+  assert.equal(leadPriority({ ...whatsapp, attribution: meta }, today)?.score, 42);
+  assert.equal(leadPriority(whatsapp, today)?.score, 40);
+  assert.equal(leadPriority({ ...enquiry, attribution: attributedSearch }, today)?.score, 35);
+});
+
+test("qualify and cold distinguish unknown and known timing, and the scale reaches 100", () => {
   const requestedUnit = { name: "10 m²" };
-  assert.equal(leadPriority({ ...enquiry, notes: "Space requirement: 5 pallets" }, today)?.score, 30);
-  assert.equal(leadPriority({ ...enquiry, notes: "Storage use: Not provided yet" }, today)?.score, 20);
-  assert.equal(leadPriority({ ...enquiry, desiredUnitType: requestedUnit }, today)?.score, 45);
+  assert.equal(leadPriority({ ...enquiry, notes: "Space requirement: 5 pallets" }, today)?.score, 45);
+  assert.equal(leadPriority({ ...enquiry, notes: "Storage use: Not provided yet" }, today)?.score, 35);
   assert.equal(leadPriority({ ...enquiry, desiredUnitType: requestedUnit }, today)?.band, "warm");
+  assert.equal(leadPriority({ ...enquiry, expectedMoveIn: "2027-01-20" }, today)?.band, "cold");
   const complete = leadPriority({
-    ...enquiry, expectedMoveIn: "2026-12-05", desiredUnitType: requestedUnit, stage: "VIEWING_BOOKED",
+    ...enquiry, source: "WhatsApp", attribution: { ...search, pages: [...search.pages] },
+    expectedMoveIn: "2026-12-05", desiredUnitType: requestedUnit, stage: "VIEWING_BOOKED",
   }, today);
   assert.equal(complete?.score, 100);
   assert.equal(complete?.band, "hot");
