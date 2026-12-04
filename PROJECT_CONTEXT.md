@@ -1,3 +1,12 @@
+## 2026-12-04 — Score contactable enquiries with incomplete move-in timing
+
+- **Implementation.** The live rollout exposed a data gap: valid paid-form and WhatsApp enquiries can have saved contact details and customer answers in notes while the move-in field is empty. The worklist now awards points for the saved stage, phone, email and requested unit. A reachable enquiry with unconfirmed timing displays its provisional points and amber Warm with Timing to confirm. A saved date takes precedence over notes. Recognised intake timing labels can supply a valid explicit date or a narrowly recognised relative answer, anchored to the original South Africa enquiry date. Stale or ambiguous timing remains unconfirmed. All sources use common rules.
+- **Testing.** Local typecheck, scoped ESLint, three scoring regression tests and the Chromium Leads worklist suite passed. The scoring tests cover contactable rows across five sources, missing contact, Google, Meta and WhatsApp timing labels, old or ambiguous answers, staff date precedence and existing exclusions. The browser suite confirmed scores and colour bands at 1440, 390 and 320 pixels.
+- **Commit and push.** Candidate branch `codex/lead-priority-production-evidence-20261204` targets main in [PR #982](https://github.com/blendproperty/stor24-portal/pull/982).
+- **Merge.** Pending protected checks.
+- **Deployment and configuration.** Pending the normal release workflow. No schema or configuration changes.
+- **Live production verification.** Pending authenticated readback of numeric scores on existing enquiries. Preserve staff acceptance and existing provider, data, UAT, training and approval gates.
+
 ## 2026-12-04 — OneDrive download verified, independent STOR24 restore blocked
 
 - **Implementation.** Rehearsed retrieval without contacting the production VPS. The signed-in OneDrive web folder STOR24 Backups / Database showed stor24-20261204T010514Z.dump.gpg and its checksum as the newest pair. The Windows sync view only listed archives through 23 October, so the drill downloaded exactly the latest pair directly from OneDrive.
