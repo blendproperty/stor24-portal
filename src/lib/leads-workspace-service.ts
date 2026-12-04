@@ -9,6 +9,7 @@ import { z } from "zod";
 import { marketProfileSchema } from './lead-market-profile';
 import { leadFollowupWhere } from "./lead-followup-policy";
 import { legacyHandedOverLeadIds } from "./handover-evidence";
+import { midpointLeadSlug } from "./midpoint-lead-followup";
 
 import { hasLeadLossReason } from "./lead-loss-reason";
 
@@ -31,14 +32,14 @@ export const leadAssignmentSchema = z.object({
 export type LeadUpdate = z.infer<typeof leadUpdateSchema>;
 
 export async function leadsWorkspace(scope: RequestScope, followupsDue = false) {
-  const facilities = await db.facility.findMany({ where: facilityWhere(scope), select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const facilities = await db.facility.findMany({ where: facilityWhere(scope), select: { id: true, name: true, publicSlug: true, active: true }, orderBy: { name: "asc" } });
   const where = { facilityId: { in: facilities.map(f => f.id) }, ...(followupsDue ? leadFollowupWhere() : {}) };
   const [leads, count, staff] = await Promise.all([
     db.lead.findMany({ where, orderBy: { createdAt: "desc" }, take: 2000,
       include: { customer: { select: { id: true, firstName: true, lastName: true, companyName: true, email: true, phone: true } },
         facility: { select: { id: true, name: true } }, desiredUnitType: { select: { name: true } },
         assignedTo: { select: { id: true, name: true } },
-        reservations: { select: { id: true, status: true, journey: true, quotedRate: true, convertedTenancyId: true, publicLease: { select: { id: true, status: true, signedAt: true, signedPdfSha256: true } }, convertedTenancy: { select: { status: true, accountId: true, documents: { where: { type: "LEASE_AGREEMENT" }, select: { id: true, status: true, signedAt: true } } } }, unit: { select: { number: true } } } } } }),
+        reservations: { select: { id: true, status: true, journey: true, viewingAt: true, quotedRate: true, convertedTenancyId: true, publicLease: { select: { id: true, status: true, signedAt: true, signedPdfSha256: true } }, convertedTenancy: { select: { status: true, accountId: true, documents: { where: { type: "LEASE_AGREEMENT" }, select: { id: true, status: true, signedAt: true } } } }, unit: { select: { number: true } } } } } }),
     db.lead.count({ where }),
     db.user.findMany({ where: { organisationId: scope.organisationId, active: true,
       roleAssignments: { some: { OR: [{ facilityId: null }, { facilityId: { in: facilities.map(f => f.id) } }] } } },
@@ -47,6 +48,16 @@ export async function leadsWorkspace(scope: RequestScope, followupsDue = false) 
   const evidence = leads.length ? await db.auditEvent.findMany({ where: { organisationId: scope.organisationId,
     entityType: "Lead", entityId: { in: leads.map(l => l.id) }, action: { in: ["public_lead.created", "lead.attribution.captured", "lead.market_profile.captured", "lead.source.corrected"] } },
     select: { entityId: true, action: true, after: true }, orderBy: { occurredAt: "asc" } }) : [];
+  const midpointFacility = facilities.find(facility => facility.active && facility.publicSlug === midpointLeadSlug);
+  const viewingLeadIds = leads.filter(lead => lead.facilityId === midpointFacility?.id &&
+    lead.reservations.some(booking => booking.journey === "VIEWING" && booking.viewingAt)).map(lead => lead.id);
+  const latestReviews = midpointFacility && viewingLeadIds.length ? await db.auditEvent.groupBy({
+    by: ["entityId"],
+    where: { organisationId: scope.organisationId, facilityId: midpointFacility.id, entityType: "Lead",
+      entityId: { in: viewingLeadIds }, action: "lead.updated", actorId: { not: null } },
+    _max: { occurredAt: true },
+  }) : [];
+  const lastReview = new Map(latestReviews.map(event => [event.entityId, event._max.occurredAt]));
   const tenancyIds = leads.flatMap(lead => lead.reservations.flatMap(r => r.convertedTenancyId ? [r.convertedTenancyId] : []));
   const handovers = tenancyIds.length ? await db.auditEvent.findMany({
     where: { organisationId: scope.organisationId, entityType: "Tenancy", entityId: { in: tenancyIds }, action: "tenancy.key_handover_confirmed" },
@@ -67,7 +78,7 @@ export async function leadsWorkspace(scope: RequestScope, followupsDue = false) 
   }));
   const marketProfiles=new Map(evidence.flatMap(event=>{const parsed=marketProfileSchema.safeParse((event.after as {marketProfile?:unknown}|null)?.marketProfile);return parsed.success?[[event.entityId,parsed.data] as const]:[];}));
   return { facilities, staff: staff.map(person => ({ id: person.id, name: person.name, facilityIds: facilities.filter(f => currentRoleAccess(person.roleAssignments, "leads.view", f.id).allowed && currentRoleAccess(person.roleAssignments, "leads.manage", f.id).allowed).map(f => f.id) })).filter(person => person.facilityIds.length), count,
-    leads: leads.map(lead => ({ ...lead, originalSubmissionDate: originalSubmissionDates.get(lead.id) ?? null, enquiryLocation: readEnquiryLocation(lead.enquiryLocation), attribution: attribution.get(lead.id) ?? null,marketProfile:marketProfiles.get(lead.id)??null,
+    leads: leads.map(lead => ({ ...lead, lastStaffReviewAt: lastReview.get(lead.id) ?? null, originalSubmissionDate: originalSubmissionDates.get(lead.id) ?? null, enquiryLocation: readEnquiryLocation(lead.enquiryLocation), attribution: attribution.get(lead.id) ?? null,marketProfile:marketProfiles.get(lead.id)??null,
       stage: legacyWon.has(lead.id) || lead.reservations.some(r => r.status === "CONVERTED" && r.convertedTenancyId && handedOver.has(`${lead.facilityId}:${r.convertedTenancyId}`)) ? "WON" : lead.stage === "WON" ? "HANDOVER_REVIEW" : lead.stage,
       reservations: lead.reservations.map(r => ({ ...r, handedOver: Boolean(r.status === "CONVERTED" && r.convertedTenancyId && handedOver.has(`${lead.facilityId}:${r.convertedTenancyId}`)), quotedRate: Number(r.quotedRate) })) })) };
 }

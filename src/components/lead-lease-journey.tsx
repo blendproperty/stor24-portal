@@ -4,7 +4,7 @@ import { FileCheck2, KeyRound, UserRound, Warehouse } from "lucide-react";
 import { MoveInProgressNav } from "./move-in-progress-nav";
 
 export type JourneyBooking = {
-  id: string; status: string; journey: string; quotedRate: number; handedOver?: boolean;
+  id: string; status: string; journey: string; quotedRate: number; handedOver?: boolean; viewingAt?: string | null;
   convertedTenancyId: string | null; unit: { number: string };
   publicLease?: { id: string; status: string; signedAt: string | null; signedPdfSha256: string | null } | null;
   convertedTenancy?: { status: string; accountId: string; documents: { id: string; signedAt: string | null; status: string }[] } | null;
