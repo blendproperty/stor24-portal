@@ -56,7 +56,7 @@ export function alertDetails(env, kind, now = new Date()) {
   const backup = backupEvidence(env.BACKUP_LOG || '');
   const findings = [];
   if (readinessFailed) findings.push(readinessEvidence(env.READINESS_LOG || '', env.READINESS_STEPS));
-  if (backupFailed) findings.push(backup?.severity !== 'INFO' && backup || { severity: 'WARNING', failure: 'Backup/resource check incomplete or failed', details: 'Backup/resource job did not pass; specific cause unavailable.', impact: 'Backup/resource health is unverified.' });
+  if (backupFailed) findings.push(backup?.severity !== 'INFO' && backup || { severity: 'WARNING', failure: 'Host checks incomplete or failed', details: 'Host monitoring job failed with the specific cause unavailable.', impact: 'Backup, resources and host security require separate verification.' });
   const informational = kind === 'TEST' || kind === 'RECOVERY';
   const severity = informational ? 'INFO' : findings.some(f => f.severity === 'HIGH') ? 'HIGH' : findings.length ? 'WARNING' : 'INFO';
   const failure = kind === 'TEST' ? 'Delivery test' : findings.length ? findings.map(f => f.failure).join('; ') : 'None detected';
@@ -71,7 +71,7 @@ export function alertDetails(env, kind, now = new Date()) {
   const escalation = kind === 'TEST' ? 'Use actual failed check results to determine operational urgency.' : kind === 'RECOVERY' ? 'If a check fails again, use the active failure response target.' : severity === 'HIGH' ? 'Escalate immediately to the technical owner; keep investigating until health is verified.' : 'Escalate sooner if application health fails; escalate to the technical owner if a fresh check still fails or health cannot be verified within 2 hours.';
   const action = kind === 'RECOVERY' ? 'Recovered at this observation; elapsed time between checks is not outage duration.' : remedy;
   const rows = [['Time', time], ['Status', kind], ['Failure', failure], ['Details', details], ['Severity', severity], ['Impact', impact], ['Response priority', priority], ['Action timeframe (suggested)', timeframe], ['Suggested remedy', remedy], ['Escalation', escalation], ['Action', action]];
-  rows.push(['Checks', `Public readiness/origin: ${env.READINESS_RESULT}; backup/resources: ${env.BACKUP_RESULT}`]);
+  rows.push(['Checks', `Public readiness/origin: ${env.READINESS_RESULT}; host checks (backup, resources and security): ${env.BACKUP_RESULT}`]);
   if (/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPOSITORY || '') && /^\d+$/.test(env.GITHUB_RUN_ID || '')) rows.push(['Monitor', `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`]);
   const escape = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   return { severity, priority, timeframe, time, rows, text: `STOR24 operations notification\n${rows.map(([k,v]) => `${k}: ${v}`).join('\n')}`, html: `<h2>STOR24 operations notification</h2><table style="border-collapse:collapse;font-family:Arial,sans-serif">${rows.map(([k,v]) => `<tr><th style="text-align:left;padding:10px;border:1px solid #ddd">${escape(k)}</th><td style="padding:10px;border:1px solid #ddd">${escape(v)}</td></tr>`).join('')}</table>`, summary: `Severity: ${severity}; Failure: ${failure}; Details: ${details}; Impact: ${impact}; Response priority: ${priority}; Suggested timeframe: ${timeframe}; Remedy: ${remedy}; Escalation: ${escalation}` };
