@@ -79,6 +79,7 @@ jobs:
         run: node scripts/check-production-readiness.mjs --resolve
 
   backup:
+    name: Host checks (backup, resources and security)
     runs-on: macos-latest
     timeout-minutes: 2
     environment: production
