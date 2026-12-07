@@ -7,9 +7,9 @@ import { apiError } from "@/lib/api";
 import { guardDlpTransfer } from "@/lib/dlp-transfer-service";
 
 const documents = {
-  handbook: { file: "stor24-staff-handbook-2026-10-15.pdf", download: "STOR24-staff-handbook-2026-10-15.pdf", id: "2026-10-15", resource: "staff-handbook-2026-10-15", version: "2026-10-15" },
-  "facilities-guide": { file: "STOR24-Facilities-Manager-Guide-2026-11-26.pdf", download: "STOR24-Facilities-Manager-Guide-2026-11-26.pdf", id: "facilities-guide-2026-11-26", resource: "facilities-guide-2026-11-26", version: "2026-11-26" },
-  "facilities-training": { file: "STOR24-Facilities-Manager-Training-2026-11-26.pdf", download: "STOR24-Facilities-Manager-Training-2026-11-26.pdf", id: "facilities-training-2026-11-26", resource: "facilities-training-2026-11-26", version: "2026-11-26" },
+  handbook: { file: "stor24-staff-handbook-2026-12-07.pdf", download: "STOR24-staff-handbook-2026-12-07.pdf", id: "2026-12-07", resource: "staff-handbook-2026-12-07", version: "2026-12-07" },
+  "facilities-guide": { file: "STOR24-Facilities-Manager-Guide-2026-12-07.pdf", download: "STOR24-Facilities-Manager-Guide-2026-12-07.pdf", id: "facilities-guide-2026-12-07", resource: "facilities-guide-2026-12-07", version: "2026-12-07" },
+  "facilities-training": { file: "STOR24-Facilities-Manager-Training-2026-12-07.pdf", download: "STOR24-Facilities-Manager-Training-2026-12-07.pdf", id: "facilities-training-2026-12-07", resource: "facilities-training-2026-12-07", version: "2026-12-07" },
 } as const;
 
 export async function GET(request?: Request) {

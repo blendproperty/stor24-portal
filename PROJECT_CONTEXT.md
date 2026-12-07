@@ -1,3 +1,12 @@
+## 2026-12-07 — Guide me and staff PDF refresh
+
+- **Implementation:** Updated live-workflow help for lead priority and follow-ups, signed and unsigned Move In, pre-handover cancellation, Counter photo reuse, signed paper agreements, and reviewed invoice delivery. The cancellation guide step follows the existing same-store reservation permission. Updated the Staff handbook (26 pages), Facilities manager guide (12 pages) and Facilities training workbook (19 pages), including walk-in, cancellation, lead triage and merchandise examples. All three existing Operations download buttons use the new dated editions through their existing permission, DLP and audit checks.
+- **Testing:** All 24 focused guide/permission/handbook tests, TypeScript, scoped lint and diff validation passed. The three-download browser test confirmed exact bytes and access/error recovery at 1440, 390 and 320 pixels. PDF pages were rendered, new sections visually inspected, and dates and text bounds checked. The complete Guide me browser suite is tracked in the pull request checks.
+- **Commit and push:** Candidate branch `codex/current-staff-guidance-20261207`; see the PR for exact source and protected checks.
+- **Merge:** Pending protected review.
+- **Deployment and configuration:** Pending normal portal release. The billing hold remains in place.
+- **Live production verification:** Pending authenticated readback of the updated walkthrough and downloads. Staff rehearsal and acceptance remain open.
+
 ## 2026-12-04 — Channel intent points and per-enquiry score breakdown
 
 - **Implementation.** Lead priority now allocates up to 25 points to the enquiry route and tracked acquisition combined, 25 to move-in timing, 15 to sales progress, 15 to storage requirements, 10 to contact and 10 to enquiry age. Age is based on South African calendar days. It earns 10 today, 7 at 1 to 3 days, 4 at 4 to 7 days, 2 at 8 to 14 days and zero thereafter. Verified original Google Ads submission dates come from scoped source-correction audit evidence and take precedence over import dates. WhatsApp, phone, walk-in and booking or viewing routes earn 20, Google Ads native forms and website quotes earn 15, and Meta native forms earn 10. Confirmed Google Search campaigns add 5, Google paid clicks of other or unknown campaign types and Google organic add 3, and tracked Meta ads add 2 to a separate route. Native forms count once. Below 45 points, missing timing or contact shows purple Qualify. The priority filter includes Qualify, and the score expands to show the exact points.

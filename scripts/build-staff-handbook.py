@@ -9,7 +9,7 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, 
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'docs/STAFF_HANDBOOK_2026-10-15.md'
-TARGET = ROOT / 'private/staff-training/stor24-staff-handbook-2026-10-15.pdf'
+TARGET = ROOT / 'private/staff-training/stor24-staff-handbook-2026-12-07.pdf'
 INK, MUTED, ORANGE = colors.HexColor('#163238'), colors.HexColor('#52656B'), colors.HexColor('#F05A00')
 WIDTH = A4[0] - 84
 styles = {
@@ -29,7 +29,7 @@ def chrome(canvas, doc):
     canvas.setFillColor(ORANGE); canvas.rect(42, A4[1] - 45, 31, 3, fill=1, stroke=0)
     canvas.setFillColor(MUTED); canvas.setFont('Helvetica', 8); canvas.drawRightString(A4[0] - 42, A4[1] - 34, 'STORE OPERATIONS  /  STAFF HANDBOOK')
     canvas.setStrokeColor(colors.HexColor('#DAE3E5')); canvas.line(42, 39, A4[0] - 42, 39)
-    canvas.setFont('Helvetica', 8); canvas.drawString(42, 26, '15 October 2026  |  Check for an updated edition before training')
+    canvas.setFont('Helvetica', 8); canvas.drawString(42, 26, '7 December 2026  |  Check for an updated edition before training')
     canvas.drawRightString(A4[0] - 42, 26, str(doc.page)); canvas.restoreState()
 
 def table(lines):
@@ -60,7 +60,7 @@ def main():
                 story.extend([image, Spacer(1, 5), Paragraph(inline(match.group(1)), styles['caption'])])
             else:
                 for line in block.splitlines(): story.append(Paragraph(inline(line), styles['body']))
-    doc = SimpleDocTemplate(str(TARGET), pagesize=A4, leftMargin=42, rightMargin=42, topMargin=69, bottomMargin=52, title='STOR24 Store Operations Handbook - 15 October 2026', author='STOR24', pageCompression=1)
+    doc = SimpleDocTemplate(str(TARGET), pagesize=A4, leftMargin=42, rightMargin=42, topMargin=69, bottomMargin=52, title='STOR24 Store Operations Handbook - 7 December 2026', author='STOR24', pageCompression=1)
     doc.build(story, onFirstPage=chrome, onLaterPages=chrome)
     output = ROOT / 'output/pdf'; output.mkdir(parents=True, exist_ok=True)
     (output / TARGET.name).write_bytes(TARGET.read_bytes())

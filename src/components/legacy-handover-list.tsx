@@ -30,7 +30,7 @@ export function LegacyHandoverList({ items, focused = false }: { items: Item[]; 
       {error && <p role="alert" className="form-error">{error}</p>}
       {items.map(item => (
         <article className="handover-check legacy-handover-card" key={item.id}>
-          <header className="legacy-handover-header">
+          <header className="legacy-handover-header" data-guide={focused ? "handover-agreement" : undefined}>
             <div>
               <p className="legacy-handover-label">Signed lease</p>
               {focused ? <h2>{item.label}</h2> : <h3>{item.label}</h3>}
@@ -40,7 +40,7 @@ export function LegacyHandoverList({ items, focused = false }: { items: Item[]; 
                 target="_blank" rel="noopener noreferrer">View signed agreement</a>
             )}
           </header>
-          <dl className="legacy-handover-summary">
+          <dl className="legacy-handover-summary" data-guide={focused ? "handover-checks" : undefined}>
             <div><dt>Verified initial payment</dt><dd>R {item.payment.paidAmount.toFixed(2)} of R {item.payment.requiredAmount.toFixed(2)}</dd></div>
             <div><dt>Access photo</dt><dd>{item.photo?.status.replaceAll("_", " ").toLowerCase() ?? "Not submitted"}</dd></div>
             <div><dt>Key handover</dt><dd>{item.handedOver ? "Recorded" : item.ready ? "Ready to confirm" : "Checks outstanding"}</dd></div>
@@ -55,7 +55,7 @@ export function LegacyHandoverList({ items, focused = false }: { items: Item[]; 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={`${photoEndpoint(item.trialPhoto)}?${new URLSearchParams({id:item.photo.id,version:String(item.photo.version)})}`} alt="Customer access photo for staff review" width={240} onLoad={()=>setPreviewLoaded(true)} onError={()=>{setPreviewLoaded(false);setError("The private preview could not be opened.");}} /><p>Check that the photo clearly shows the customer.</p><button className="button button-primary" type="button" disabled={busy||!previewLoaded} onClick={()=>void review(item.photo!,"APPROVE",item.trialPhoto)}>Approve photo</button><button className="button button-secondary" type="button" disabled={busy||!previewLoaded} onClick={()=>void review(item.photo!,"REJECT",item.trialPhoto)}>Request another photo</button></div>}</div>}
           {!item.handedOver && (
-            <section className="legacy-handover-final">
+            <section className="legacy-handover-final" data-guide={focused ? "handover-actions" : undefined}>
               <h3>Confirm key handover</h3>
               {!!item.blockers.length && (
                 <div className="legacy-handover-blockers">
