@@ -34,7 +34,8 @@ export async function POST(request: Request) {
     const connection = await resolveWebsiteIntake();
     if (!connection) return new Response(null, { status: 503, headers });
     await captureWhatChimpEnquiry(connection.id, {
-      action: 'start', botId: WHAT_CHIMP_BOT, phone: incoming.phone, incomingMessage: reference ? `STOR24-REF-${reference}` : undefined,
+      action: 'start', botId: WHAT_CHIMP_BOT, phone: incoming.phone, displayName: incoming.displayName,
+      incomingMessage: reference ? `STOR24-REF-${reference}` : undefined,
     }, new Date(), connection.keyHash, { requireWebsiteReference: Boolean(reference), adReferral: incoming.ad });
   } catch (error) {
     if (!(error instanceof Error) || !['INTAKE_REFERENCE_NOT_ATTACHED', 'INTAKE_AD_REPLAY'].includes(error.message)) return new Response(null, { status: 503, headers });

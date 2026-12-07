@@ -94,6 +94,8 @@ test('isolated WhatChimp intake saves progressive answers, preserves staff state
 
     const sessionPhone = '+27810000005';
     const open = await call({ botId: base.botId, action: 'start', phone: sessionPhone });
+    const unnamedLead = await db.lead.findUniqueOrThrow({ where: { id: open.leadReference! }, include: { customer: true } });
+    assert.equal(unnamedLead.customer?.firstName, 'WhatsApp enquiry');
     const signedReference = await issueWhatsAppJourney(journey);
     const secret = randomBytes(32);
     const previousSecret = process.env.WHATCHIMP_STOR24_INCOMING_SECRET;
@@ -103,7 +105,7 @@ test('isolated WhatChimp intake saves progressive answers, preserves staff state
       const channel = { id: 'ch_fixture', type: 'whatsapp', phone: '+27600186824' };
       const message = { channel, type: 'text', direction: 'incoming', text: `Storage enquiry\nSTOR24-REF-${signedReference}` };
       const payload = { id: eventId, type: 'message.incoming', test: false, channel,
-        contact: { phone: sessionPhone }, data: { message } };
+        contact: { phone: sessionPhone, name: '  Website Fixture  ' }, data: { message } };
       function request(event: unknown, sign = true, ageSeconds = 0, key = secret) {
         const timestamp = String(Math.floor(Date.now() / 1000) - ageSeconds);
         const body = JSON.stringify(event);
@@ -124,15 +126,19 @@ test('isolated WhatChimp intake saves progressive answers, preserves staff state
       assert.equal((await request({ ...payload, data: { message: { ...message, text: 'Ordinary private message' } } })).status, 204);
       assert.equal(await db.auditEvent.count({ where: { entityId: open.leadReference!, action: 'lead.attribution.captured' } }), 0);
       assert.equal((await request(payload)).status, 204);
+      const websiteLead = await db.lead.findUniqueOrThrow({ where: { id: open.leadReference! }, include: { customer: true } });
+      assert.equal(websiteLead.customer?.firstName, 'Website Fixture');
       assert.equal((await request({ ...payload, contact: { phone: '+27810000006' } })).status, 204);
       assert.equal(await db.lead.count({ where: { facilityId: facility.id } }), before);
       assert.equal(await db.auditEvent.count({ where: { entityId: open.leadReference!, action: 'lead.attribution.captured' } }), 1);
 
       const closed = await db.lead.update({ where: { id: open.leadReference! }, data: { stage: 'LOST' } });
       const freshReference = await issueWhatsAppJourney(journey);
-      const returning = { ...payload, data: { message: { ...message, text: `Storage enquiry\nSTOR24-REF-${freshReference}` } } };
+      const returning = { ...payload, contact: { phone: sessionPhone, name: 'Different Profile' },
+        data: { message: { ...message, text: `Storage enquiry\nSTOR24-REF-${freshReference}` } } };
       assert.equal((await request(returning)).status, 204);
-      const fresh = await db.lead.findFirstOrThrow({ where: { facilityId: facility.id, customerId: closed.customerId, stage: 'NEW' } });
+      const fresh = await db.lead.findFirstOrThrow({ where: { facilityId: facility.id, customerId: closed.customerId, stage: 'NEW' }, include: { customer: true } });
+      assert.equal(fresh.customer?.firstName, 'Website Fixture');
       assert.equal(await db.auditEvent.count({ where: { entityId: fresh.id, action: 'lead.attribution.captured' } }), 1);
       assert.equal((await db.lead.findUniqueOrThrow({ where: { id: open.leadReference! } })).stage, 'LOST');
       assert.equal((await request(returning)).status, 204);
@@ -141,13 +147,19 @@ test('isolated WhatChimp intake saves progressive answers, preserves staff state
       const adPhone = '+27810000007';
       const adMessage = { ...message, text: 'Ad enquiry', provider_message_id: 'wamid.fixtureAd',
         referral: { source: 'ad', ad_id: '6054718821', ctwa_clid: 'not-stored' } };
-      const adPayload = { ...payload, contact: { phone: adPhone }, data: { message: adMessage } };
+      const adPayload = { ...payload, contact: { phone: adPhone, name: 'Ad Fixture' }, data: { message: adMessage } };
       assert.equal((await request({ ...adPayload, test: true })).status, 204);
       assert.equal((await request({ ...adPayload, data: { message: { ...adMessage, referral: { source: 'post', ad_id: '6054718821' } } } })).status, 204);
       assert.equal(await db.lead.count({ where: { facilityId: facility.id } }), before + 1);
       assert.deepEqual((await Promise.all([request(adPayload), request(adPayload)])).map(r => r.status), [204, 204]);
-      const adLead = await db.lead.findFirstOrThrow({ where: { facilityId: facility.id, customer: { phone: adPhone } } });
+      const adLead = await db.lead.findFirstOrThrow({ where: { facilityId: facility.id, customer: { phone: adPhone } }, include: { customer: true } });
       assert.equal(adLead.source, 'WhatsApp');
+      assert.equal(adLead.customer?.firstName, 'Ad Fixture');
+      const adSession = await db.configurationProfile.findFirstOrThrow({
+        where: { organisationId: org.id, facilityId: facility.id, domain: WHAT_CHIMP_SESSION, config: { path: ['leadId'], equals: adLead.id } },
+      });
+      await call({ ...base, phone: adPhone, enquiryKey: adSession.name, action: 'update', field: 'name', value: 'Customer Supplied Name' });
+      assert.equal((await db.customer.findUniqueOrThrow({ where: { id: adLead.customer!.id } })).firstName, 'Customer Supplied Name');
       const adEvidence = await db.auditEvent.findMany({ where: { entityId: adLead.id, action: 'lead.attribution.captured' } });
       assert.deepEqual(adEvidence.map(e => e.after), [{ source: 'WHATSAPP_AD_REFERRAL',
         attribution: { source: 'meta', medium: 'paid_social', method: 'whatsapp_ad', adId: '6054718821' } }]);

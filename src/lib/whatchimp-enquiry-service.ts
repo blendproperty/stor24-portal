@@ -8,7 +8,7 @@ import { enquiryFields, enquirySummary, intakeCalendar, intakeConfigSchema, inta
 
 type AdReferral = { messageId: string; adId: string };
 
-type Session = { phone: string; leadId: string; customerId: string; answers: Partial<Record<EnquiryField, string>>; submitted: boolean; generatedNotes: string; taskId?: string };
+type Session = { phone: string; leadId: string; customerId: string; answers: Partial<Record<EnquiryField, string>>; submitted: boolean; generatedNotes: string; taskId?: string; profileDisplayName?: string };
 export async function resolveIntakeCalendar(organisationId: string, facilityId: string) {
   const profiles = await db.configurationProfile.findMany({ where: { organisationId, facilityId, status: 'READY', OR: [{ domain: 'LEAD_SLA', name: 'policy' }, { domain: 'STORE_INFORMATION', name: 'Default' }] }, select: { domain: true, config: true } });
   return intakeCalendar(profiles.find(p => p.domain === 'LEAD_SLA')?.config, profiles.find(p => p.domain === 'STORE_INFORMATION')?.config);
@@ -42,6 +42,7 @@ export async function captureWhatChimpEnquiry(connectionId: string, input: Enqui
     if (!record && input.action === 'update') throw Error('INTAKE_NOT_FOUND');
     if (!record && input.action === 'submit') throw Error('INTAKE_NOT_FOUND');
     const taggedStart = input.action === 'start' && Boolean(adReferral || websiteJourneyReference(input.incomingMessage));
+    const profileDisplayName = taggedStart && (requireWebsiteReference || adReferral) ? input.displayName : undefined;
     const replacesClosedSession = taggedStart && record && await tx.lead.findFirst({
       where: { id: (record.config as unknown as Session).leadId, facilityId, facility: { organisationId }, stage: { in: ['WON', 'LOST'] } },
       select: { id: true },
@@ -66,6 +67,7 @@ export async function captureWhatChimpEnquiry(connectionId: string, input: Enqui
       const { lead, managed } = existing ? { lead: existing, managed: false } : await createRoutedLead(tx, organisationId, { facilityId, customerId: customer.id, source: 'WhatsApp', stage: 'NEW', nextActionAt: hours.nextOpening, assignedToId: eligible ? recipient.id : null });
       if (!existing && !managed && config.recipientUserId) await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: WHAT_CHIMP_NOTICE, name: lead.id, status: eligible ? 'PENDING' : 'REVIEW_REQUIRED', config: { connectionId, recipientUserId: config.recipientUserId } } });
       const state: Session = { phone: input.phone, leadId: lead.id, customerId: customer.id, answers: {}, submitted: false, generatedNotes: '' };
+      if (!existing && !reusable && profileDisplayName) state.profileDisplayName = profileDisplayName;
       record = await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: WHAT_CHIMP_SESSION, name: randomUUID(), status: 'CAPTURING', config: state as unknown as Prisma.InputJsonValue } });
       await tx.auditEvent.create({ data: { organisationId, facilityId, action: 'whatchimp.enquiry.started', entityType: 'Lead', entityId: lead.id, after: { source: 'WhatsApp', stage: 'NEW', sessionId: record.id, routing } } });
       if (!existing) await tx.auditEvent.create({ data: { organisationId, facilityId, action: 'lead.created', entityType: 'Lead', entityId: lead.id, after: { source: 'WhatsApp', stage: 'NEW', customerId: customer.id, customerCreated: !reusable } } });
@@ -113,7 +115,16 @@ export async function captureWhatChimpEnquiry(connectionId: string, input: Enqui
     if (notes.length > 2000) throw Error('INTAKE_NOTES_REVIEW');
     if (notes !== lead.notes) await tx.lead.update({ where: { id: lead.id }, data: { notes, ...(lead.stage === 'NEW' && !lead.reservations.length ? { nextActionAt: hours.nextOpening } : {}) } });
     state.generatedNotes = generatedNotes;
-    if (state.answers.name && !state.submitted) await tx.customer.updateMany({ where: { id: state.customerId, organisationId, firstName: 'WhatsApp enquiry', phoneVerifiedAt: null, tenancies: { none: {} }, reservations: { none: {} } }, data: { firstName: state.answers.name.slice(0, 100) } });
+    const name = state.answers.name || profileDisplayName;
+    if (name && !state.submitted) {
+      const replaceableNames = ['WhatsApp enquiry'];
+      if (state.answers.name && state.profileDisplayName) replaceableNames.push(state.profileDisplayName);
+      const updated = await tx.customer.updateMany({
+        where: { id: state.customerId, organisationId, firstName: { in: replaceableNames }, lastName: null, phoneVerifiedAt: null, tenancies: { none: {} }, reservations: { none: {} } },
+        data: { firstName: name.slice(0, 100) },
+      });
+      if (updated.count) state.profileDisplayName = state.answers.name ? undefined : profileDisplayName;
+    }
     if (firstSubmit) {
       const task = await tx.task.create({ data: { organisationId, facilityId, customerId: state.customerId, title: 'WhatsApp storage enquiry — staff follow-up', description: `Review the enquiry in lead to lease: /leads?lead=${encodeURIComponent(lead.id)}\n${inbox}\n${routing === 'STAFF' ? 'Requested during saved working hours.' : 'Queued for the next staffed period.'}`, dueAt: hours.nextOpening } });
       state.taskId = task.id;
