@@ -2,9 +2,9 @@
 
 - **Implementation.** Signed WhatChimp messages for website and click-to-WhatsApp ad enquiries pass the available profile display name into the CRM. A valid message can fill the generic name on an open intake prospect. An answer to the guided name question can replace a profile name saved by that intake. Name updates preserve staff-entered names and exclude verified customers and customers with reservations or tenancies. A missing display name still permits phone-only intake.
 - **Testing.** Disposable PostgreSQL 16 with all 119 migrations passed the signed WhatChimp and paid enquiry integration cases. The assertions cover the website message reaching an existing phone-only prospect, the name on a new ad enquiry, preservation of an existing name, priority for a customer-supplied name, missing names and replay. Six WhatChimp contract and body tests, repository typecheck, scoped ESLint and the diff check passed.
-- **Commit and push.** Candidate branch `codex/whatsapp-enquiry-names`. The pull request records the candidate revision and protected checks.
-- **Merge.** Pending protected checks and normal main promotion.
-- **Deployment and configuration.** Pending the normal CRM release. No database migration or WhatChimp configuration change is required.
+- **Commit and push.** Implementation `52dfcc00a0fe3391e809e19be1c5ac219166c8b2` pushed to `codex/whatsapp-enquiry-names` in [PR #989](https://github.com/blendproperty/stor24-portal/pull/989).
+- **Merge.** Blocked by the production dependency audit in [Security checks](https://github.com/blendproperty/stor24-portal/actions/runs/47779818546/job/146495784063). The audit reproduced locally with the existing ExcelJS dependency chain resolving `glob@7.2.3`, flagged by [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g). The enquiry fix changes neither dependency manifest nor lockfile. Dependency remediation and fresh protected checks are pending.
+- **Deployment and configuration.** The normal CRM release is pending removal of the audit blocker. No database migration or WhatChimp configuration change is required.
 - **Live production verification.** Pending a fresh signed WhatChimp enquiry with a supplied name and CRM readback. There is no bulk update for historical phone-only leads. Existing provider, data, UAT, training and approval gates remain open.
 
 ## 2026-12-04 — Channel intent points and per-enquiry score breakdown
