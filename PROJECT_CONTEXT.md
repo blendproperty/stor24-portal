@@ -1,7 +1,7 @@
 ## 2026-12-07 — Guide me and staff PDF refresh
 
 - **Implementation:** Updated live-workflow help for lead priority and follow-ups, signed and unsigned Move In, pre-handover cancellation, Counter photo reuse, signed paper agreements, and reviewed invoice delivery. The cancellation guide step follows the existing same-store reservation permission. Updated the Staff handbook (26 pages), Facilities manager guide (12 pages) and Facilities training workbook (19 pages), including walk-in, cancellation, lead triage and merchandise examples. All three existing Operations download buttons use the new dated editions through their existing permission, DLP and audit checks.
-- **Testing:** All 24 focused guide/permission/handbook tests, TypeScript, scoped lint and diff validation passed. The three-download browser test confirmed exact bytes and access/error recovery at 1440, 390 and 320 pixels. PDF pages were rendered, new sections visually inspected, and dates and text bounds checked. The complete Guide me browser suite is tracked in the pull request checks.
+- **Testing:** All 24 focused guide/permission/handbook tests, TypeScript, scoped lint and diff validation passed. The three-download browser test confirmed exact bytes and access/error recovery at 1440, 390 and 320 pixels. PDF pages were rendered, new sections visually inspected, and dates and text bounds checked. The full Guide me browser suite passed all 92 guides and 386 steps with zero operational writes and zero browser errors.
 - **Commit and push:** Candidate branch `codex/current-staff-guidance-20261207`; see the PR for exact source and protected checks.
 - **Merge:** Pending protected review.
 - **Deployment and configuration:** Pending normal portal release. The billing hold remains in place.
