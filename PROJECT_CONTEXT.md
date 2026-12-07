@@ -1,3 +1,10 @@
+## 2026-12-07 — Owner sign-off for Task 7 and Task 8A
+
+- **Owner acceptance:** Brett confirmed that Task 7 booking-to-CRM and Move In is signed off and that a separate sign-off from Katlego is unnecessary. This supersedes the pending sign-off statement in the Guide me release entry below. Brett also confirmed the unpaid Task 8A cancellation had already been completed and that he cancelled the additional Midpoint unit 043 viewing hold, reference ST24-20261207-CB2C3B. No additional cancellation rehearsal is required.
+- **Testing and live evidence:** The 7 December website confirmation and matching active viewing hold were seen before Brett cancelled it. The cancellation is owner-confirmed. Unit availability and enquiry retention were not independently rechecked after Brett cancelled the additional hold. The earlier Task 7 evidence and the December Guide me and PDF production checks remain recorded separately.
+- **Implementation, release and configuration:** Project record only. No application, provider or billing configuration change. No application deployment is required for this record. Keep the billing production hold in place.
+- **Outstanding:** Task 8B still needs live customer verification, acceptance and readback of the revised agreement on an eligible test booking. Task 8C still needs Legal approval of the transfer agreement and signers and Finance decisions on effective date, pro-rata and mandate handling. Paid cancellation and refund policy remain open.
+
 ## 2026-12-07 — Guide me and staff PDF refresh
 
 - **Implementation:** Updated live-workflow help for lead priority and follow-ups, signed and unsigned Move In, pre-handover cancellation, Counter photo reuse, signed paper agreements, and reviewed invoice delivery. The cancellation guide step follows the existing same-store reservation permission. Updated the Staff handbook (26 pages), Facilities manager guide (12 pages) and Facilities training workbook (19 pages), including walk-in, cancellation, lead triage and merchandise examples. All three existing Operations download buttons use the new dated editions through their existing permission, DLP and audit checks.
