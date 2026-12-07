@@ -1,3 +1,4 @@
+import { createRoutedLead } from './lead-assignment';
 import {recordEnquiryLocation} from "./enquiry-location";
 import { activeWalkIn } from "./walk-in-service";
 import { walkInUsable } from "./walk-in-policy";
@@ -286,20 +287,18 @@ export async function createPublicReservation(input: PublicReservationInput, ipH
       let customer = verificationEnabled ? null : await tx.customer.findFirst({ where: { organisationId: facility.organisationId, email: { equals: input.email, mode: "insensitive" } }, orderBy: { updatedAt: "desc" } });
       if (!customer) customer = await tx.customer.create({ data: { organisationId: facility.organisationId, type: input.productLine === "MICRO_WAREHOUSE" ? "BUSINESS" : "INDIVIDUAL", companyName: input.businessDetails?.companyName, taxNumber: input.businessDetails?.taxNumber, firstName: input.firstName, lastName: input.lastName, email: input.email, phone: normalizeTwilioRecipient(input.phone) ?? input.phone, communicationConsent: consent } });
 
-      const lead = await tx.lead.create({
-        data: {
-          enquiryLocation: recordEnquiryLocation(input.enquiryLocation,"PUBLIC_SELF_REPORTED"),
-          facilityId: facility.id,
-          productLine: input.productLine ?? "STORAGE",
-          businessDetails: input.businessDetails,
-          customerId: customer.id,
-          desiredUnitTypeId: unit.unitTypeId,
-          assignedToId: walkIn?.createdById,
-          stage: input.journey === "VIEWING" ? "VIEWING_BOOKED" : "RESERVED",
-          source,
-          expectedMoveIn: input.intendedMoveIn,
-          notes: input.websitePath ? `Website path: ${input.websitePath}` : undefined,
-        },
+      const { lead } = await createRoutedLead(tx, facility.organisationId, {
+        enquiryLocation: recordEnquiryLocation(input.enquiryLocation,"PUBLIC_SELF_REPORTED"),
+        facilityId: facility.id,
+        productLine: input.productLine ?? "STORAGE",
+        businessDetails: input.businessDetails,
+        customerId: customer.id,
+        desiredUnitTypeId: unit.unitTypeId,
+        assignedToId: walkIn?.createdById,
+        stage: input.journey === "VIEWING" ? "VIEWING_BOOKED" : "RESERVED",
+        source,
+        expectedMoveIn: input.intendedMoveIn,
+        notes: input.websitePath ? `Website path: ${input.websitePath}` : undefined,
       });
       if (input.attribution) await tx.auditEvent.create({ data: {
         organisationId: facility.organisationId, facilityId: facility.id,
@@ -387,6 +386,14 @@ export async function createPublicReservation(input: PublicReservationInput, ipH
         }
       });
       throw new Error("OTP_DELIVERY_FAILED");
+    }
+    if (input.whatsappBookingReminder && otp.channel === "WHATSAPP" && input.facilitySlug === "midpoint" &&
+        !walkIn && input.journey === "RENTAL" && (input.productLine ?? "STORAGE") === "STORAGE") {
+      await db.reservation.updateMany({
+        where: { id: created.id, status: "ACTIVE", contactVerifiedAt: null,
+          verificationCodeHash: verificationHash(created.id, verificationCode) },
+        data: { whatsappReminderConsentAt: new Date() },
+      });
     }
     await db.auditEvent.create({ data: { organisationId: facility.organisationId, facilityId: facility.id, action: "public_reservation.verification_sent", entityType: "Reservation", entityId: created.id, requestId: input.idempotencyKey, after: { channel: otp.channel, expiresAt: created.verificationExpiresAt?.toISOString() } } });
     return { ...reservationResult(created), newlyCreatedForMeasurement:true, verificationRequired: true, verificationChannel: otp.channel, verificationExpiresAt: created.verificationExpiresAt?.toISOString() ?? null };

@@ -4,10 +4,16 @@ import { permissionGranted } from "../src/lib/permissions.ts";
 import { createResetToken, hashResetToken } from "../src/lib/password-reset.ts";
 import { isPublicPathname, proxy } from "../src/proxy.ts";
 
+test('only the dedicated Meta lead webhook is public', () => {
+  assert.equal(isPublicPathname('/api/integrations/meta/lead'), true);
+  for (const path of ['/api/integrations/meta', '/api/integrations/meta/lead/private', '/api/integrations/meta/lead-extra']) assert.equal(isPublicPathname(path), false);
+});
+
 test("additional photo handoff exempts only the token page and upload handler", () => {
   assert.equal(isPublicPathname(`/access/capture/${"a".repeat(43)}`), true);
   assert.equal(isPublicPathname("/api/access/capture"), true);
-  for (const path of ["/access/capture/short", `/access/capture/${"a".repeat(43)}/admin`, "/api/access/capture/admin", "/api/v1/access/additional-people/handoff"]) assert.equal(isPublicPathname(path), false);
+  assert.equal(isPublicPathname("/access/capture/email"), true);
+  for (const path of ["/access/capture/short", "/access/capture/email/admin", `/access/capture/${"a".repeat(43)}/admin`, "/api/access/capture/admin", "/api/v1/access/additional-people/handoff"]) assert.equal(isPublicPathname(path), false);
 });
 import { NextRequest } from "next/server";
 
@@ -78,6 +84,10 @@ test("session proxy allows the unauthenticated Netcash Pay Now webhook path", ()
 test("PWA shell assets are public without exposing protected application routes", () => {
   assert.equal(isPublicPathname("/sw.js"), true);
   assert.equal(isPublicPathname("/manifest.webmanifest"), true);
+  assert.equal(isPublicPathname("/merchandise-pos.webmanifest"), true);
+  assert.equal(isPublicPathname("/merchandise-pos.webmanifest/private"), false);
+  assert.equal(isPublicPathname("/pos/merchandise"), false);
+  assert.equal(isPublicPathname("/api/v1/operations/merchandise-pos"), false);
   assert.equal(isPublicPathname("/offline.html"), true);
   assert.equal(isPublicPathname("/offline-workspace.html"), true);
   assert.equal(isPublicPathname("/icons/icon-192.png"), true);

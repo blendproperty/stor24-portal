@@ -1,3 +1,4 @@
+import { MIDPOINT_FINANCIAL_REPORTING_ROLE, validMidpointFinancialReportingScope } from "@/lib/midpoint-financial-reporting";
 import { addDays } from "date-fns";
 import { db } from "@/lib/db";
 import {
@@ -84,6 +85,17 @@ export async function POST(request: Request) {
   if (parsed.data.roleName === "Facility manager") {
     const facility = parsed.data.facilityCode && await db.facility.findUnique({ where: { organisationId_code: { organisationId: actor.user.organisationId, code: parsed.data.facilityCode } }, select: { id: true } });
     if (!facility) return Response.json({ error: { code: "FACILITY_REQUIRED", message: "Choose a valid facility for a facility manager." } }, { status: 422 });
+  }
+
+  if (parsed.data.roleName === MIDPOINT_FINANCIAL_REPORTING_ROLE) {
+    const organisationId = actor.user.organisationId;
+    const [role, facility] = await Promise.all([
+      db.role.findUnique({ where: { organisationId_name: { organisationId, name: MIDPOINT_FINANCIAL_REPORTING_ROLE } } }),
+      parsed.data.facilityCode ? db.facility.findUnique({ where: { organisationId_code: { organisationId, code: parsed.data.facilityCode } } }) : null,
+    ]);
+    if (!validMidpointFinancialReportingScope(role?.permissions, facility)) {
+      return Response.json({ error: { code: "REPORTING_SCOPE_REQUIRED", message: "Choose Store 1 - Midpoint for this reporting role." } }, { status: 422 });
+    }
   }
 
   const jobCardInvite = parsed.data.roleName === MIDPOINT_JOB_CARD_ROLE;

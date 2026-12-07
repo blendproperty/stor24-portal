@@ -26,7 +26,7 @@ const messageIncoming = z.object({
   type: z.literal('message.incoming'),
   test: z.literal(false),
   channel: stor24Channel,
-  contact: z.object({ phone: z.string().regex(/^\+[1-9]\d{7,14}$/) }),
+  contact: z.object({ name: z.unknown().optional(), phone: z.string().regex(/^\+[1-9]\d{7,14}$/) }),
   data: z.object({ message: z.object({
     channel: stor24Channel,
     direction: z.literal('incoming'),
@@ -45,5 +45,6 @@ export function readWhatChimpIncoming(value: unknown, eventId: string) {
   const ad = referral.success && message.provider_message_id && /^wamid\.[A-Za-z0-9_+/=-]{1,512}$/.test(message.provider_message_id)
     ? { adId: referral.data.ad_id, messageId: message.provider_message_id }
     : undefined;
-  return { phone: parsed.data.contact.phone, text: message.text, ad };
+  const name = z.string().trim().max(100).safeParse(parsed.data.contact.name);
+  return { phone: parsed.data.contact.phone, text: message.text, ad, ...(name.success && name.data ? { displayName: name.data } : {}) };
 }

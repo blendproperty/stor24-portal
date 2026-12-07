@@ -1,5 +1,5 @@
 import { MIDPOINT_JOB_CARD_PAGE, MIDPOINT_JOB_CARD_PERMISSION } from "./maintenance-job-policy";
-import { hasPermission } from "./permissions";
+import { hasPermission, MERCHANDISE_POS_PERMISSION } from "./permissions";
 
 export type NavigationAccess = { owner: boolean; permissions: string[] };
 // Navigation hints only. Existing page/API and facility-scope checks remain authoritative.
@@ -9,6 +9,7 @@ const rules: Record<string, string[]> = {
   "/reservations/prices": ["reservation_prices.view"],
   "/tenants": ["operations.view"], "/users": ["@owner"],
   "/leads": ["leads.view"], "/reservations": ["reservations.manage"],
+  "/leads/google-review": ["leads.manage"],
   "/marketing": ["leads.view"],
   "/identity": ["identity.review"], "/units": ["inventory.view"],
   "/invoicing": ["billing.view"], "/payments": ["payments.view"],
@@ -20,6 +21,7 @@ const rules: Record<string, string[]> = {
   "/billing/debit-orders": ["debit_orders.view"],
   "/collections": ["collections.view"], "/access": ["access.view"],
   "/operations": ["operations.view"], "/operations/move-in": ["move_in.create"], "/operations/lease-signing": ["move_in.create"],
+  "/pos/merchandise": [MERCHANDISE_POS_PERMISSION],
   "/operations/accounts": ["ledger.view"], "/transfers": ["ledger.view"],
   "/operations/payment-review": ["payments.view"],
   "/insurance": ["operations.view"], "/adjustments": ["adjustments.view"],

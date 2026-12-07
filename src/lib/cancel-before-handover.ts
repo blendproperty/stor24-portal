@@ -1,10 +1,12 @@
 import { db } from "@/lib/db";
 import { facilityWhere, type RequestScope } from "@/lib/scope";
 import type { OccupancyStatus } from "@/generated/prisma/client";
+import { hasLeadLossReason } from "./lead-loss-reason";
 
 const protectedOccupancy: OccupancyStatus[] = ["PENDING", "ACTIVE", "NOTICE_GIVEN", "TRANSFERRING"];
 
 export const cancellationMessages: Record<string, string> = {
+  LEAD_LOSS_REASON_REQUIRED: "Enter a cancellation reason. If the reason is Other, explain why.",
   NOT_FOUND: "This booking is unavailable in your permitted stores.",
   CANCEL_HANDOVER_STATE: "This signed booking no longer qualifies for cancellation before key handover. Refresh and review the booking, unit and access state.",
   CANCEL_HANDOVER_FINANCE: "Finance must clear the booking balance, pending payments, adjustments and any mandate before cancellation. Use an approved ledger correction or refund workflow as appropriate.",
@@ -12,6 +14,8 @@ export const cancellationMessages: Record<string, string> = {
 
 /** Close one signed booking and its pending allocation while retaining the signed agreement and ledger. */
 export async function cancelBeforeHandover(scope: RequestScope, reservationId: string, reason: string) {
+  reason = reason.trim();
+  if (!hasLeadLossReason(reason) || reason.length > 500) throw new Error("LEAD_LOSS_REASON_REQUIRED");
   return db.$transaction(async tx => {
     const target = await tx.reservation.findFirst({ where: { id: reservationId, facility: facilityWhere(scope), customer: { organisationId: scope.organisationId } }, select: { facilityId: true, unitId: true } });
     if (!target) throw new Error("NOT_FOUND");

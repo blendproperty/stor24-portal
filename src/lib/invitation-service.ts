@@ -1,7 +1,29 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
+import { MERCHANDISE_POS_PERMISSION } from "@/lib/permissions";
 
 const organisationSlug = "stor24";
+
+const facilityManagerPermissions = [
+  "collection_schedules.view", "collection_schedules.manage", "collection_schedules.approve", "staff_event_emails.view",
+  "staff_event_emails.manage", "staff_event_emails.approve", "reservation_prices.view", "reservation_prices.propose",
+  "reservation_prices.approve", "customer_history.export", "leads.*", "reservations.*",
+  "move_in.create", "operations.view", "operations.manage", "receipt_review.view",
+  "receipt_review.capture", "receipt_review.propose", "receipt_review.approve", "receipt_review.bank_sources",
+  "receipt_review.post", "settlements.view", "settlements.import", "settlements.manage",
+  "settlements.approve", "settlements.export", "payments.refund_prepare", "payments.refund_review",
+  "payments.refund_reserve", "payments.refund_release_review", "adjustments.view", "adjustments.request",
+  "adjustments.approve", "adjustments.record_refund", "billing.view", "billing.manage",
+  "billing.schedule.manage", "billing.documents.send", "debit_orders.view", "debit_orders.manage",
+  "debit_orders.submit", "ledger.view", "ledger.*", "payments.view",
+  "payments.manage", "payments.bank_auth_review", "payments.bank_auth_submit", "payments.bank_auth_status",
+  "payments.*", "collections.*", "collections.view", "collections.manage",
+  "collections.policy", "collections.export", "identity.review", "access.view",
+  "access.manage", "access.suspend", "access.restore", "facility.*",
+  "inventory.view", "inventory.*", "merchandise.pos", "daily_close.*", "facility_map.view",
+  "reports.view", "reports.financial", "reports.sales", "reports.collections",
+  "reports.export", "reports.schedule", "communications.view",
+];
 
 export function hashInvitationToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -29,9 +51,9 @@ export async function ensureStor24Workspace() {
     }),
     ...[
       { name: "Organisation owner", permissions: ["*"] },
-      { name: "Facility manager", permissions: ["facility.*", "reports.view", "leads.*", "reservations.*", "move_in.create", "operations.view", "operations.manage", "inventory.view", "inventory.*", "facility_map.view", "reservation_prices.view", "reservation_prices.propose", "billing.view", "billing.schedule.manage", "billing.documents.send", "ledger.view", "reports.financial", "reports.sales", "reports.collections", "reports.export", "communications.view", "payments.view", "payments.manage", "collections.*", "collections.view", "collections.manage", "collections.policy", "collections.export"] },
+      { name: "Facility manager", permissions: facilityManagerPermissions },
       { name: "Sales / leasing", permissions: ["leads.*", "reservations.*", "move_in.create", "operations.view", "facility_map.view", "phone.view", "reports.sales", "communications.view"] },
-      { name: "Customer service operator", permissions: ["leads.*", "reservations.*", "move_in.create", "operations.view", "operations.manage", "facility_map.view", "phone.view", "communications.view", "customer_history.export", "reservation_prices.view", "reservation_prices.propose"] },
+      { name: "Customer service operator", permissions: ["leads.*", "reservations.*", "move_in.create", "operations.view", "operations.manage", "facility_map.view", "phone.view", "communications.view", "customer_history.export", "reservation_prices.view", "reservation_prices.propose", MERCHANDISE_POS_PERMISSION] },
       { name: "Collections", permissions: ["collections.*", "access.suspend", "access.restore", "reports.collections", "communications.view"] },
       { name: "Finance", permissions: ["ledger.*", "payments.*", "daily_close.*", "configuration.view", "reports.view", "reports.financial", "reports.export", "reports.schedule", "integrations.view"] },
       { name: "Auditor / read only", permissions: ["*.view", "reports.financial", "reports.export"] },

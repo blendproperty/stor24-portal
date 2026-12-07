@@ -36,6 +36,7 @@ export async function userRemovalDependencies(tx: Prisma.TransactionClient, user
     Prisma.sql`SELECT 'ChargeDefinition data' AS "type" WHERE EXISTS (SELECT 1 FROM "ChargeDefinition" WHERE position(${userId} in "config"::text) > 0)`,
     Prisma.sql`SELECT 'DiscountPlan data' AS "type" WHERE EXISTS (SELECT 1 FROM "DiscountPlan" WHERE position(${userId} in "rules"::text) > 0)`,
     Prisma.sql`SELECT 'TenantMerchandiseRequest data' AS "type" WHERE EXISTS (SELECT 1 FROM "TenantMerchandiseRequest" WHERE position(${userId} in "items"::text) > 0)`,
+    Prisma.sql`SELECT 'MerchandisePosSale data' AS "type" WHERE EXISTS (SELECT 1 FROM "MerchandisePosSale" WHERE position(${userId} in "items"::text) > 0)`,
     Prisma.sql`SELECT 'ReservationPackage data' AS "type" WHERE EXISTS (SELECT 1 FROM "ReservationPackage" WHERE position(${userId} in "itemsSnapshot"::text) > 0)`,
     Prisma.sql`SELECT 'DailyClose data' AS "type" WHERE EXISTS (SELECT 1 FROM "DailyClose" WHERE position(${userId} in "checks"::text) > 0)`,
     Prisma.sql`SELECT 'ReportSchedule data' AS "type" WHERE EXISTS (SELECT 1 FROM "ReportSchedule" WHERE position(${userId} in "parameters"::text) > 0)`,
@@ -80,6 +81,7 @@ export async function userRemovalDependencies(tx: Prisma.TransactionClient, user
     tx.unitNote.findFirst({ where: { authorId: userId }, select: { id: true } }),
     tx.maintenanceRequest.findFirst({ where: { assignedToId: userId }, select: { id: true } }),
     tx.stockMovement.findFirst({ where: { createdById: userId }, select: { id: true } }),
+    tx.merchandisePosSale.findFirst({ where: { operatorId: userId }, select: { id: true } }),
     tx.dailyClose.findFirst({ where: { closedById: userId }, select: { id: true } }),
     tx.savedReport.findFirst({ where: { ownerId: userId }, select: { id: true } }),
     tx.reportHistoryImport.findFirst({ where: { importedById: userId }, select: { id: true } }),
@@ -98,6 +100,6 @@ export async function userRemovalDependencies(tx: Prisma.TransactionClient, user
     tx.priceApprovalChallenge.findFirst({ where: { OR: [{ requestedById: userId }, { approverId: userId }] }, select: { id: true } }),
     tx.hikCentralFaceHandoff.findFirst({ where: { issuedById: userId }, select: { id: true } }),
   ]);
-  const names = ["Business audit event", "Lead", "ReservationPriceAmendment", "BiometricEnrollment", "IntegrationIdentityLink", "HikCentralAccessApproval", "HikCentralAccessLock", "AccessDecision", "InsuranceEnrollment", "FacialPhotoSubmission", "LegacyAccessPhoto", "AdditionalAccessPerson", "AdditionalPhotoHandoff", "LegacyPhotoHandoff", "CollectionCase", "CollectionActivity", "CollectionPromise", "ReceiptReallocation", "FinancialAdjustment", "DebitOrderRun", "LedgerEntry", "SettlementStatement", "SettlementLine", "SettlementBankImport", "SettlementBalanceObservation", "Task", "StaffOperationalAcknowledgement", "ArrivalHandover", "UnitNote", "MaintenanceRequest", "StockMovement", "DailyClose", "SavedReport", "ReportHistoryImport", "ReportRun", "IdentityDocument", "MoveInTrainingControl", "MoveInTrainingRun", "FacialPhotoControl", "MarketingActivity", "WalkInVisit", "CustomerNote", "UnidentifiedReceiptIntake", "UnidentifiedReceiptMatchProposal", "ReceiptBankSourceProfile", "ReceiptImportPosting", "PriceApprovalChallenge", "HikCentralFaceHandoff"];
+  const names = ["Business audit event", "Lead", "ReservationPriceAmendment", "BiometricEnrollment", "IntegrationIdentityLink", "HikCentralAccessApproval", "HikCentralAccessLock", "AccessDecision", "InsuranceEnrollment", "FacialPhotoSubmission", "LegacyAccessPhoto", "AdditionalAccessPerson", "AdditionalPhotoHandoff", "LegacyPhotoHandoff", "CollectionCase", "CollectionActivity", "CollectionPromise", "ReceiptReallocation", "FinancialAdjustment", "DebitOrderRun", "LedgerEntry", "SettlementStatement", "SettlementLine", "SettlementBankImport", "SettlementBalanceObservation", "Task", "StaffOperationalAcknowledgement", "ArrivalHandover", "UnitNote", "MaintenanceRequest", "StockMovement", "MerchandisePosSale", "DailyClose", "SavedReport", "ReportHistoryImport", "ReportRun", "IdentityDocument", "MoveInTrainingControl", "MoveInTrainingRun", "FacialPhotoControl", "MarketingActivity", "WalkInVisit", "CustomerNote", "UnidentifiedReceiptIntake", "UnidentifiedReceiptMatchProposal", "ReceiptBankSourceProfile", "ReceiptImportPosting", "PriceApprovalChallenge", "HikCentralFaceHandoff"];
   return [...names.filter((_, index) => matches[index] !== null), ...jsonMatches.map(match => match.type)];
 }

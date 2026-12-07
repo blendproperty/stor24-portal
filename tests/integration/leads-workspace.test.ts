@@ -1,3 +1,4 @@
+import { marketingWorkspace } from "../../src/lib/marketing-service";
 import { cancelTestLeads } from '../../src/lib/bulk-lead-cancel-service';
 import test from 'node:test';import assert from 'node:assert/strict';import{randomUUID}from'node:crypto';import{db}from'../../src/lib/db';import{createManualLead}from'../../src/lib/manual-lead-service';import{updateLead,leadsWorkspace}from'../../src/lib/leads-workspace-service';import{releaseLeadBookingStage}from'../../src/lib/lead-booking-stage';import{createPublicLead}from'../../src/lib/public-lead-service';
 const enabled=process.env.LEADS_DB_TEST==='isolated-ci';
@@ -9,6 +10,8 @@ test('lead updates are scoped, concurrent-safe, auditable and cannot fabricate a
  const attribution={version:1 as const,consent:'granted' as const,landingPage:'/business-storage',conversionPage:'/book',pages:['/business-storage','/contact'],source:'google' as const,medium:'cpc' as const};
  const quote=await createPublicLead({firstName:'Fixture',lastName:'Visitor',email:`visitor-${key}@example.invalid`,phone:'+27000000000',facilitySlug:`fixture-${key}`,attribution,enquiryLocation:{city:"Pretoria",postalCode:"0081"}},'fixture-ip-hash');
  const attributed=(await leadsWorkspace(scope)).leads.find(l=>l.id===quote.id);assert.deepEqual(attributed?.attribution,attribution);assert.equal(attributed?.enquiryLocation?.postalCode,"0081");assert.equal(attributed?.enquiryLocation?.source,"PUBLIC_SELF_REPORTED");assert.equal(await db.reservation.count({where:{leadId:quote.id}}),0);
+ await db.auditEvent.create({data:{organisationId:org.id,facilityId:f.id,entityType:"Lead",entityId:lead.id,action:"lead.source.corrected",after:{source:"Google Ads form",originalSubmissionDate:"2026-11-24"}}});
+ assert.equal((await leadsWorkspace(scope)).leads.find(row=>row.id===lead.id)?.originalSubmissionDate,"2026-11-24");
  assert.equal((await leadsWorkspace(scope)).leads.length,2);assert.equal((await leadsWorkspace({...scope,facilityIds:[]})).leads.length,0);
  const captureInput={facilityId:f.id,source:"Other" as const,enquiryLocation:{city:"Johannesburg",province:"Gauteng",postalCode:"2001"},sourceDetail:"School newsletter",firstName:"Manual",lastName:"Customer",phone:"+27000000000",submissionId:randomUUID()};
  const captures=await Promise.all([createManualLead(scope,captureInput),createManualLead(scope,captureInput)]);assert.equal(captures[0].id,captures[1].id);
@@ -54,6 +57,14 @@ test('lead updates are scoped, concurrent-safe, auditable and cannot fabricate a
  const cleared=await db.lead.findUniqueOrThrow({where:{id:lead.id}});assert.equal(cleared.expectedMoveIn,null);assert.equal(cleared.nextActionAt,null);assert.ok(!(await leadsWorkspace(scope,true)).leads.some(l=>l.id===lead.id));
  await assert.rejects(updateLead(scope,lead.id,{...input,updatedAt:cleared.updatedAt.toISOString(),stage:'LOST'}),/LEAD_LOSS_REASON_REQUIRED/);
  await updateLead(scope,lead.id,{...input,updatedAt:cleared.updatedAt.toISOString(),stage:'LOST',lossReason:'Price too high'});const lost=await db.lead.findUniqueOrThrow({where:{id:lead.id}});assert.equal(lost.lossReason,'Price too high');assert.equal(((await db.auditEvent.findFirstOrThrow({where:{entityId:lead.id,action:'lead.updated'},orderBy:{occurredAt:'desc'}})).after as {lossReason:string}).lossReason,'Price too high');assert.equal((await leadsWorkspace(scope)).leads.find(l=>l.id===lead.id)?.lossReason,'Price too high');assert.ok(!(await leadsWorkspace(scope,true)).leads.some(l=>l.id===lead.id));
+ const reviseLost = {...input, updatedAt:lost.updatedAt.toISOString(), stage:'LOST' as const};
+ for (const lossReason of [null, '   ', 'Other: ', 'Reason not recorded']) {
+   await assert.rejects(updateLead(scope,lead.id,{...reviseLost,lossReason}),/LEAD_LOSS_REASON_REQUIRED/);
+ }
+ await updateLead(scope,lead.id,{...reviseLost,lossReason:'Other: Storage request was withdrawn'});
+ assert.equal((await db.lead.findUniqueOrThrow({where:{id:lead.id}})).lossReason,'Other: Storage request was withdrawn');
+ const historical = await db.lead.create({data:{facilityId:f.id,stage:'LOST',source:'Phone'}});
+ await assert.rejects(updateLead(scope,historical.id,{...reviseLost,updatedAt:historical.updatedAt.toISOString()}),/LEAD_LOSS_REASON_REQUIRED/);
  // Bulk cancellation is scoped, versioned and atomic, and preserves customers and notes.
  const a=await db.lead.create({data:{facilityId:f.id,source:'Synthetic test A',notes:'Keep requirements',nextActionAt:new Date()}});
  const b=await db.lead.create({data:{facilityId:f.id,source:'Synthetic test B'}});
@@ -77,11 +88,17 @@ test('lead updates are scoped, concurrent-safe, auditable and cannot fabricate a
  try{await assert.rejects(cancelTestLeads(scope,selection));for(const l of [a,b])assert.equal((await db.lead.findUniqueOrThrow({where:{id:l.id}})).stage,'NEW');assert.equal(await db.auditEvent.count({where:{entityId:{in:[a.id,b.id]},action:'lead.test_cancelled'}}),0);}finally{await db.$executeRawUnsafe(`ALTER TABLE "AuditEvent" DROP CONSTRAINT "${bulkConstraint}"`);}
  const cancellations=await Promise.allSettled([cancelTestLeads(scope,selection),cancelTestLeads(scope,{...selection,leads:[...selection.leads].reverse()})]);
  assert.equal(cancellations.filter(r=>r.status==='fulfilled').length,1);assert.equal(cancellations.filter(r=>r.status==='rejected').length,1);
- for(const l of [a,b]){const savedTest=await db.lead.findUniqueOrThrow({where:{id:l.id}});assert.equal(savedTest.stage,'LOST');assert.equal(savedTest.nextActionAt,null);assert.equal(savedTest.notes,l.notes);assert.equal(savedTest.customerId,l.customerId);const receipt=await db.auditEvent.findFirstOrThrow({where:{entityId:l.id,action:'lead.test_cancelled'}});assert.equal(receipt.actorId,user.id);assert.equal((receipt.after as {reason:string}).reason,'TEST_ENQUIRY');}
+ for(const l of [a,b]){const savedTest=await db.lead.findUniqueOrThrow({where:{id:l.id}});assert.equal(savedTest.stage,'LOST');assert.equal(savedTest.lossReason,'Test enquiry');assert.equal(savedTest.nextActionAt,null);assert.equal(savedTest.notes,l.notes);assert.equal(savedTest.customerId,l.customerId);const receipt=await db.auditEvent.findFirstOrThrow({where:{entityId:l.id,action:'lead.test_cancelled'}});assert.equal(receipt.actorId,user.id);assert.equal((receipt.after as {reason:string}).reason,'TEST_ENQUIRY');}
  assert.equal(await db.auditEvent.count({where:{entityId:{in:[a.id,b.id]},action:'lead.test_cancelled'}}),2);
  assert.equal((await db.lead.findUniqueOrThrow({where:{id:untouched.id}})).stage,'NEW');
  await assert.rejects(cancelTestLeads(scope,selection),/CONFLICT/);
 
+ const duplicate=await db.lead.create({data:{facilityId:f.id,stage:'LOST',source:'Phone',lossReason:'Duplicate enquiry: retained original'}});
+ const marketing=await marketingWorkspace(scope);
+ assert.equal(marketing.count,marketing.leads.length);
+ assert.ok(marketing.leads.some(row=>row.id===historical.id));
+ assert.ok(marketing.leads.some(row=>row.id===lead.id));
+ for (const excluded of [a,b,duplicate]) assert.ok(!marketing.leads.some(row=>row.id===excluded.id));
  const deletion={confirmed:true as const,operation:"delete" as const,leads:await Promise.all([a,b].map(async l=>{const row=await db.lead.findUniqueOrThrow({where:{id:l.id}});return{id:row.id,updatedAt:row.updatedAt.toISOString()};}))};
  await assert.rejects(cancelTestLeads({...scope,facilityIds:[]},deletion),/NOT_FOUND/);
  await assert.rejects(cancelTestLeads(scope,{...deletion,leads:[{id:untouched.id,updatedAt:untouched.updatedAt.toISOString()}]}),/CONFLICT/);

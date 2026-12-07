@@ -8,7 +8,7 @@ export function CancelBeforeHandoverForm({ reservationId }: { reservationId: str
     async (_previous: { error: string } | undefined, data: FormData) => cancelBeforeHandoverAction(data),
     undefined,
   );
-  return <details className="panel panel-spacious">
+  return <details className="panel panel-spacious" data-guide="cancel-before-handover">
     <summary>Cancel before key handover</summary>
     <p>This closes the booking and clears its unit allocation. The signed agreement and ledger remain in history. Finance must resolve any outstanding balance or payment first.</p>
     <form action={submit} className="move-in-form">

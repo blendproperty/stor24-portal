@@ -4,10 +4,10 @@ import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-const pdf = await readFile('private/staff-training/stor24-staff-handbook-2026-10-15.pdf');
+const pdf = await readFile('private/staff-training/stor24-staff-handbook-2026-12-07.pdf');
 const facilities = {
-  'facilities-guide': { label: 'Facilities manager guide PDF', filename: 'STOR24-Facilities-Manager-Guide-2026-11-26.pdf' },
-  'facilities-training': { label: 'Facilities training PDF', filename: 'STOR24-Facilities-Manager-Training-2026-11-26.pdf' },
+  'facilities-guide': { label: 'Facilities manager guide PDF', filename: 'STOR24-Facilities-Manager-Guide-2026-12-07.pdf' },
+  'facilities-training': { label: 'Facilities training PDF', filename: 'STOR24-Facilities-Manager-Training-2026-12-07.pdf' },
 };
 for (const document of Object.values(facilities)) document.bytes = await readFile(`private/staff-training/${document.filename}`);
 const css = (await readFile('src/app/globals.css', 'utf8') + '\n' + await readFile('src/styles/stor24-brand.css', 'utf8')).replace('@import "tailwindcss";', '');
@@ -33,7 +33,7 @@ try {
       if (mode === 'html') return route.fulfill({ contentType: 'text/html', body: '<html>Sign in</html>' });
       if (mode === 'empty') return route.fulfill({ contentType: 'application/pdf', body: '' });
       if (mode === 'invalid') return route.fulfill({ contentType: 'application/pdf', body: 'not a PDF' });
-      return route.fulfill({ contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="STOR24-staff-handbook-2026-10-15.pdf"', 'cache-control': 'private, no-store' }, body: pdf });
+      return route.fulfill({ contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="STOR24-staff-handbook-2026-12-07.pdf"', 'cache-control': 'private, no-store' }, body: pdf });
     });
     const origin = `http://127.0.0.1:${server.address().port}/`;
     await page.goto(origin);
@@ -50,7 +50,7 @@ try {
     await expect.poll(() => requests).toBe(before + 1);
     const download = page.waitForEvent('download'); release();
     const file = await download;
-    assert.equal(file.suggestedFilename(), 'STOR24-staff-handbook-2026-10-15.pdf');
+    assert.equal(file.suggestedFilename(), 'STOR24-staff-handbook-2026-12-07.pdf');
     assert.equal(createHash('sha256').update(await readFile(await file.path())).digest('hex'), createHash('sha256').update(pdf).digest('hex'));
     await expect(page.getByRole('alert')).toHaveCount(0);
     assert.equal(page.url(), origin);

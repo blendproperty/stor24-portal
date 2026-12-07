@@ -15,9 +15,14 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Node loads ExcelJS for server exports without bundling its optional S3 reader.
+  serverExternalPackages: ["exceljs"],
   // Two 6 MiB ID pages plus multipart overhead; the route also enforces its own streamed cap.
   experimental: { proxyClientMaxBodySize: "13mb" },
   poweredByHeader: false,
+  async redirects() {
+    return [{ source: "/operations/merchandise/pos", destination: "/pos/merchandise", permanent: false }];
+  },
   async headers() {
     return [
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },

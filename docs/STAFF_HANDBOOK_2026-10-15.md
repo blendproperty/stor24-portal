@@ -3,15 +3,43 @@ Store operations handbook
 
 For Faeez, covering staff and the incoming store manager
 
-15 October 2026 · Staff edition
+7 December 2026 · Staff edition
 
 Find the customer. Read the history. Confirm the next action.
 
-This booklet covers customer history and downloads, follow-ups and arrivals, payment review, governed receipt corrections and booking quotes, enquiry origin and Counter workflows. Use the live system's current permission and readiness checks. Printed pages never override a hold or approval.
+Start with the December workflow update, then use the detailed sections for customer history, follow-ups, finance evidence and Counter workflows. Use the live system's current permission and readiness checks. Printed pages never override a hold or approval.
 
 Portal: https://portal.stor24.co.za
 
 Keep the acceptance pages at the back. Record actual results one item at a time; a printed guide or automated check is not staff acceptance.
+
+## December update · Lead to Lease
+
+1. Open **Lead to Lease**, select your store and review the **Priority score** beside Stage. Use **Filter priority** to focus the list and **Reset filters** to return to the complete worklist.
+
+2. **Hot** is red (75–100), **Warm** amber (45–74) and **Cold** blue (lower scores when timing and contact details are recorded). **Qualify** is purple for lower-scoring enquiries with timing or contact still to confirm. **Needs details** is grey when there are no usable points. Booked, closed or excluded records may show no score.
+
+3. Expand a score to see the enquiry route and acquisition source, timing, sales progress, storage needs, contact and age. Recheck customer details and availability. Save the owner, next action and follow-up date in South Africa time.
+
+4. Record the reason when setting an enquiry to **Lost**. Keep the original enquiry and its source history. If a Google Ads job enquiry is held for review, confirm that it really concerns storage before releasing it to the sales queue.
+
+## December update · Counter, signed agreements and Move In
+
+1. Open **Operations → Walk-in tablet**. Scan the visit QR in STOR24 Counter or enter its eight-character code. The customer completes the visit; clear the tablet when finished and reopen the exact saved booking from the staff workspace.
+
+2. A signed booking opens **Move-in checks** or its signed lease card. Open **View signed agreement**. For a customer who signed on paper, use **Upload signed paper agreement**, including every signed page in one PDF. For an eligible existing draft, upload to that same lease.
+
+3. Check the agreed date, verified payment, original ID and photo. Use the approved photo from the same Counter visit when linked. An authorised operator reviews and sends it to HikCentral. Physical reader access requires its own check.
+
+4. Confirm key handover only when the keys physically change hands. For practice use **Test this booking** on an eligible booking, or **Start training** for a separate demo.
+
+## December update · Exceptions and counter sales
+
+**Cancellation:** Use Reservations for an unsigned hold. For an eligible signed booking, open **Cancel before key handover** in Move In. Check the exact booking, give the reason and confirm keys were never handed over. Recheck the reservation and actual unit availability. The agreement and ledger are retained. Finance must resolve payments, mandates, balances or adjustments when blocked.
+
+**Invoice requests:** After recording a verified account payment, **Review invoices to email** opens the account’s saved invoices. Select the exact PDF and recipient and confirm the customer’s written request before sending. Keep the production billing hold in place.
+
+**Merchandise:** Open **Merchandise POS** and select the permitted store and linked unit. Review the basket and approved card-terminal evidence before saving. Verify the receipt and stock. Route pricing, stock, tender or return exceptions to the responsible staff member.
 
 ## 01 · Your role and daily routine
 

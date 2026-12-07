@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookieName, verifySessionToken } from "@/lib/session";
 import { canVisit } from "@/lib/navigation-access";
+import { scopedRolePermissions } from "@/lib/permissions";
 import { jobCardManagerRouteAllowed, MIDPOINT_JOB_CARD_PAGE, MIDPOINT_JOB_CARD_PERMISSION, MIDPOINT_JOB_CARD_ROLE } from "@/lib/maintenance-job-policy";
 import { db } from "@/lib/db";
 import { pageSecurityHeaders } from "@/lib/content-security-policy";
@@ -12,6 +13,7 @@ export function isPublicPathname(pathname: string) {
   // Exact customer quote routes require approved booking evidence and fresh OTP
   // in their handler; no surrounding reservation/staff routes are exempted.
   if (pathname === "/booking-price-review" || pathname === "/my/booking-price-review" || pathname === "/api/booking-price-review") return true;
+  if (pathname === "/merchandise-pos.webmanifest") return true;
   if (pathname === "/privacy" || pathname === "/paia") return true;
   // Static instructions contain no business data and must load after session expiry.
   if (pathname === "/offline-guided-help.js" || pathname === "/offline-guided-help.css" || pathname === "/offline-recovery.js") return true;
@@ -31,10 +33,11 @@ export function isPublicPathname(pathname: string) {
   if (pathname === "/api/integrations/whatchimp/social") return true;
   // The website receiver authenticates WhatChimp's signature on the raw request.
   if (pathname === "/api/integrations/whatchimp/website-incoming") return true;
+  if (pathname === "/api/integrations/google-ads/lead" || pathname === "/api/integrations/meta/lead") return true;
   // Tenant APIs enforce separate tenant sessions; never accept the staff cookie as tenant authentication.
   if (pathname === "/my" || /^\/my\/orders\/[A-Za-z0-9_-]+$/.test(pathname) || pathname.startsWith("/api/tenant/")) return true;
   // The capture page/API validate a single-use token and reject an active staff session.
-  if (/^\/access\/capture\/[A-Za-z0-9_-]{43}$/.test(pathname) || pathname === "/api/access/capture") return true;
+  if (pathname === "/access/capture/email" || /^\/access\/capture\/[A-Za-z0-9_-]{43}$/.test(pathname) || pathname === "/api/access/capture") return true;
   return publicPagePrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix)) ||
     publicApiPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
 }
@@ -75,7 +78,7 @@ async function authorize(request: NextRequest, next: () => NextResponse) {
   }
   if (!pathname.startsWith("/api/") && user && !canVisit(pathname, {
     owner: user.roleAssignments.some(a => a.facilityId === null && a.role.name === "Organisation owner"),
-    permissions: user.roleAssignments.flatMap(a => a.role.permissions),
+    permissions: user.roleAssignments.flatMap(scopedRolePermissions),
   })) return NextResponse.redirect(new URL("/access-restricted", request.url));
   return next();
 }

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readPaperAgreement, signedStaffAgreement } from "@/lib/paper-agreement";
 import { db } from "@/lib/db";
 import { facilityWhere, type RequestScope } from "@/lib/scope";
 import { requireOperationalUnit } from "@/lib/floor-availability-service";
@@ -23,7 +24,7 @@ async function checks(database:Database,scope:RequestScope,id:string) {
   const handover=await database.auditEvent.findFirst({where:{organisationId:scope.organisationId,facilityId:tenancy.facilityId,entityType:"Tenancy",entityId:id,action:"tenancy.key_handover_confirmed"}});
   const blockers:string[]=[];
   if(tenancy.account.customerId!==tenancy.customerId)blockers.push("The account owner needs reconciliation.");
-  const docs=tenancy.documents.filter(d=>d.status==="SIGNED"&&d.signedAt&&d.provider==="BLENDSIGN"&&d.externalId);
+  const docs=tenancy.documents.filter(signedStaffAgreement);
   if(docs.length!==1)blockers.push("The original signed agreement needs review.");
   const payment=await legacyPaymentEvidence(database,tenancy.accountId);
   if(!payment.ready)blockers.push("The saved initial charge and verified payment need reconciliation.");
@@ -49,18 +50,24 @@ export async function legacySignedArtifactHash(envelopeId:string) {
   try {for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>20*1024*1024){await reader.cancel();throw Error("MOVE_IN_DOCUMENT_REVIEW");}chunks.push(part.value);}const pdf=Buffer.concat(chunks);try {if(pdf.subarray(0,5).toString()!=="%PDF-")throw Error("MOVE_IN_DOCUMENT_REVIEW");return createHash("sha256").update(pdf).digest("hex");} finally {pdf.fill(0);}}
   finally {chunks.forEach(c=>c.fill(0));}
 }
+export async function staffAgreementArtifactHash(document: { id: string; provider: string | null; sha256: string | null; externalId: string | null }) {
+  if (document.provider === "PAPER") return (await readPaperAgreement(document.id, document.sha256)).sha256;
+  if (!document.externalId) throw Error("MOVE_IN_DOCUMENT_REVIEW");
+  return legacySignedArtifactHash(document.externalId);
+}
+
 /** Caller verifies move_in.create and physically checks the customer and keys. */
 export async function confirmLegacyHandover(scope:RequestScope,id:string,identityAndKeysConfirmed:boolean,selectedLeadId?:string) {
   if(!identityAndKeysConfirmed)throw Error("MOVE_IN_NOT_READY");
   const initial=await checks(db,scope,id);if(initial.handover)return {tenancyId:id,idempotent:true};
-  if(!initial.ready||!initial.document?.externalId||initial.tenancy.occupancies.length!==1)throw Error("MOVE_IN_NOT_READY");
-  const artifactHash=await legacySignedArtifactHash(initial.document.externalId);
+  if(!initial.ready||!initial.document||initial.tenancy.occupancies.length!==1)throw Error("MOVE_IN_NOT_READY");
+  const artifactHash=await staffAgreementArtifactHash(initial.document);
   const completed = await db.$transaction(async tx=>{
     await requireOperationalUnit(tx,initial.tenancy.facilityId,initial.tenancy.occupancies[0].unitId);
     await tx.$queryRaw`SELECT "id" FROM "Tenancy" WHERE "id" = ${id} FOR UPDATE`;
     await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "id" = ${initial.tenancy.accountId} FOR UPDATE`;
     const state=await checks(tx,scope,id);if(state.handover)return {tenancyId:id,idempotent:true};
-    if(!state.ready||state.document?.id!==initial.document!.id||state.document.externalId!==initial.document!.externalId||state.tenancy.occupancies[0]?.id!==initial.tenancy.occupancies[0].id)throw Error("MOVE_IN_NOT_READY");
+    if(!state.ready||state.document?.id!==initial.document!.id||state.document.externalId!==initial.document!.externalId||state.document.sha256!==initial.document!.sha256||state.tenancy.occupancies[0]?.id!==initial.tenancy.occupancies[0].id)throw Error("MOVE_IN_NOT_READY");
     const occupancy=state.tenancy.occupancies[0];
     const competing=await tx.occupancy.count({where:{unitId:occupancy.unitId,id:{not:occupancy.id},status:{in:["PENDING","ACTIVE","NOTICE_GIVEN","TRANSFERRING"]}}});
     const holds=await tx.reservation.count({where:{unitId:occupancy.unitId,status:"ACTIVE",id:{not:state.tenancy.reservation?.id??""}}});

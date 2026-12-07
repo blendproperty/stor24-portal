@@ -25,6 +25,7 @@ export const publicReservationSchema = z.object({
   journey: z.enum(["RENTAL", "VIEWING"]).default("RENTAL"),
   viewingAt: z.coerce.date().optional(),
   privacyNoticeVersion: z.string().trim().max(80).optional(),
+  whatsappBookingReminder: z.literal(true).optional(),
   communicationConsent: z.object({
     email: z.boolean().default(false),
     sms: z.boolean().default(false),

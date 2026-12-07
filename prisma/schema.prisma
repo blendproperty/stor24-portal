@@ -201,6 +201,7 @@ enum AccessDecisionState {
 }
 
 model Organisation {
+  merchandisePosSales MerchandisePosSale[]
   priceApprovalChallenges PriceApprovalChallenge[]
   receiptBankSources ReceiptBankSourceProfile[]
   receiptImportPostings ReceiptImportPosting[]
@@ -270,6 +271,7 @@ model UserInvitation {
 }
 
 model Facility {
+  merchandisePosSales MerchandisePosSale[]
   priceApprovalChallenges PriceApprovalChallenge[]
   receiptImportPostings ReceiptImportPosting[]
   staffOperationalAcknowledgements StaffOperationalAcknowledgement[]
@@ -362,6 +364,7 @@ model Unit {
   maintenanceRequests MaintenanceRequest[]
   scheduledTasks      Task[]
   mapElements         MapElement[]
+  merchandisePosSales MerchandisePosSale[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -539,6 +542,8 @@ model Reservation {
   verificationExpiresAt DateTime?
   verificationAttempts Int             @default(0)
   contactVerifiedAt  DateTime?
+  whatsappReminderConsentAt DateTime?
+  whatsappReminderClaimedAt DateTime?
   convertedTenancyId String?           @unique
   convertedTenancy   Tenancy?          @relation(fields: [convertedTenancyId], references: [id])
   publicPaymentSessions PublicPaymentSession[]
@@ -1448,7 +1453,16 @@ model SettlementBalanceObservation {
   @@index([organisationId, createdAt])
 }
 
+model DocumentPdf {
+  documentId    String   @id
+  document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  bytes         Bytes
+  sha256        String
+  bankingSha256 String?
+}
+
 model Document {
+  pdf             DocumentPdf?
   scheduledBillingCharges ScheduledBillingCharge[]
   receiptImportPosting ReceiptImportPosting?
   receiptReallocationSource ReceiptReallocation? @relation("ReceiptReallocationSourceDocument")
@@ -1482,6 +1496,7 @@ model Document {
 }
 
 model User {
+  merchandisePosSales MerchandisePosSale[]
   requestedPriceApprovals PriceApprovalChallenge[] @relation("PriceRequester")
   authorisedPriceApprovals PriceApprovalChallenge[] @relation("PriceApprover")
   staffOperationalAcknowledgements StaffOperationalAcknowledgement[]
@@ -1838,6 +1853,28 @@ model TenantMerchandiseRequest {
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, unitKey, createdAt])
+}
+
+model MerchandisePosSale {
+  id                String       @id @default(cuid())
+  organisationId    String
+  organisation      Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  facilityId        String
+  facility          Facility     @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  unitId            String?
+  unit              Unit?        @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  unitNumber        String?
+  operatorId        String
+  operator          User         @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  terminalReference String
+  fingerprint       String
+  total             Decimal      @db.Decimal(14, 2)
+  items             Json
+  createdAt         DateTime     @default(now())
+
+  @@unique([facilityId, terminalReference])
+  @@index([organisationId, facilityId, createdAt])
+  @@index([unitId])
 }
 
 model MerchandiseOrder {

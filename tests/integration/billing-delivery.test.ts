@@ -28,6 +28,7 @@ test("isolated PostgreSQL billing delivery claim", async t => {
     const key = randomUUID();
     const org = await db.organisation.create({ data: { name: "Delivery CI", slug: key } });
     const facility = await db.facility.create({ data: { organisationId: org.id, code: key, name: "Synthetic" } });
+     await db.configurationProfile.create({ data: { organisationId: org.id, facilityId: facility.id, domain: "BANKING_ACCOUNTING", name: "Default", status: "READY", config: { banking: { bankName: "Synthetic Bank", accountName: "Synthetic", accountNumber: "TEST", branchCode: "000000" }, issuer: { companyName: "Synthetic Issuer", registrationNumber: "2026/123456/07", vatNumber: "", addressLines: ["1 Test Street"] } } } });
     const user = await db.user.create({ data: { organisationId: org.id, email: `${key}@example.invalid`, name: "Synthetic" } });
     const customer = await db.customer.create({ data: { organisationId: org.id, email: `${key}@example.invalid`, firstName: "Synthetic" } });
     const account = await db.account.create({ data: { customerId: customer.id, accountNumber: key, balance: 115 } });

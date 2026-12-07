@@ -1,20 +1,6 @@
 /**
- * Reads the org/facility-level details a billing document needs for its
- * header/footer (company name, address, registration & VAT numbers,
- * banking details) from `ConfigurationProfile` — the same model and the
- * same lookup shape already used for BlendSign lease documents in
- * src/lib/blendsign-lease-service.ts (`domain: "STORE_INFORMATION"`,
- * `name: "Default"`, `status: "READY"`), not a new model. `BANKING_ACCOUNTING`
- * is a second, separate domain already defined in the configurationSchema
- * enum (src/lib/validators.ts) — presumed to hold banking details, but
- * nothing in this codebase populates or reads it yet, so this file is
- * deliberately defensive: every field is optional, and an empty/missing
- * profile renders a document with no footer banking block rather than
- * throwing. Confirm the actual config shape (key names inside `config`)
- * against whatever's entered once someone populates these profiles for
- * real — the field names read below (companyName, registrationNumber,
- * vatNumber, address, bank/accountName/accountNumber/branchCode/swift) are
- * a reasonable guess at a shape, not a verified contract.
+ * Uses the facility's ready Default store and banking profiles. A missing or
+ * incomplete banking profile permits invoice preparation but blocks delivery.
  */
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
@@ -45,20 +31,25 @@ function asStringArray(value: unknown): string[] | undefined {
   return lines.length ? lines : undefined;
 }
 
-export async function getBillingDocumentCompanyDetails(organisationId: string, facilityId: string | null, client: Prisma.TransactionClient = db): Promise<BillingDocumentCompanyDetails> {
+export async function getBillingDocumentCompanyDetails(organisationId: string, facilityId: string | null, client: Prisma.TransactionClient = db, forInvoice = true): Promise<BillingDocumentCompanyDetails> {
   const [storeInfo, banking] = await Promise.all([
     client.configurationProfile.findFirst({ where: { organisationId, facilityId, domain: "STORE_INFORMATION", name: "Default", status: "READY" }, select: { config: true } }),
     client.configurationProfile.findFirst({ where: { organisationId, facilityId, domain: "BANKING_ACCOUNTING", name: "Default", status: "READY" }, select: { config: true } }),
   ]);
   const store = asRecord(storeInfo?.config);
   const bank = asRecord(banking?.config);
-  const bankDetails = asRecord(bank.banking ?? bank);
+  const issuer = asRecord(bank.issuer);
+  const companyName = asString(issuer.companyName);
+  const registrationNumber = asString(issuer.registrationNumber);
+  const addressLines = asStringArray(issuer.addressLines);
+  const verifiedIssuer = forInvoice && companyName && registrationNumber && addressLines;
+  const bankDetails = asRecord(verifiedIssuer || !forInvoice ? bank.banking ?? bank : undefined);
 
   return {
-    companyName: asString(store.companyName) ?? asString(store.name),
-    registrationNumber: asString(store.registrationNumber),
-    vatNumber: asString(store.vatNumber),
-    addressLines: asStringArray(store.addressLines) ?? asStringArray(store.address),
+    companyName: verifiedIssuer ? companyName : forInvoice ? undefined : asString(store.companyName) ?? asString(store.legalName) ?? asString(store.dbaName) ?? asString(store.name),
+    registrationNumber: verifiedIssuer ? registrationNumber : forInvoice ? undefined : asString(store.registrationNumber),
+    vatNumber: verifiedIssuer ? asString(issuer.vatNumber) : forInvoice ? undefined : asString(store.vatNumber) ?? asString(store.taxNumber),
+    addressLines: verifiedIssuer ? addressLines : forInvoice ? undefined : asStringArray(store.addressLines) ?? asStringArray(store.address) ?? [store.address1, store.address2, store.city, store.postalCode].map(asString).filter((line): line is string => Boolean(line)),
     banking: {
       bankName: asString(bankDetails.bankName),
       accountName: asString(bankDetails.accountName),

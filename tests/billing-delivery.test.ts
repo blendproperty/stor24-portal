@@ -21,7 +21,9 @@ async function fixture() {
     account: { findFirst: async () => ({ id: "account", accountNumber: "TEST", balance: "115", currency: "ZAR", customer: { id: "customer", email: "test@example.invalid", firstName: "Synthetic" }, tenancy: { id: "tenancy", facilityId: "facility", facility: { name: "Synthetic" }, occupancies: [] } }) },
     ledgerEntry: { findMany: async () => entries },
     payment: { findMany: async () => [] },
-    configurationProfile: { findFirst: async () => null },
+    configurationProfile: { findFirst: async ({ where }: Row) => where.domain === "BANKING_ACCOUNTING"
+      ? { config: { banking: { bankName: "Synthetic Bank", accountName: "Synthetic", accountNumber: "TEST", branchCode: "000000" }, issuer: { companyName: "Correct Fixture Issuer", registrationNumber: "2026/123456/07", vatNumber: "", addressLines: ["1 Test Street"] } } }
+      : null },
     document: {
       count: async () => documents.length,
       create: async ({ data }: Row) => {
@@ -29,6 +31,7 @@ async function fixture() {
         const row = { id: `document-${documents.length}`, ...data }; documents.push(row); return { ...row };
       },
       findFirst: async ({ where }: Row) => { const row = documents.find(d => d.idempotencyKey === where.idempotencyKey); return row ? { ...row } : null; },
+      findUnique: async ({ where }: Row) => { const row = documents.find(d => d.idempotencyKey === where.idempotencyKey); return row ? { ...row } : null; },
       update: async ({ where, data }: Row) => Object.assign(documents.find(row => row.id === where.id)!, data),
     },
     communicationLog: {
@@ -104,6 +107,12 @@ for (const kind of ["invoice", "statement"]) {
     assert.equal(f.audits.length, 1);
     assert.equal(f.messages[0].html, content);
     assert.equal(f.documents[0].content, content);
+    if (kind === "invoice") {
+      assert.match(content, /OFFICIAL BANKING DETAILS/i);
+      assert.match(content, /Correct Fixture Issuer/);
+      assert.equal(Buffer.from(f.messages[0].pdfAttachment.bytes).subarray(0, 5).toString(), "%PDF-");
+      assert.deepEqual(f.messages[0].pdfAttachment.bytes, f.documents[0].pdf.create.bytes);
+    } else assert.equal(f.messages[0].pdfAttachment, undefined);
   });
   test(`${kind}: overlapping request cannot send while the first provider call is pending`, async () => {
     const f = await fixture();

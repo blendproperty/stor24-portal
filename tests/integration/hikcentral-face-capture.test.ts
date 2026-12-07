@@ -3,7 +3,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { db } from "../../src/lib/db";
-import { captureHikCentralFaceHandoff, decideHikCentralFace, hikCentralCustomerCode, hikCentralFaceHandoff, issueHikCentralFaceHandoff, previewHikCentralFace, expireHikCentralFaceCaptures } from "../../src/lib/hikcentral-face-capture";
+import { captureHikCentralFaceHandoff, decideHikCentralFace, emailHikCentralFaceHandoff, hikCentralCustomerCode, hikCentralFaceHandoff, issueHikCentralFaceHandoff, previewHikCentralFace, expireHikCentralFaceCaptures } from "../../src/lib/hikcentral-face-capture";
 import { loadHikCentralRuntimeConfiguration, saveHikCentralMapping } from "../../src/lib/integrations/hikcentral-configuration";
 import { reconcileDeletedHikCentralPerson } from "../../src/lib/hikcentral-person-link";
 import { encryptIntegrationSecret } from "../../src/lib/integrations/integration-secret-vault";
@@ -315,5 +315,88 @@ test("customer-scoped Counter face capture needs consent and review before one p
     for (const [index, name] of ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_SMS_FROM", "AUTH_SECRET"].entries()) if (previousTwilio[index] === undefined) delete process.env[name]; else process.env[name] = previousTwilio[index];
     if (previousKey === undefined) delete process.env.INTEGRATION_CONFIG_ENCRYPTION_KEY; else process.env.INTEGRATION_CONFIG_ENCRYPTION_KEY = previousKey;
     await db.$disconnect();
+  }
+});
+
+test("staff can email a photo-only request to a prospect or a recorded paper move-in", async t => {
+  assert.equal(process.env.MERCHANDISE_DB_TEST, "isolated-ci");
+  assert.ok(["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL!).hostname));
+  const key = randomUUID();
+  const org = await db.organisation.create({ data: { name: "Synthetic remote photo", slug: key } });
+  const store = await db.facility.create({ data: { organisationId: org.id, name: "Synthetic store", code: key } });
+  const other = await db.facility.create({ data: { organisationId: org.id, name: "Other synthetic store", code: randomUUID() } });
+  const staff = await db.user.create({ data: { organisationId: org.id, email: key + "@example.invalid", name: "Synthetic manager" } });
+  const role = await db.role.create({ data: { organisationId: org.id, name: "Photo manager", permissions: ["access.manage"] } });
+  await db.roleAssignment.create({ data: { roleId: role.id, userId: staff.id, facilityId: store.id } });
+  const prospect = await db.customer.create({ data: { organisationId: org.id, firstName: "Prospective", lastName: "Tenant", email: "prospect@example.invalid", leads: { create: { facilityId: store.id, source: "WALK_IN" } } } });
+  const tenant = await db.customer.create({ data: { organisationId: org.id, firstName: "Paper", lastName: "Tenant", email: "paper@example.invalid" } });
+  const account = await db.account.create({ data: { customerId: tenant.id, accountNumber: key } });
+  const type = await db.unitType.create({ data: { facilityId: store.id, name: key, features: [] } });
+  const unit = await db.unit.create({ data: { facilityId: store.id, unitTypeId: type.id, number: key, monthlyRate: 100, status: "OCCUPIED" } });
+  await db.tenancy.create({ data: { facilityId: store.id, customerId: tenant.id, accountId: account.id, startDate: new Date(), status: "ACTIVE", occupancies: { create: { unitId: unit.id, startDate: new Date(), monthlyRate: 100, status: "ACTIVE" } } } });
+  await db.facialPhotoControl.create({ data: { organisationId: org.id, controllerUserId: staff.id, enabled: true } });
+  await db.facialPhotoMaintenance.upsert({ where: { id: "expiry" }, create: { id: "expiry", completedAt: new Date() }, update: { completedAt: new Date() } });
+  const scope = { organisationId: org.id, userId: staff.id, facilityIds: [store.id], unrestrictedFacilities: false };
+  const settings = { HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON: "", AUTH_SECRET: "synthetic-remote-photo-auth-key-for-tests", EMAIL_PROVIDER: "resend", INTEGRATION_CONFIG_ENCRYPTION_KEY: "synthetic-remote-photo-encryption-key", APP_URL: "https://portal.stor24.co.za" };
+  const old = Object.fromEntries(Object.keys(settings).map(name => [name, process.env[name]]));
+  Object.assign(process.env, settings);
+  const emails: { to: string; token: string }[] = [];
+  const provider = t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(String(url), "https://api.resend.com/emails", "only the simulated email provider may be called");
+    const mail = JSON.parse(String(init?.body));
+    emails.push({ to: mail.to, token: mail.text.match(/\/access\/capture\/email#([A-Za-z0-9_-]{43})/)?.[1] ?? "" });
+    return Response.json({ id: "synthetic" });
+  });
+  const requestPhoto = (customerId: string, facilityId = store.id) => emailHikCentralFaceHandoff(scope, { customerId, facilityId, version: 0 });
+  try {
+    await assert.rejects(requestPhoto(prospect.id), /PHOTO_POLICY_PENDING/);
+    const policy = { enabled: true, version: "synthetic-email-policy", notice: "Synthetic photo consent notice used only in an isolated database test.", consentLabel: "Synthetic remote photo consent", approvalReference: "CI-only", retentionHours: 72, alternativeContact: "Contact synthetic staff for an alternative." };
+    process.env.HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON = JSON.stringify({ [org.id]: policy });
+    await assert.rejects(requestPhoto(prospect.id), /PHOTO_POLICY_PENDING/, "an unscoped policy must not enable a store");
+    process.env.HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON = JSON.stringify({ [org.id]: { [store.id]: policy } });
+    await db.lead.create({ data: { customerId: prospect.id, facilityId: other.id, source: "WALK_IN" } });
+    const bothStores = { ...scope, facilityIds: [store.id, other.id] };
+    await assert.rejects(emailHikCentralFaceHandoff(bothStores, { customerId: prospect.id, facilityId: other.id, version: 0 }), /PHOTO_POLICY_PENDING/);
+    await assert.rejects(requestPhoto(prospect.id, other.id), /FACILITY_FORBIDDEN/);
+    await requestPhoto(prospect.id);
+    const first = emails.at(-1)!;
+    assert.equal(first.to, "prospect@example.invalid");
+    assert.match(first.token, /^[A-Za-z0-9_-]{43}$/);
+    await assert.rejects(hikCentralFaceHandoff(first.token), /PHOTO_CHANGED/);
+    await db.customer.update({ where: { id: prospect.id }, data: { email: "corrected@example.invalid" } });
+    await assert.rejects(hikCentralFaceHandoff(first.token, undefined, true), /PHOTO_CHANGED/);
+    await requestPhoto(prospect.id);
+    await assert.rejects(hikCentralFaceHandoff(first.token, undefined, true), /PHOTO_CHANGED/);
+    await requestPhoto(tenant.id);
+    const image = new File([new Uint8Array(await sharp({ create: { width: 200, height: 200, channels: 3, background: "#777777" } }).jpeg().toBuffer())], "synthetic.jpg", { type: "image/jpeg" });
+    for (const [customerId, to] of [[prospect.id, "corrected@example.invalid"], [tenant.id, "paper@example.invalid"]]) {
+      const token = emails.findLast(email => email.to === to)!.token;
+      const view = await hikCentralFaceHandoff(token, undefined, true);
+      const input = { image, policyHash: view.policyHash, consent: true };
+      await assert.rejects(captureHikCentralFaceHandoff(token, { ...input, consent: false }, undefined, true), /PHOTO_CONSENT_REQUIRED/);
+      const results = await Promise.allSettled([captureHikCentralFaceHandoff(token, input, undefined, true), captureHikCentralFaceHandoff(token, input, undefined, true)]);
+      assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+      await assert.rejects(hikCentralFaceHandoff(token, undefined, true), /PHOTO_CHANGED/);
+      const photo = await db.hikCentralFaceCapture.findUniqueOrThrow({ where: { customerId } });
+      assert.equal(photo.status, "WAITING_REVIEW");
+      assert.equal(photo.expiresAt.getTime() - photo.consentAt.getTime(), 72 * 60 * 60_000);
+      assert.ok(photo.encryptedImage);
+      await assert.rejects(decideHikCentralFace(scope, photo.id, photo.version, "SEND"), /REMOTE_PHOTO_IDENTITY_REQUIRED/);
+      await assert.rejects(decideHikCentralFace(scope, photo.id, photo.version, "SEND", true), /REMOTE_PHOTO_ACCESS_NOT_READY/);
+    }
+    assert.equal(await db.hikCentralAccessGrant.count({ where: { organisationId: org.id } }), 0);
+    assert.equal(provider.mock.callCount(), 3);
+    const expiredProspect = await db.customer.create({ data: { organisationId: org.id, firstName: "Expired", lastName: "Prospect", email: "expired@example.invalid", leads: { create: { facilityId: store.id, source: "WALK_IN" } } } });
+    await requestPhoto(expiredProspect.id);
+    const expiredToken = emails.at(-1)!.token;
+    await db.hikCentralFaceHandoff.updateMany({ where: { customerId: expiredProspect.id }, data: { expiresAt: new Date(0) } });
+    await assert.rejects(hikCentralFaceHandoff(expiredToken, undefined, true), /PHOTO_CHANGED/);
+    await db.lead.updateMany({ where: { customerId: expiredProspect.id }, data: { stage: "LOST" } });
+    await assert.rejects(requestPhoto(expiredProspect.id), /REMOTE_PHOTO_CUSTOMER_UNAVAILABLE/);
+  } finally {
+    provider.mock.restore();
+    for (const [name, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
   }
 });

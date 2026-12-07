@@ -5,10 +5,12 @@ import {readFile,mkdir} from 'node:fs/promises';
 const bundle=await build({stdin:{contents:"import React from 'react';import{createRoot}from'react-dom/client';import{LeadsWorkspace}from'./src/components/leads-workspace';createRoot(document.getElementById('root')).render(<LeadsWorkspace followupsDue={new URLSearchParams(location.search).get(\"view\")===\"due\"}/>);",resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,format:'esm',jsx:'automatic'});
 const css=(await Promise.all(['src/app/globals.css','src/styles/stor24-brand.css','src/styles/staff-workspace.css','src/styles/workspace-insights.css'].map(p=>readFile(p,'utf8')))).join('\n').replace('@import "tailwindcss";','')+'\n@font-face{font-family:Satoshi;src:url(/satoshi.ttf);font-weight:300 900}html{--font-satoshi:Satoshi}body{display:block;padding:24px;background:#f4f6f3}@media(max-width:600px){body{padding:12px}}';
 let protectedLost="";
-let stage,bookings,patch,reservation,capture,rejectReservation,newLead,refreshFailed;
+let stage,bookings,patch,assignment,reservation,capture,rejectReservation,newLead,refreshFailed;
 let bulk,bulkError=false,bulkRefreshFailed=false,readOnly=false,bulkClosed=new Set(),bulkDeleted=new Set();
 const booking=(extra={})=>({id:'saved/booking',status:'ACTIVE',journey:'RENTAL',quotedRate:1400,convertedTenancyId:null,unit:{number:'101'},publicLease:null,convertedTenancy:null,...extra});
-const make=()=>({leads:[...Array.from({length:8},(_,i)=>({id:`lead${i}`,lossReason:i===0?patch?.lossReason:null,stage:bulkClosed.has(`lead${i}`)?'LOST':i===0?stage:['NEW','CONTACTED','QUALIFIED','QUOTED','VIEWING_BOOKED','RESERVED','WON','LOST'][i],source:i===7&&protectedLost==='training'?'Staff training only':i%2?'Phone':'PUBLIC_QUOTE_FORM',createdAt:new Date(Date.now()-i*7*86400000).toISOString(),updatedAt:'2026-10-02T08:00:00Z',notes:'Household furniture',expectedMoveIn:'2026-10-15T00:00:00Z',nextActionAt:null,assignedToId:null,assignedTo:null,facility:{id:'store',name:'Midpoint'},desiredUnitType:{name:'10 m²'},customer:{id:`customer${i}`,firstName:`Example ${i+1}`,lastName:'Customer',email:'example@example.invalid',phone:'+27000000000',companyName:null},attribution:null,reservations:i===0?bookings:i===7&&protectedLost==='booking'?[booking({status:'CANCELLED'})]:[]})),...(newLead?[newLead]:[])].filter(l=>!bulkDeleted.has(l.id)),count:newLead?9:8,facilities:[{id:'store',name:'Midpoint',canCreate:true,canManage:!readOnly,canReserve:true}],staff:[{id:'staff',name:'Example Sales Owner',facilityIds:['store']}]});
+const moveInAfter = days => new Date(Date.now() + days * 86_400_000).toISOString();
+const priorityDates = [moveInAfter(1), null, null, moveInAfter(5)];
+const make=()=>({leads:[...Array.from({length:8},(_,i)=>({id:`lead${i}`,lossReason:i===0?patch?.lossReason:null,stage:bulkClosed.has(`lead${i}`)?'LOST':i===0?stage:['NEW','CONTACTED','NEW','QUOTED','VIEWING_BOOKED','RESERVED','WON','LOST'][i],source:i===7&&protectedLost==='training'?'Staff training only':i===2?'Other':i%2?'Phone':'PUBLIC_QUOTE_FORM',createdAt:new Date(Date.now()-i*7*86400000).toISOString(),updatedAt:'2026-10-02T08:00:00Z',notes:i===1?'WhatsApp storage enquiry\nPreferred start: Not provided yet':'Household furniture',expectedMoveIn:priorityDates[i] ?? null,nextActionAt:null,assignedToId:i===0?assignment?.assignedToId??null:null,assignedTo:i===0&&assignment?.assignedToId?{id:'staff',name:'Example Sales Owner'}:null,facility:{id:'store',name:'Midpoint'},desiredUnitType:i===0?{name:'10 m²'}:null,customer:{id:`customer${i}`,firstName:`Example ${i+1}`,lastName:'Customer',email:i===4?'example@example.invalid':null,phone:i===2||i===7?null:'+27000000000',companyName:null},attribution:null,reservations:i===0?bookings:i===7&&protectedLost==='booking'?[booking({status:'CANCELLED'})]:[]})),...(newLead?[newLead]:[])].filter(l=>!bulkDeleted.has(l.id)),count:newLead?9:8,facilities:[{id:'store',name:'Midpoint',canCreate:true,canManage:!readOnly,canReserve:true}],staff:[{id:'staff',name:'Example Sales Owner',facilityIds:['store']}]});
 const server=createServer(async(req,res)=>{
  if(req.url==='/satoshi.ttf'){res.setHeader('Content-Type','font/ttf');return res.end(await readFile('public/brand/Satoshi-Variable.ttf'));}
  if(req.url==='/app.js'){res.setHeader('Content-Type','text/javascript');return res.end(bundle.outputFiles[0].text);}
@@ -24,7 +26,7 @@ const server=createServer(async(req,res)=>{
     if(bulkRefreshFailed)refreshFailed=true;
     return res.end(JSON.stringify({data:{count:body.leads.length}}));
    }
-   if(req.method==='PATCH'){patch=body;stage=patch.stage;}
+   if(req.method==='PATCH'){if('stage' in body){patch=body;stage=patch.stage;}else{assignment=body;}}
    else if(req.url==='/api/v1/leads'){
     capture=body;newLead={...make().leads[0],id:'new-lead',stage:'NEW',reservations:[],customer:{id:body.customerId||'new-customer',firstName:body.firstName||'Existing',lastName:body.lastName||'Customer',phone:'+27000000000',email:null,companyName:null}};
     return res.end(JSON.stringify({data:{id:'new-lead'}}));
@@ -42,13 +44,53 @@ const server=createServer(async(req,res)=>{
  res.end('<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"></head><body class="app-shell"><div id="root"></div><script type="module" src="/app.js"></script></body></html>');
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const assertAssignment=()=>{if(assignment?.assignedToId!=='staff'||Object.keys(assignment).sort().join(',')!=='assignedToId,updatedAt')throw Error('Assignment must save independently of enquiry fields');};
 const browser=await chromium.launch();await mkdir('output/leads-design',{recursive:true});
 try{
  for(const width of [1440,390,320]){
-  stage='NEW';bookings=[];newLead=null;rejectReservation=false;refreshFailed=false;
+  stage='NEW';assignment=null;bookings=[];newLead=null;rejectReservation=false;refreshFailed=false;
   const page=await browser.newPage({viewport:{width,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const base=`http://127.0.0.1:${server.address().port}`;
   await page.goto(base);await expect(page.getByRole('heading',{name:'Leads & sales performance'})).toBeVisible();await expect(page.locator('.leads-name')).toHaveCount(7);
+  if (width === 1440) await expect(page.getByRole('columnheader', { name: 'Priority score' })).toBeVisible();
+  const priorityRows = page.locator('.leads-register tbody tr');
+  for (const [index, priority, label, color] of [
+    [0, 'hot', 'Hot', 'rgb(255, 219, 219)'],
+    [1, 'qualify', 'Qualify', 'rgb(238, 227, 251)'],
+    [2, 'unknown', 'Needs details', 'rgb(231, 236, 240)'],
+    [3, 'warm', 'Warm', 'rgb(255, 231, 172)'],
+  ]) {
+    const row = priorityRows.nth(index);
+    await expect(row).toHaveAttribute('data-priority', priority);
+    await expect(row.getByText(label, { exact: true })).toBeVisible();
+    await expect(row).toHaveCSS('background-color', color);
+  }
+  await expect(priorityRows.nth(0)).toContainText('80/100');
+  await expect(priorityRows.nth(0)).toContainText('Urgent move-in');
+  await expect(priorityRows.nth(1)).toContainText('41/100');
+  const detail = priorityRows.nth(1).getByText('41/100', { exact: true });
+  await detail.click();
+  await expect(priorityRows.nth(1).getByText('Enquiry route', { exact: true })).toBeVisible();
+  await expect(priorityRows.nth(1).locator('dl dd').first()).toHaveText('20');
+  await detail.click();
+  await expect(priorityRows.nth(1)).toContainText('Timing to confirm');
+  await expect(priorityRows.nth(2)).not.toContainText('/100');
+  await expect(priorityRows.nth(3)).toContainText('59/100');
+  await expect(priorityRows.nth(4).locator('.leads-priority-label')).toHaveCount(0);
+  await expect(priorityRows.nth(5).locator('.leads-priority-label')).toHaveCount(0);
+  for (const priority of ['hot', 'warm', 'qualify', 'unknown']) {
+    await page.getByLabel('Filter priority', { exact: true }).selectOption(priority);
+    await expect(priorityRows).toHaveCount(1);
+    await expect(priorityRows.first()).toHaveAttribute('data-priority', priority);
+  }
+  await page.getByLabel('Filter priority', { exact: true }).selectOption('cold');
+  await expect(page.getByText('No enquiries match these filters.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Reset filters', exact: true }).click();
+  await expect(page.getByLabel('Filter priority', { exact: true })).toHaveValue('');
+  await expect(priorityRows).toHaveCount(7);
+  await page.getByText('How priority is scored', { exact: true }).click();
+  await expect(page.getByText(/Hot 75–100 · Warm 45–74/)).toBeVisible();
+  await page.getByText('How priority is scored', { exact: true }).click();
   await expect(page.getByRole('heading',{name:'Tracked origin'})).toBeVisible();await expect(page.getByRole('heading',{name:'Recorded enquiry channels'})).toBeVisible();await expect(page.locator('.leads-chart').filter({has:page.getByRole('heading',{name:'Tracked origin'})})).toContainText('Unknown');
   if(!await page.locator('.leads-search').evaluate(label=>{const input=label.querySelector('input'),icon=label.querySelector('svg');return input.getBoundingClientRect().left+parseFloat(getComputedStyle(input).paddingLeft)>icon.getBoundingClientRect().right+4;}))throw Error('Search text overlaps the icon');
   await expect(page.locator('.profile-card-heading').first()).toContainText('7 enquiries');
@@ -129,8 +171,22 @@ try{
   await expect(page.getByRole('button',{name:'Cancel selected tests',exact:true})).toHaveCount(0);
   readOnly=false;await page.reload();
   await page.getByRole('button',{name:'Example 1 Customer',exact:true}).click();
+  await page.getByLabel('Sales stage').selectOption('LOST');
+  await page.getByLabel('Assigned owner').selectOption('staff');
+  await page.getByRole('button',{name:'Save assignment'}).click();
+  await expect(page.getByText('Enquiry owner saved.')).toBeVisible();
+  assertAssignment();
+  await expect(page.getByLabel('Assigned owner')).toHaveValue('staff');
+  await expect(page.getByLabel('Sales stage')).toHaveValue('LOST');
+  await page.getByLabel('Sales stage').selectOption('NEW');
+
   await page.getByLabel('Sales stage',{exact:true}).selectOption('LOST');
-  await page.getByLabel('Reason lost').fill('Price too high');
+  await expect(page.getByLabel('Reason lost')).toHaveAttribute('required', '');
+  await page.getByLabel('Reason lost').selectOption('Other');
+  await expect(page.getByLabel('Loss notes (required)',{exact:true})).toHaveAttribute('required', '');
+  await page.getByRole('button',{name:'Save & continue to unit',exact:true}).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByLabel('Reason lost').selectOption('Price too high');
   await page.getByRole('button',{name:'Save & continue to unit',exact:true}).click();
   if(patch.lossReason!=='Price too high'||patch.stage!=='LOST')throw Error('Loss reason was not included in the save');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -151,7 +207,7 @@ try{
   if(patch.stage!=='CONTACTED'||patch.nextActionAt!=='2026-10-12T12:30:00.000Z')throw Error('Stage or SAST payload mismatch');
   await page.getByRole('button',{name:'Choose an available unit',exact:true}).click();
   await page.getByRole('button',{name:'Select unit 101, R 1400 per month'}).focus();await page.keyboard.press('Enter');await expect(page.getByLabel('Available unit')).toHaveValue('unit');
-  await expect(page.getByLabel('Intended move-in')).toHaveValue('2026-10-15');
+  await expect(page.getByLabel('Intended move-in')).toHaveValue(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Johannesburg' }).format(new Date(priorityDates[0])));
   await page.getByLabel('Monthly quote (R)').fill('0');await page.getByRole('button',{name:'Confirm reservation',exact:true}).click();await expect(page.getByRole('dialog').getByRole('alert')).toContainText('greater than zero');await page.getByLabel('Monthly quote (R)').fill('1400');
   rejectReservation=true;await page.getByRole('button',{name:'Confirm reservation',exact:true}).click();await expect(page.getByRole('dialog').getByRole('alert')).toContainText('no longer available');await expect(page.getByLabel('Available unit')).toHaveValue('unit');
   rejectReservation=false;await page.getByRole('button',{name:'Confirm reservation',exact:true}).click();

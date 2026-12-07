@@ -57,7 +57,8 @@ try {
   await page.getByLabel("I reviewed the charges and customer notice status.").check();
   await page.getByRole("button", { name: "Approve and post invoice" }).click();
   assert.equal(calls.filter(c => c.action === "approve-draft").length,1);
-  await page.getByRole("button", { name: "Send / resend invoice" }).click();
+  await expect(page.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", /format=pdf$/);
+  await page.getByRole("button", { name: "Email invoice PDF" }).click();
   assert.equal(calls.filter(c => c.send).length,1);
   assert.equal(calls.find(c => c.send).send.email,"fixture@example.invalid");
   await page.getByRole("button", { name: "Review multiple months" }).click();
@@ -93,6 +94,15 @@ try {
   await expect(page.getByText("Posted INV-202602-CI-101.")).toBeVisible();
   assert.equal(calls.filter(c => c.action === "post").length, 1);
   assert.equal(calls.find(c => c.action === "post").confirm, true);
+  const sendCount = calls.filter(c => c.send).length;
+  await page.goto(`http://127.0.0.1:${server.address().port}/?accountId=cmfixtureaccount000000000002#saved-invoices`);
+  await expect(page.getByLabel("Customer account")).toHaveValue("cmfixtureaccount000000000002");
+  await expect(page.getByRole("heading", { name: "Saved monthly invoices" })).toBeVisible();
+  await expect(page.getByText("No saved monthly invoices for this account.")).toBeVisible();
+  assert.equal(calls.filter(c => c.send).length, sendCount);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?accountId=unknown#saved-invoices`);
+  await expect(page.getByLabel("Customer account")).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "Saved monthly invoices" })).toHaveCount(0);
   assert.deepEqual(errors, []);
   console.log("Monthly billing browser checks passed: review gate, edit invalidation, plan save, posting contract and desktop/mobile bounds. All data and financial writes were isolated fixtures.");
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

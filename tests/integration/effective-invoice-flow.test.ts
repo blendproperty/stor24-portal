@@ -19,6 +19,7 @@ test("isolated reviewed invoice to effective-date recognition with production ho
     process.env.AUTH_SECRET = "synthetic-test-secret-not-production-123456";
     const org = await db.organisation.create({ data: { name: "Synthetic", slug: key } });
     const facility = await db.facility.create({ data: { organisationId: org.id, name: "Synthetic", code: key } });
+    const bankProfile = await db.configurationProfile.create({ data: { organisationId: org.id, facilityId: facility.id, domain: "BANKING_ACCOUNTING", name: "Default", status: "READY", config: { banking: { bankName: "Synthetic Bank", accountName: "Synthetic", accountNumber: "TEST", branchCode: "000000" }, issuer: { companyName: "Synthetic Issuer", registrationNumber: "2026/123456/07", vatNumber: "", addressLines: ["1 Test Street"] } } } });
     const user = await db.user.create({ data: { organisationId: org.id, name: "Synthetic", email: `${key}@example.invalid` } });
     const customer = await db.customer.create({ data: { organisationId: org.id, firstName: "Synthetic", email: `${key}@example.invalid` } });
     const type = await db.unitType.create({ data: { facilityId: facility.id, name: "Synthetic" } });
@@ -70,7 +71,19 @@ test("isolated reviewed invoice to effective-date recognition with production ho
     assert.equal(await db.communicationLog.count({ where: { organisationId: org.id } }), 0);
     await assert.rejects(recogniseScheduledBillingCharge(charge.id, new Date(due.getTime() - 1)), /NOT_DUE/);
     assert.equal((await runRecognitionWorkerInIsolatedTest(org.id, new Date(due.getTime() - 1))).processed, 0);
-    let sends = 0; const fakeProvider = { send: async () => { sends++; } };
+    const savedPdf = await db.documentPdf.findUniqueOrThrow({ where: { documentId: invoice.id } });
+    let sends = 0; const fakeProvider = { send: async (message: { pdfAttachment?: { bytes: Uint8Array } }) => {
+      sends++;
+      assert.deepEqual(message.pdfAttachment?.bytes, savedPdf.bytes);
+    } };
+    await db.configurationProfile.update({ where: { id: bankProfile.id }, data: { config: { bankName: "Changed Bank", accountName: "Synthetic", accountNumber: "CHANGED", branchCode: "000000" } } });
+    await assert.rejects(sendSavedInvoice(scope, invoice.id, randomUUID(), customer.email!, false, fakeProvider), /INVOICE_BANKING_REVIEW/);
+    assert.equal(sends, 0);
+    const reviewed = bankProfile.config as { banking: Record<string, string>; issuer: Record<string, string | string[]> };
+    await db.configurationProfile.update({ where: { id: bankProfile.id }, data: { config: { ...reviewed, issuer: { ...reviewed.issuer, registrationNumber: "2026/654321/07" } } } });
+    await assert.rejects(sendSavedInvoice(scope, invoice.id, randomUUID(), customer.email!, false, fakeProvider), /INVOICE_BANKING_REVIEW/);
+    assert.equal(sends, 0);
+    await db.configurationProfile.update({ where: { id: bankProfile.id }, data: { config: bankProfile.config! } });
     await sendSavedInvoice(scope, invoice.id, randomUUID(), customer.email!, false, fakeProvider);
     assert.equal(sends, 1);
     await db.$transaction(async tx => {

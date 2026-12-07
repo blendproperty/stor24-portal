@@ -7,7 +7,8 @@ import { resolvedPhotoPolicy } from "@/lib/facial-photo-control";
 import { decryptPhoto, encryptPhoto, normaliseFacialPhoto } from "@/lib/facial-photo-security";
 import { integrationEncryptionConfigured } from "@/lib/integrations/integration-secret-vault";
 import { legacyPaymentEvidence } from "@/lib/legacy-payment-evidence";
-import { legacySignedArtifactHash } from "@/lib/legacy-handover";
+import { staffAgreementArtifactHash } from "@/lib/legacy-handover";
+import { signedStaffAgreement } from "@/lib/paper-agreement";
 import { primaryTrialPolicy } from "@/lib/unit58-primary-photo-trial";
 
 type Database = Prisma.TransactionClient;
@@ -21,7 +22,7 @@ async function customerTenancy(database:Database, session:CustomerSession, id:st
   return tenancy;
 }
 function eligible(tenancy:Pick<Awaited<ReturnType<typeof customerTenancy>>,"status"|"documents">) {
-  return ["DRAFT","ACTIVE","NOTICE_GIVEN"].includes(tenancy.status) && tenancy.documents.filter(d=>d.type==="LEASE_AGREEMENT" && d.status==="SIGNED" && d.signedAt && d.provider==="BLENDSIGN" && d.externalId).length===1;
+  return ["DRAFT","ACTIVE","NOTICE_GIVEN"].includes(tenancy.status) && tenancy.documents.filter(signedStaffAgreement).length===1;
 }
 async function policyForCollection(database:Database,organisationId:string,tenancyId?:string) {
   const policy=tenancyId?await primaryTrialPolicy(database,organisationId,tenancyId)??await resolvedPhotoPolicy(database,organisationId):await resolvedPhotoPolicy(database,organisationId);
@@ -41,8 +42,8 @@ export async function submitLegacyPhoto(session:CustomerSession,input:{tenancyId
   if(!eligible(tenancy) || (!(await primaryTrialPolicy(db,session.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(db,tenancy.accountId)).ready))throw Error("PHOTO_BOOKING_NOT_READY");
   const policy=await policyForCollection(db,session.organisationId,input.tenancyId);
   if(!input.consent || input.policyHash!==policy.hash)throw Error("PHOTO_CONSENT_REQUIRED");
-  const signed=tenancy.documents.find(d=>d.type==="LEASE_AGREEMENT" && d.status==="SIGNED" && d.signedAt && d.provider==="BLENDSIGN" && d.externalId)!;
-  await legacySignedArtifactHash(signed.externalId!);
+  const signed=tenancy.documents.find(signedStaffAgreement)!;
+  await staffAgreementArtifactHash(signed);
   const image=await normaliseFacialPhoto(input.image);
   try { return await db.$transaction(async tx=>{
     await tx.$queryRaw`SELECT "id" FROM "Organisation" WHERE "id" = ${session.organisationId} FOR UPDATE`;
@@ -86,8 +87,8 @@ export async function submitAssistedLegacyPhoto(scope:RequestScope,input:{tenanc
   const tenancy=await find(db),policy=await policyForCollection(db,scope.organisationId,input.tenancyId);
   if(policy.hash!==input.policyHash)throw Error("PHOTO_CONSENT_REQUIRED");
   if(!eligible(tenancy)||(!(await primaryTrialPolicy(db,scope.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(db,tenancy.accountId)).ready))throw Error("PHOTO_BOOKING_NOT_READY");
-  const signed=tenancy.documents.find(d=>d.type==="LEASE_AGREEMENT"&&d.status==="SIGNED"&&d.signedAt&&d.provider==="BLENDSIGN"&&d.externalId)!;
-  await legacySignedArtifactHash(signed.externalId!);
+  const signed=tenancy.documents.find(signedStaffAgreement)!;
+  await staffAgreementArtifactHash(signed);
   const image=await normaliseFacialPhoto(input.image);
   try{return await db.$transaction(async tx=>{
     await tx.$queryRaw`SELECT "id" FROM "Organisation" WHERE "id" = ${scope.organisationId} FOR UPDATE`;

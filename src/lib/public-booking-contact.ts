@@ -38,7 +38,7 @@ export async function correctPublicBookingContact(input: Correction) {
     const expiresAt = new Date(Math.min(now.getTime() + 10 * 60 * 1000, reservation.holdExpiresAt.getTime()));
     const attempt = reservation.verificationAttempts + 1;
     await tx.customer.update({ where: { id: reservation.customerId }, data: mobile ? { phone: input.value!, phoneVerifiedAt: null } : { email: input.value!, emailVerifiedAt: null } });
-    await tx.reservation.update({ where: { id: reservation.id }, data: { verificationCodeHash: mobile ? verificationHash(reservation.id, code) : emailVerificationHash(reservation.id, code), verificationExpiresAt: expiresAt, verificationAttempts: attempt, identityAccessHash: null, identityAccessExpiresAt: null } });
+    await tx.reservation.update({ where: { id: reservation.id }, data: { whatsappReminderConsentAt: mobile ? null : undefined, verificationCodeHash: mobile ? verificationHash(reservation.id, code) : emailVerificationHash(reservation.id, code), verificationExpiresAt: expiresAt, verificationAttempts: attempt, identityAccessHash: null, identityAccessExpiresAt: null } });
     await tx.auditEvent.create({ data: { organisationId: reservation.customer.organisationId, facilityId: reservation.facilityId, action: "public_reservation.contact_corrected", entityType: "Reservation", entityId: reservation.id, after: { channel: input.channel, attempt } } });
     return { organisationId: reservation.customer.organisationId, facilityId: reservation.facilityId, customerId: reservation.customerId, attempt, expiresAt };
   });

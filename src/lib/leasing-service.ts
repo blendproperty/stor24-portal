@@ -1,3 +1,4 @@
+import { createRoutedLead } from './lead-assignment';
 import { leasingCustomerWhere, requireLeasingCustomer } from "./leasing-customer-scope";
 export { leasingCustomerWhere, requireLeasingCustomer } from "./leasing-customer-scope";
 import {publicInitialRent} from "./public-initial-rent";
@@ -24,6 +25,7 @@ import {
 import {
   blendSignTemplateKey,
   type BlendSignEnvelope,
+  closeBlendSignForPaperAgreement,
 } from "@/lib/blendsign-client";
 import { formatSouthAfricaDate } from "@/lib/south-africa-time";
 
@@ -259,7 +261,7 @@ export async function createLead(
   if (data.desiredUnitTypeId && !await db.unitType.findFirst({ where: { id: data.desiredUnitTypeId, facilityId: data.facilityId } })) throw new Error("FORBIDDEN");
   if (data.assignedToId && !await db.user.findFirst({ where: { id: data.assignedToId, organisationId: scope.organisationId, active: true, roleAssignments: { some: { OR: [{ facilityId: data.facilityId }, { facilityId: null }] } } } })) throw new Error("FORBIDDEN");
   return db.$transaction(async (tx) => {
-    const entity = await tx.lead.create({ data });
+    const entity = data.assignedToId ? await tx.lead.create({ data }) : (await createRoutedLead(tx, scope.organisationId, data)).lead;
     await audit(tx, scope, "lead.created", "Lead", entity.id, data.facilityId);
     return entity;
   });
@@ -607,6 +609,7 @@ type MoveInInput = {
     accessState: string;
     paymentMethod: "DEBIT_ORDER" | "CARD" | "EFT" | "OTHER";
     simulation?: boolean;
+    paperAgreement?: boolean;
 };
 
 async function moveInTransaction(tx: Prisma.TransactionClient, scope: RequestScope, input: MoveInInput, accountNumber = `ST24-${Date.now().toString(36).toUpperCase()}`) {
@@ -683,13 +686,13 @@ async function moveInTransaction(tx: Prisma.TransactionClient, scope: RequestSco
       data: {
         tenancyId: tenancy.id,
         type: input.simulation ? "LEASE_AGREEMENT_UAT" : "LEASE_AGREEMENT",
-        storageKey: "blendsign:pending",
-        provider: "BLENDSIGN",
-        templateKey: blendSignTemplateKey(input.paymentMethod),
+        storageKey: input.paperAgreement ? "paper:pending" : "blendsign:pending",
+        provider: input.paperAgreement ? "PAPER" : "BLENDSIGN",
+        templateKey: input.paperAgreement ? null : blendSignTemplateKey(input.paymentMethod),
         idempotencyKey: `stor24-lease:${tenancy.id}`,
         status: "PENDING",
-        sentAt,
-        expiresAt,
+        sentAt: input.paperAgreement ? null : sentAt,
+        expiresAt: input.paperAgreement ? null : expiresAt,
       },
     });
     const bookedRent=reservation?.initialRentSnapshot?publicInitialRent(reservation):null;
@@ -722,7 +725,7 @@ async function moveInTransaction(tx: Prisma.TransactionClient, scope: RequestSco
     await audit(
       tx,
       scope,
-      "tenancy.lease_sent_for_signature",
+      input.paperAgreement ? "tenancy.paper_lease_prepared" : "tenancy.lease_sent_for_signature",
       "Tenancy",
       tenancy.id,
       input.facilityId,
@@ -820,7 +823,7 @@ export async function completeBlendSignEnvelope(envelopeId: string) {
     });
     if (!document) throw new Error("NOT_FOUND");
     if (document.tenancy.facilityId !== initial.tenancy.facilityId) throw new Error("CONFLICT");
-    if (document.status === "SIGNED")
+    if (document.provider === "PAPER" || document.status === "SIGNED")
       return {
         tenancyId: document.tenancyId,
         idempotent: true,
@@ -871,6 +874,47 @@ export async function completeBlendSignEnvelope(envelopeId: string) {
     });
     return { tenancyId: document.tenancyId, idempotent: false };
   });
+}
+
+export async function recordPaperAgreement(scope: RequestScope, id: string, bytes: Uint8Array, closeSigning = closeBlendSignForPaperAgreement) {
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const where = { id, type: "LEASE_AGREEMENT", provider: { in: ["PAPER", "BLENDSIGN"] }, tenancy: { facility: facilityWhere(scope), customer: { organisationId: scope.organisationId } } };
+  const include = { tenancy: { include: { account: { select: { customerId: true } }, occupancies: { where: { status: "PENDING" as const } }, documents: { where: { id: { not: id }, type: "LEASE_AGREEMENT", signedAt: { not: null } }, select: { id: true }, take: 1 } } } };
+  const initial = await db.document.findFirst({ where, include });
+  if (!initial) throw new Error("NOT_FOUND");
+  if (initial.provider === "PAPER" && initial.status === "SIGNED" && initial.sha256 === sha256) return { id };
+
+  const existingElectronic = initial.provider === "BLENDSIGN";
+  const eligibleStatuses = existingElectronic ? ["SENT", "PARTIALLY_SIGNED", "EXPIRED", "DECLINED", "VOIDED"] : ["PENDING"];
+  const { tenancy } = initial;
+  if (initial.signedAt || !eligibleStatuses.includes(initial.status) || tenancy.status !== "DRAFT" ||
+    tenancy.account.customerId !== tenancy.customerId || tenancy.occupancies.length !== 1 || tenancy.documents.length) throw new Error("CONFLICT");
+  const [occupancy] = tenancy.occupancies;
+
+  return db.$transaction(async tx => {
+    await requireOperationalUnit(tx, tenancy.facilityId, occupancy.unitId);
+    await tx.$queryRaw`SELECT "id" FROM "Tenancy" WHERE "id" = ${tenancy.id} FOR UPDATE`;
+    const current = await tx.document.findFirst({ where, include });
+    if (current?.provider === "PAPER" && current.status === "SIGNED" && current.sha256 === sha256) return { id };
+    if (!current || current.tenancy.status !== "DRAFT" || current.tenancy.account.customerId !== tenancy.customerId ||
+      current.tenancy.occupancies.length !== 1 || current.tenancy.occupancies[0].id !== occupancy.id || current.tenancy.documents.length) throw new Error("CONFLICT");
+    if (current.provider !== initial.provider || current.externalId !== initial.externalId || current.signedAt || !eligibleStatuses.includes(current.status)) throw new Error("CONFLICT");
+
+    // Close the provider request only after rechecking the locked draft and unit.
+    if (existingElectronic) {
+      if (!current.externalId) throw new Error("PAPER_SIGNING_CLOSE_UNAVAILABLE");
+      await closeSigning(current.externalId, tenancy.id);
+    }
+    const changed = await tx.document.updateMany({
+      where: { ...where, provider: initial.provider, externalId: initial.externalId, status: { in: eligibleStatuses }, signedAt: null },
+      data: { provider: "PAPER", status: "SIGNED", signedAt: new Date(), sha256, storageKey: `inline:${sha256}` },
+    });
+    if (!changed.count) throw new Error("CONFLICT");
+    await tx.documentPdf.create({ data: { documentId: id, bytes: new Uint8Array(bytes), sha256 } });
+    await completeMoveInCharge(tx, tenancy.accountId);
+    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: tenancy.facilityId, actorId: scope.userId, action: "tenancy.paper_lease_uploaded", entityType: "Document", entityId: id, after: { sha256, signedPaperAgreementConfirmed: true, ...(existingElectronic ? { closedBlendSignEnvelopeId: initial.externalId } : {}) } } });
+    return { id };
+  }, { timeout: 12000 });
 }
 
 /**

@@ -1,3 +1,4 @@
+import { createRoutedLead } from './lead-assignment';
 import { randomUUID, createHash } from 'node:crypto';
 import { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
@@ -46,10 +47,10 @@ export async function captureSocialEnquiry(connectionId: string, input: SocialRe
     const recipient = await tx.user.findFirst({ where: { id: config.recipientUserId, organisationId, active: true }, include: { roleAssignments: { include: { role: true } } } });
     const eligible = recipient && recipient.email.trim().toLowerCase() === config.recipientEmail.trim().toLowerCase() && currentRoleAccess(recipient.roleAssignments, 'leads.view', facilityId).allowed && currentRoleAccess(recipient.roleAssignments, 'leads.manage', facilityId).allowed;
     const customer = await tx.customer.create({ data: { organisationId, firstName: input.name, phone, communicationConsent: { source: `WHATCHIMP_${config.channel.toUpperCase()}_ENQUIRY`, purpose: 'RESPOND_TO_ENQUIRY', recordedAt: new Date().toISOString(), phone: true, whatsapp: false, email: false, sms: false } } });
-    const lead = await tx.lead.create({ data: { facilityId, customerId: customer.id, source: label, stage: 'NEW', assignedToId: eligible ? recipient.id : null, nextActionAt: hours.nextOpening, notes: `${label} pricing enquiry\nStorage requirements: ${input.requirements}\nPreferred start: ${input.startDate}\nThis enquiry does not reserve a unit.` } });
+    const { lead, managed } = await createRoutedLead(tx, organisationId, { facilityId, customerId: customer.id, source: label, stage: 'NEW', assignedToId: eligible ? recipient.id : null, nextActionAt: hours.nextOpening, notes: `${label} pricing enquiry\nStorage requirements: ${input.requirements}\nPreferred start: ${input.startDate}\nThis enquiry does not reserve a unit.` });
     await tx.task.create({ data: { organisationId, facilityId, customerId: customer.id, title: `${label} pricing enquiry â€” staff follow-up`, description: `Review the enquiry in lead to lease: /leads?lead=${encodeURIComponent(lead.id)}`, dueAt: hours.nextOpening } });
     await tx.configurationProfile.update({ where: { id: session.id }, data: { status: 'SUBMITTED', config: { ...state, leadId: lead.id, requestHash } } });
-    await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: SOCIAL_NOTICE_DOMAIN, name: lead.id, status: eligible ? 'PENDING' : 'REVIEW_REQUIRED', config: { connectionId, recipientUserId: config.recipientUserId, channel: config.channel } } });
+    if (!managed) await tx.configurationProfile.create({ data: { organisationId, facilityId, domain: SOCIAL_NOTICE_DOMAIN, name: lead.id, status: eligible ? 'PENDING' : 'REVIEW_REQUIRED', config: { connectionId, recipientUserId: config.recipientUserId, channel: config.channel } } });
     await tx.auditEvent.create({ data: { organisationId, facilityId, action: 'whatchimp.social.submitted', entityType: 'Lead', entityId: lead.id, after: { source: label, sessionId: session.id } } });
     return { leadId: lead.id, duplicate: false };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

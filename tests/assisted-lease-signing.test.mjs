@@ -17,11 +17,11 @@ test('server action modules expose the active guarded workflow actions', () => {
 });
 
 test('assisted move-in keeps its saved lease on dispatch failure and scopes creation to the chosen facility', async () => {
-  let dispatchFails = false, mode, permission, redirected;
+  let dispatchFails = false, mode, permission, redirected, paper;
   const parsed={facilityId:'store',paymentMethod:'EFT',startDate:new Date()};
   const mocks={
     'next/cache':{revalidatePath:()=>{}},'next/navigation':{redirect:path=>{redirected=path;}},
-    '@/lib/leasing-service':{moveIn:async()=>({tenancy:{accountId:'account'},document:{id:'saved-doc'}})},
+    '@/lib/leasing-service':{moveIn:async(_scope,input)=>(paper=input.paperAgreement,{tenancy:{accountId:'account'},document:{id:'saved-doc'}})},
     '@/lib/blendsign-lease-service':{dispatchBlendSignLease:async (_scope,_result,input)=>{mode=input.invitationDelivery;if(dispatchFails)throw new Error('Provider failed');}},
     '@/lib/scope':{requirePermissionScope:async (p,f)=>{permission=[p,f];return {}; }},
     '@/lib/validators':{moveInSchema:{parse:()=>parsed}},'@/lib/auth-guards':{},'@/lib/reservation-move-in':{},'@/lib/legacy-handover':{},'@/lib/cancel-before-handover':{},'@/lib/db':{},
@@ -30,6 +30,8 @@ test('assisted move-in keeps its saved lease on dispatch failure and scopes crea
   const data=new FormData(); await action(data);
   assert.equal(mode,'ASSISTED'); assert.equal(permission.join(','),'move_in.create,store'); assert.equal(redirected,'/operations/lease-signing?document=saved-doc');
   data.set('invitationDelivery','EMAIL');await action(data);assert.equal(mode,'EMAIL');assert.equal(redirected,'/operations/accounts?accountId=account');
+  data.set('invitationDelivery','PAPER');await action(data);assert.equal(paper,true);assert.equal(mode,'EMAIL');assert.equal(redirected,'/operations/lease-signing?document=saved-doc');
+  data.set('invitationDelivery','EMAIL');
   // Real Next redirects throw to terminate the action.
   mocks['next/navigation'].redirect=path=>{throw new Error(path);}; dispatchFails=true;
   await assert.rejects(action(data), /document=saved-doc&dispatch=failed/);

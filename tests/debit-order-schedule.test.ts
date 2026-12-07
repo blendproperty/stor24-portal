@@ -102,7 +102,8 @@ test("live initial success requires the matching provider receipt and cannot sur
   assert.equal(verifiedInitialReceipt(payment,[{...receipt,metadata:{paymentId:"other",verifiedStatus:true,environment:"live"}}]),false);
   assert.equal(verifiedInitialReceipt(payment,[receipt,{...receipt,id:"reversal",type:"REVERSAL",reversalOfId:"receipt"}]),false);
 });
-test("initial invoice remains available without any monthly mandate or saved dates", async () => {
+test("initial invoice remains available without any monthly mandate or saved dates", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-11T08:00:00Z") });
   const restore = stub(db.publicReservationLease,"findUnique",async()=>({id:"lease",status:"SIGNED",paymentMethod:"DEBIT_ORDER",expiresAt:new Date(Date.now()+60000),mandate:null,reservation:{...booking,id:"booking",status:"ACTIVE",customerId:"owner"}}));
   const restoreAccount = stub(db.account,"findUnique",async()=>null);
   try {

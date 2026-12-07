@@ -1,3 +1,4 @@
+import { testEnquiryReason } from "./lead-loss-reason";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -32,7 +33,7 @@ export async function cancelTestLeads(scope: RequestScope, input: z.infer<typeof
     for (const lead of leads) {
       const changed = input.operation === "delete"
         ? await tx.lead.deleteMany({ where: { id: lead.id, updatedAt: lead.updatedAt, stage: "LOST", reservations: { none: {} } } })
-        : await tx.lead.updateMany({ where: { id: lead.id, updatedAt: lead.updatedAt }, data: { stage: "LOST", nextActionAt: null } });
+        : await tx.lead.updateMany({ where: { id: lead.id, updatedAt: lead.updatedAt }, data: { stage: "LOST", lossReason: testEnquiryReason, nextActionAt: null } });
       if (changed.count !== 1) throw new Error("CONFLICT");
       await tx.auditEvent.create({ data: {
         organisationId: scope.organisationId, facilityId: lead.facilityId, actorId: scope.userId,

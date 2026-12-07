@@ -1,3 +1,5 @@
+import { eligibleLeadOwner, queueLeadAssignment } from './lead-assignment';
+import { currentRoleAccess } from './current-role-access';
 import { enquiryLocationInputSchema, recordEnquiryLocation, readEnquiryLocation } from "@/lib/enquiry-location";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -8,6 +10,8 @@ import { marketProfileSchema } from './lead-market-profile';
 import { leadFollowupWhere } from "./lead-followup-policy";
 import { legacyHandedOverLeadIds } from "./handover-evidence";
 
+import { hasLeadLossReason } from "./lead-loss-reason";
+
 export const leadUpdateSchema = z.object({
   enquiryLocation: enquiryLocationInputSchema.optional(),
   marketProfile: marketProfileSchema.optional(),
@@ -17,8 +21,13 @@ export const leadUpdateSchema = z.object({
   nextActionAt: z.iso.datetime().nullable(),
   expectedMoveIn: z.iso.date().nullable().optional(),
   notes: z.string().trim().max(2000),
+  assignedToId: z.string().min(1).max(100).nullable().optional(),
+}).strict();
+export const leadAssignmentSchema = z.object({
+  updatedAt: z.iso.datetime(),
   assignedToId: z.string().min(1).max(100).nullable(),
 }).strict();
+
 export type LeadUpdate = z.infer<typeof leadUpdateSchema>;
 
 export async function leadsWorkspace(scope: RequestScope, followupsDue = false) {
@@ -33,11 +42,11 @@ export async function leadsWorkspace(scope: RequestScope, followupsDue = false) 
     db.lead.count({ where }),
     db.user.findMany({ where: { organisationId: scope.organisationId, active: true,
       roleAssignments: { some: { OR: [{ facilityId: null }, { facilityId: { in: facilities.map(f => f.id) } }] } } },
-      select: { id: true, name: true, roleAssignments: { select: { facilityId: true } } }, orderBy: { name: "asc" } }),
+      select: { id: true, name: true, roleAssignments: { include: { role: true } } }, orderBy: { name: "asc" } }),
   ]);
   const evidence = leads.length ? await db.auditEvent.findMany({ where: { organisationId: scope.organisationId,
-    entityType: "Lead", entityId: { in: leads.map(l => l.id) }, action: { in: ["public_lead.created", "lead.attribution.captured", "lead.market_profile.captured"] } },
-    select: { entityId: true, after: true }, orderBy: { occurredAt: "asc" } }) : [];
+    entityType: "Lead", entityId: { in: leads.map(l => l.id) }, action: { in: ["public_lead.created", "lead.attribution.captured", "lead.market_profile.captured", "lead.source.corrected"] } },
+    select: { entityId: true, action: true, after: true }, orderBy: { occurredAt: "asc" } }) : [];
   const tenancyIds = leads.flatMap(lead => lead.reservations.flatMap(r => r.convertedTenancyId ? [r.convertedTenancyId] : []));
   const handovers = tenancyIds.length ? await db.auditEvent.findMany({
     where: { organisationId: scope.organisationId, entityType: "Tenancy", entityId: { in: tenancyIds }, action: "tenancy.key_handover_confirmed" },
@@ -50,11 +59,35 @@ export async function leadsWorkspace(scope: RequestScope, followupsDue = false) 
     const parsed = savedLeadAttributionSchema.safeParse(after?.attribution);
     return parsed.success ? [[event.entityId, parsed.data] as const] : [];
   }));
+  const originalSubmissionDates = new Map(evidence.flatMap(event => {
+    if (event.action !== "lead.source.corrected") return [];
+    const after = event.after as { source?: unknown; originalSubmissionDate?: unknown } | null;
+    const parsed = z.iso.date().safeParse(after?.originalSubmissionDate);
+    return after?.source === "Google Ads form" && parsed.success ? [[event.entityId, parsed.data] as const] : [];
+  }));
   const marketProfiles=new Map(evidence.flatMap(event=>{const parsed=marketProfileSchema.safeParse((event.after as {marketProfile?:unknown}|null)?.marketProfile);return parsed.success?[[event.entityId,parsed.data] as const]:[];}));
-  return { facilities, staff: staff.map(person => ({ id: person.id, name: person.name, facilityIds: person.roleAssignments.map(a => a.facilityId) })), count,
-    leads: leads.map(lead => ({ ...lead, enquiryLocation: readEnquiryLocation(lead.enquiryLocation), attribution: attribution.get(lead.id) ?? null,marketProfile:marketProfiles.get(lead.id)??null,
+  return { facilities, staff: staff.map(person => ({ id: person.id, name: person.name, facilityIds: facilities.filter(f => currentRoleAccess(person.roleAssignments, "leads.view", f.id).allowed && currentRoleAccess(person.roleAssignments, "leads.manage", f.id).allowed).map(f => f.id) })).filter(person => person.facilityIds.length), count,
+    leads: leads.map(lead => ({ ...lead, originalSubmissionDate: originalSubmissionDates.get(lead.id) ?? null, enquiryLocation: readEnquiryLocation(lead.enquiryLocation), attribution: attribution.get(lead.id) ?? null,marketProfile:marketProfiles.get(lead.id)??null,
       stage: legacyWon.has(lead.id) || lead.reservations.some(r => r.status === "CONVERTED" && r.convertedTenancyId && handedOver.has(`${lead.facilityId}:${r.convertedTenancyId}`)) ? "WON" : lead.stage === "WON" ? "HANDOVER_REVIEW" : lead.stage,
       reservations: lead.reservations.map(r => ({ ...r, handedOver: Boolean(r.status === "CONVERTED" && r.convertedTenancyId && handedOver.has(`${lead.facilityId}:${r.convertedTenancyId}`)), quotedRate: Number(r.quotedRate) })) })) };
+}
+
+export async function assignLead(scope: RequestScope, id: string, input: z.infer<typeof leadAssignmentSchema>) {
+  return db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT "id" FROM "Lead" WHERE "id" = ${id} FOR UPDATE`;
+    const lead = await tx.lead.findFirst({ where: { id, facility: facilityWhere(scope) } });
+    if (!lead) throw new Error("NOT_FOUND");
+    if (lead.updatedAt.toISOString() !== input.updatedAt) throw new Error("CONFLICT");
+    if (input.assignedToId === lead.assignedToId) return { id };
+    if (input.assignedToId && !await eligibleLeadOwner(tx, scope.organisationId, lead.facilityId, { id: input.assignedToId })) throw new Error("LEAD_ASSIGNEE_INELIGIBLE");
+    await tx.lead.update({ where: { id }, data: { assignedToId: input.assignedToId } });
+    await queueLeadAssignment(tx, scope.organisationId, lead.facilityId, id, input.assignedToId);
+    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: lead.facilityId, actorId: scope.userId,
+      action: "lead.assigned", entityType: "Lead", entityId: id,
+      before: { assignedToId: lead.assignedToId }, after: { assignedToId: input.assignedToId },
+    } });
+    return { id };
+  });
 }
 
 export async function updateLead(scope: RequestScope, id: string, input: LeadUpdate) {
@@ -66,13 +99,16 @@ export async function updateLead(scope: RequestScope, id: string, input: LeadUpd
     const converted = (await legacyHandedOverLeadIds(scope,[lead],tx)).has(lead.id) || (candidateIds.length > 0 && Boolean(await tx.auditEvent.findFirst({ where: { organisationId: scope.organisationId, facilityId: lead.facilityId, entityType: "Tenancy", entityId: { in: candidateIds }, action: "tenancy.key_handover_confirmed" }, select: { id: true } })));
     const hasConvertedBooking = lead.reservations.some(r => r.status === "CONVERTED");
     const displayedStage = converted ? "WON" : lead.stage === "WON" ? "HANDOVER_REVIEW" : lead.stage;
-    if (input.stage === "LOST" && lead.stage !== "LOST" && !input.lossReason?.trim()) throw new Error("LEAD_LOSS_REASON_REQUIRED");
+    const lossReason = input.stage === "LOST"
+      ? (input.lossReason === undefined && lead.stage === "LOST" ? lead.lossReason : input.lossReason?.trim()) || null
+      : null;
+    if (input.stage === "LOST" && !hasLeadLossReason(lossReason)) throw new Error("LEAD_LOSS_REASON_REQUIRED");
     if (input.stage === "HANDOVER_REVIEW" && displayedStage !== "HANDOVER_REVIEW") throw new Error("LEAD_BOOKING_STAGE");
     if (input.stage === "WON" && !converted) throw new Error("LEAD_BOOKING_STAGE");
     if (input.stage === "RESERVED" && !hasConvertedBooking && !lead.reservations.some(r => r.status === "ACTIVE" && r.journey === "RENTAL")) throw new Error("LEAD_BOOKING_STAGE");
     if ((converted || lead.reservations.some(r => ["ACTIVE", "CONVERTED"].includes(r.status))) && input.stage !== displayedStage) throw new Error("LEAD_BOOKING_STAGE");
-    if (input.assignedToId && !await tx.user.findFirst({ where: { id: input.assignedToId, organisationId: scope.organisationId, active: true,
-      roleAssignments: { some: { OR: [{ facilityId: null }, { facilityId: lead.facilityId }] } } } })) throw new Error("FORBIDDEN");
+    const assignedToId = input.assignedToId === undefined ? lead.assignedToId : input.assignedToId;
+    if (assignedToId && assignedToId !== lead.assignedToId && !await eligibleLeadOwner(tx, scope.organisationId, lead.facilityId, { id: assignedToId })) throw new Error("LEAD_ASSIGNEE_INELIGIBLE");
     let location = lead.enquiryLocation;
     if (input.enquiryLocation !== undefined) {
       const previous = readEnquiryLocation(lead.enquiryLocation);
@@ -83,15 +119,16 @@ export async function updateLead(scope: RequestScope, id: string, input: LeadUpd
     const changed = await tx.lead.updateMany({ where: { id, updatedAt: new Date(input.updatedAt) }, data: {
       ...(input.enquiryLocation !== undefined ? { enquiryLocation: location ?? Prisma.DbNull } : {}),
       stage: input.stage === "HANDOVER_REVIEW" ? lead.stage : input.stage, nextActionAt: input.nextActionAt ? new Date(input.nextActionAt) : null,
-      ...(input.lossReason !== undefined ? { lossReason: input.lossReason?.trim() || null } : {}),
+      lossReason,
       ...(input.expectedMoveIn !== undefined ? { expectedMoveIn: input.expectedMoveIn ? new Date(`${input.expectedMoveIn}T00:00:00.000Z`) : null } : {}),
-      notes: input.notes || null, assignedToId: input.assignedToId,
+      notes: input.notes || null, assignedToId,
     } });
     if (changed.count !== 1) throw new Error("CONFLICT");
+    if (assignedToId !== lead.assignedToId) await queueLeadAssignment(tx, scope.organisationId, lead.facilityId, id, assignedToId);
     await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: lead.facilityId, actorId: scope.userId,
       action: "lead.updated", entityType: "Lead", entityId: id,
       before: { expectedMoveIn: lead.expectedMoveIn?.toISOString() ?? null, enquiryLocation: lead.enquiryLocation, stage: lead.stage, lossReason: lead.lossReason, nextActionAt: lead.nextActionAt?.toISOString() ?? null, assignedToId: lead.assignedToId, notes: lead.notes },
-      after: { expectedMoveIn: input.expectedMoveIn === undefined ? lead.expectedMoveIn?.toISOString() ?? null : input.expectedMoveIn, enquiryLocation: location, stage: input.stage === "HANDOVER_REVIEW" ? lead.stage : input.stage, lossReason: input.lossReason === undefined ? lead.lossReason : input.lossReason?.trim() || null, nextActionAt: input.nextActionAt, assignedToId: input.assignedToId, notes: input.notes || null } } });
+      after: { expectedMoveIn: input.expectedMoveIn === undefined ? lead.expectedMoveIn?.toISOString() ?? null : input.expectedMoveIn, enquiryLocation: location, stage: input.stage === "HANDOVER_REVIEW" ? lead.stage : input.stage, lossReason, nextActionAt: input.nextActionAt, assignedToId, notes: input.notes || null } } });
     if(input.marketProfile)await tx.auditEvent.create({data:{organisationId:scope.organisationId,facilityId:lead.facilityId,actorId:scope.userId,action:'lead.market_profile.captured',entityType:'Lead',entityId:id,after:{marketProfile:input.marketProfile}}});
     return { id };
   });
