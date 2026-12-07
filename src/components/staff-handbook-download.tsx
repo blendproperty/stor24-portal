@@ -40,5 +40,5 @@ function DownloadButton({ label, documentKey, filename }: { label: string; docum
 }
 
 export function StaffHandbookDownload() {
-  return <><DownloadButton label="Staff handbook PDF" documentKey="" filename="STOR24-staff-handbook-2026-10-15.pdf" /><DownloadButton label="Facilities manager guide PDF" documentKey="facilities-guide" filename="STOR24-Facilities-Manager-Guide-2026-11-26.pdf" /><DownloadButton label="Facilities training PDF" documentKey="facilities-training" filename="STOR24-Facilities-Manager-Training-2026-11-26.pdf" /></>;
+  return <><DownloadButton label="Staff handbook PDF" documentKey="" filename="STOR24-staff-handbook-2026-12-07.pdf" /><DownloadButton label="Facilities manager guide PDF" documentKey="facilities-guide" filename="STOR24-Facilities-Manager-Guide-2026-12-07.pdf" /><DownloadButton label="Facilities training PDF" documentKey="facilities-training" filename="STOR24-Facilities-Manager-Training-2026-12-07.pdf" /></>;
 }
