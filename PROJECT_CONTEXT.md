@@ -1,3 +1,12 @@
+## 2026-12-08 — Job Enquiry loss reason
+
+- **Implementation:** Added Job Enquiry to Reason lost in the Lead to lease editor. Staff can save the category with optional loss notes. The existing Marketing inclusion rules apply.
+- **Testing:** The isolated Chromium Leads workspace fixture passed at 1440, 390 and 320 pixels with the new option selected, submitted as the loss reason, found in the Lost register and restored on reopening the enquiry. The shared reason check accepted the value with and without notes. Diff validation passed.
+- **Commit and push:** [PR #995](https://github.com/blendproperty/stor24-portal/pull/995) targets main. The release candidate incorporates main commit `1ed6a80c` from PR #996.
+- **Merge:** Pending protected checks. The first candidate failed the production audit for GHSA-2756-j7rr-9464. Main subsequently gained the patched unzipper 0.12.4 through PR #996. The prior isolated customer-cleanup case passed on retry.
+- **Deployment and configuration:** Pending application deployment. The dropdown change requires no migration or production configuration.
+- **Live production verification:** Pending. Staff acceptance of the option remains open.
+
 ## 2026-12-08 — Owner-only permanent test enquiry cleanup
 
 - **Implementation:** Permanent deletion in Enquiries requires the current organisation-owner role and a Lost enquiry marked Test or Test enquiry. Facility managers retain scoped test cancellation. The transaction unlinks cancelled and expired reservations, retains their records and records their IDs in the deletion audit. Active and converted bookings and the enquiry that grants shared training access remain protected.
