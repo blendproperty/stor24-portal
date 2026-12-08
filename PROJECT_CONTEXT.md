@@ -1,3 +1,12 @@
+## 2026-12-08 — Accept scanner PDFs for signed paper agreements
+
+- **Implementation.** The existing staff upload accepts a PDF catalog's direct fit-page opening destination when it points to an actual page in the same scan. The validator continues to reject action dictionaries, scripts, forms, attachments and annotations. The upload stores the original PDF bytes and retains the existing staff confirmation and lease checks.
+- **Testing.** The application validator accepted the original 13-page scanner PDF locally. Three focused tests passed, covering the accepted scan format, invalid PDF, form, action dictionary, invalid page reference, script and attachment cases, and staff agreement evidence. Scoped ESLint passed. The committed fixtures are synthetic.
+- **Commit and push.** Release candidate on `codex/accept-scanner-paper-agreements`.
+- **Merge.** Pending protected checks and merge to main.
+- **Deployment and configuration.** Pending standard portal release. The change requires no migration or runtime settings.
+- **Live production verification.** Pending deployment and staff confirmation on the next original scanner PDF. Prior UAT, provider, data, retention, training and approval gates remain open.
+
 ## 2026-12-08 — Leads dashboard and enquiry outcomes
 
 - **Implementation.** The Leads workspace opens on all accessible history and stages, including Lost and Moved in. The purple and white overview puts filters, outcome counts, the stage pipeline, the eight-week trend and loss reasons above the register. Stage and loss-reason controls filter the register. Store, creation period, search and priority also update the overview. The register pages through 50 matches at a time. The API reads scoped history in stable 500-record batches and the dashboard waits for all pages before showing totals. Existing permissions and the due-follow-up view continue to apply. Acquisition, profile and enquiry location remain available below the register. The in-app Guide me steps describe the new defaults.
