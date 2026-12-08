@@ -12,6 +12,7 @@ export type InvoiceLedgerLine = {
 export type InvoiceRenderInput = {
   invoiceNumber: string;
   issueDate: Date;
+  serviceDate?: string;
   facilityName: string;
   company: BillingDocumentCompanyDetails;
   customerName: string;
@@ -79,7 +80,8 @@ export function renderInvoiceHtml(input: InvoiceRenderInput): string {
         </td>
         <td style="font-size:13px;color:${BRAND.muted};line-height:1.6;text-align:right;vertical-align:top;">
           Invoice #: <strong style="color:${BRAND.ink};">${escapeHtml(input.invoiceNumber)}</strong><br>
-          Date: ${escapeHtml(formatInvoiceDate(input.issueDate))}<br>
+          Issue date: ${escapeHtml(formatInvoiceDate(input.issueDate))}<br>
+          ${input.serviceDate ? `Service date: ${escapeHtml(formatInvoiceDate(new Date(input.serviceDate)))}<br>` : ""}
           Facility: ${escapeHtml(input.facilityName)}<br>
           Account: ${escapeHtml(input.accountNumber)}
           ${input.unitLabel ? `<br>Unit: ${escapeHtml(input.unitLabel)}` : ""}

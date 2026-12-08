@@ -28,7 +28,7 @@ try {
     if (body.action === "plan") { saved = body.plan; return route.fulfill({ json: { data: saved } }); }
     if (body.action === "preview-multi") return route.fulfill({json:{data:{periods:["2026-11","2026-12"],fingerprint:"d".repeat(64),total:2300,bills:[{total:1150,lines:[{key:"r1",description:"Rent one",amount:1150,taxAmount:150,type:"CHARGE"}]},{total:1150,lines:[{key:"r2",description:"Rent two",amount:1150,taxAmount:150,type:"CHARGE"}]}]}}});
     if (body.action === "preview-next") return route.fulfill({ json: { data: { period: "2026-12", fingerprint: "b".repeat(64), customerName: "Example Tenant", total: 1150, taxTotal: 150, lines: [{ key: "rent", description: "Next month rent", amount: 1150, taxAmount: 150, type: "CHARGE" }] } } });
-    if (body.action === "preview") return route.fulfill({ json: { data: { fingerprint: "a".repeat(64), customerName: "Example Tenant", total: 1150, taxTotal: 150, lines: [{ key: "rent", description: "Rent — unit 101", amount: 1150, taxAmount: 150, type: "CHARGE" }] } } });
+    if (body.action === "preview") return route.fulfill({ json: { data: { fingerprint: "a".repeat(64), serviceDate: body.serviceDate, customerName: "Example Tenant", total: 1150, taxTotal: 150, lines: [{ key: "rent", description: "Rent — unit 101", amount: 1150, taxAmount: 150, type: "CHARGE" }] } } });
     return route.fulfill({ json: { data: { documentId: "fixture-document", invoiceNumber: "INV-202602-CI-101" } } });
   });
   await page.route("**/api/v1/billing/invoice-schedule**", async route => { if (route.request().method() === "GET") return route.fulfill({json:{data:{date:"2026-11-17"}}}); const body=route.request().postDataJSON(); calls.push({schedule:body}); return route.fulfill({json:{data:{date:body.date}}}); });
@@ -74,7 +74,13 @@ try {
   assert.equal(calls.filter(c => c.action === "post").length, 0);
   await page.getByLabel("I have checked").check();
   await expect(page.getByRole("button", { name: "Post charges and save invoice" })).toBeEnabled();
+  await page.getByLabel("Service date (optional)").fill("2026-02-12");
+  await expect(page.locator(".monthly-preview")).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview monthly invoice" }).click();
+  await expect(page.locator(".monthly-preview").getByText(/Service date.*12 Feb/)).toBeVisible();
   await page.getByLabel("Billing month", { exact: true }).fill("2026-03");
+  await expect(page.getByLabel("Service date (optional)")).toHaveValue("");
+  await page.getByLabel("Service date (optional)").fill("2026-03-15");
   await expect(page.locator(".monthly-preview")).toHaveCount(0);
   await page.getByRole("button", { name: "Add recurring charge" }).click();
   await expect(page.getByRole("button", { name: "Preview monthly invoice" })).toBeDisabled();
@@ -94,6 +100,7 @@ try {
   await expect(page.getByText("Posted INV-202602-CI-101.")).toBeVisible();
   assert.equal(calls.filter(c => c.action === "post").length, 1);
   assert.equal(calls.find(c => c.action === "post").confirm, true);
+  assert.equal(calls.find(c => c.action === "post").serviceDate, "2026-03-15");
   const sendCount = calls.filter(c => c.send).length;
   await page.goto(`http://127.0.0.1:${server.address().port}/?accountId=cmfixtureaccount000000000002#saved-invoices`);
   await expect(page.getByLabel("Customer account")).toHaveValue("cmfixtureaccount000000000002");

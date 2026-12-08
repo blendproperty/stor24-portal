@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "../../src/lib/db";
 import { getMonthlyBillingPlan, monthlyBillingAccounts, postMonthlyBilling, previewMonthlyBilling, saveMonthlyBillingPlan } from "../../src/lib/monthly-billing-service";
 import { getStatementData } from "../../src/lib/finance/statement-data";
+import { formatInvoiceDate } from "../../src/lib/finance/invoice-renderer";
 import { runMonthlyBilling } from "../../src/lib/billing-service";
 import type { BillingPlan } from "../../src/lib/monthly-billing-policy";
 const plan: BillingPlan = { firstPeriod: "2026-02", proration: "ACTUAL_DAYS", taxPercent: 15, rentTaxable: true, insuranceEnabled: false, insuranceTaxable: false, charges: [{ code: "ADMIN", name: "Agreed admin", amount: 115, taxable: true }], discount: { name: "Rent discount", type: "PERCENTAGE", value: 10, startsPeriod: "2026-02", endsPeriod: "2026-03" }, approvalReference: "CI fixture only" };
@@ -43,6 +44,25 @@ test("isolated PostgreSQL monthly billing", async t => {
       assert.ok(doc.content?.includes("Rent discount")); assert.match(doc.content!, /150[.,]00/);
       assert.ok(doc.content?.includes("February"));
       await assert.rejects(previewMonthlyBilling(f.scope, f.account.id, "2026-02"), /ALREADY_POSTED/);
+    });
+    await t.test("the reviewed service date is retained and the issue date reflects generation", async () => {
+      const f = await fixture();
+      await saveMonthlyBillingPlan(f.scope, f.account.id, plan);
+      const serviceDate = "2026-02-12";
+      const bill = await previewMonthlyBilling(f.scope, f.account.id, "2026-02", serviceDate);
+      assert.equal(bill.serviceDate, serviceDate);
+      await assert.rejects(postMonthlyBilling(f.scope, f.account.id, "2026-02", bill.fingerprint, f.user.id, "2026-02-13"), /PREVIEW_CHANGED/);
+      const issuedBefore = formatInvoiceDate(new Date());
+      const result = await postMonthlyBilling(f.scope, f.account.id, "2026-02", bill.fingerprint, f.user.id, serviceDate);
+      const doc = await db.document.findUniqueOrThrow({ where: { id: result.documentId }, include: { pdf: true } });
+      assert.ok(doc.pdf?.bytes.length);
+      assert.ok(doc.content?.includes(`Service date: ${formatInvoiceDate(new Date(serviceDate))}`));
+      assert.ok([issuedBefore, formatInvoiceDate(new Date())].some(date => doc.content?.includes(`Issue date: ${date}`)));
+      const entries = await db.ledgerEntry.findMany({ where: { accountId: f.account.id } });
+      assert.equal(entries.length, 3);
+      assert.ok(entries.every(entry => entry.effectiveAt.toISOString() === "2026-01-31T22:00:00.000Z"));
+      const event = await db.auditEvent.findFirstOrThrow({ where: { entityId: f.account.id, action: "billing.month_posted" } });
+      assert.equal((event.after as { serviceDate: string }).serviceDate, serviceDate);
     });
     await t.test("unreconciled balances block preview and posting without financial writes", async () => {
       const f = await fixture();

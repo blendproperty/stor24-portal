@@ -1,3 +1,12 @@
+## 2026-12-08 — Service date on staff-generated monthly invoices
+
+- **Implementation:** Staff can enter an optional service date within the selected billing month for a single manual monthly invoice. The preview and saved HTML and PDF show the date separately from the invoice issue date, which is taken at generation. The server rejects future dates and binds the selection to the approved preview and posting audit. Ledger effective dates still follow the billing period. The saved invoice email remains a separate staff action on the customer's written request.
+- **Testing:** Seven focused policy, access and reconciliation checks passed. Isolated PostgreSQL 16 passed all eight monthly-billing checks and the scheduled recognition and delivery check. Verified the separate dates in the stored PDF and checked the ledger dates and audit record. The 1440 px and 390 px Chromium fixture passed, including preview invalidation when the service date changes and sending the approved date when posting. TypeScript, scoped ESLint and diff checks passed.
+- **Commit and push:** Tracked on `codex/invoice-service-date`. Protected checks and review are pending.
+- **Merge:** Pending review and required checks.
+- **Deployment and configuration:** Pending release. No migration or configuration change is required. The production billing hold remains in place.
+- **Live production verification:** Pending. Staff acceptance, Finance review of the dated invoice, the Midpoint issuer and banking profile, and controlled inbox verification remain open. The prior provider, data, training and approval gates continue to apply.
+
 ## 2026-12-08 — Job Enquiry loss reason
 
 - **Implementation:** Added Job Enquiry to Reason lost in the Lead to lease editor. Staff can save the category with optional loss notes. The existing Marketing inclusion rules apply.

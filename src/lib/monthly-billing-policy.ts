@@ -2,6 +2,7 @@ import { z } from "zod";
 import { southAfricaDateKey } from "./south-africa-time";
 
 export const billingPeriodSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
+export const invoiceServiceDateSchema = z.iso.date();
 const money = z.number().finite().min(0).max(10000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001, "Use cents only");
 export const billingPlanSchema = z.object({
   firstPeriod: billingPeriodSchema,
@@ -22,6 +23,13 @@ export type BillingLine = { key: string; description: string; amount: number; ta
 export type BillingOccupancy = { id: string; number: string; monthlyRate: number; startDate: Date; endDate: Date | null };
 export type BillingInsurance = { status: string; monthlyPremium: number | null; effectiveFrom: Date | null; endedAt: Date | null };
 export function currentBillingPeriod(now = new Date()) { return southAfricaDateKey(now).slice(0, 7); }
+export function validateInvoiceServiceDate(period: string, date?: string, now = new Date()) {
+  if (date === undefined) return;
+  if (!invoiceServiceDateSchema.safeParse(date).success || date.slice(0, 7) !== period || date > southAfricaDateKey(now)) {
+    throw new Error("BILLING_SERVICE_DATE_INVALID");
+  }
+  return date;
+}
 export function nextBillingPeriod(now = new Date()) { const [year, month] = currentBillingPeriod(now).split("-").map(Number); return new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7); }
 export function periodDates(period: string) {
   billingPeriodSchema.parse(period);
