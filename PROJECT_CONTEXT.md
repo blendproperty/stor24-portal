@@ -46,12 +46,12 @@
 
 ## 2026-12-08 — Job Enquiry loss reason
 
-- **Implementation:** Added Job Enquiry to Reason lost in the Lead to lease editor. Staff can save the category with optional loss notes. The existing Marketing inclusion rules apply.
-- **Testing:** The isolated Chromium Leads workspace fixture passed at 1440, 390 and 320 pixels with the new option selected, submitted as the loss reason, found in the Lost register and restored on reopening the enquiry. The shared reason check accepted the value with and without notes. Diff validation passed.
-- **Commit and push:** [PR #995](https://github.com/blendproperty/stor24-portal/pull/995) targets main. The release candidate incorporates main commit `1ed6a80c` from PR #996.
-- **Merge:** Pending protected checks. The first candidate failed the production audit for GHSA-2756-j7rr-9464. Main subsequently gained the patched unzipper 0.12.4 through PR #996. The prior isolated customer-cleanup case passed on retry.
-- **Deployment and configuration:** Pending application deployment. The dropdown change requires no migration or production configuration.
-- **Live production verification:** Pending. Staff acceptance of the option remains open.
+- **Implementation:** Added Job Enquiry to Reason lost in the Lead to lease editor. Staff can save the category with optional notes. The existing Marketing inclusion rules apply.
+- **Testing:** Chromium passed at 1440, 390 and 320 pixels for selecting, saving, finding and reopening Job Enquiry in the isolated Leads fixture. Shared loss-reason validation, scoped ESLint and eight report document tests passed. The initial dependency audit failed on unzipper 0.12.3 (GHSA-2756-j7rr-9464). The final branch inherited patched unzipper 0.12.4 from PR #996. The earlier isolated customer-cleanup failure passed on retry. Exact-main [CI](https://github.com/blendproperty/stor24-portal/actions/runs/48013761007), [security](https://github.com/blendproperty/stor24-portal/actions/runs/48013760983), [transactions](https://github.com/blendproperty/stor24-portal/actions/runs/48013760991) and [restricted runtime](https://github.com/blendproperty/stor24-portal/actions/runs/48013761274) passed.
+- **Commit and push:** [PR #995](https://github.com/blendproperty/stor24-portal/pull/995) was pushed from `codex/job-enquiry-loss-reason` at `b8d69668`.
+- **Merge:** PR #995 squash-merged to main as `8728faf5015cc018a99ac0305d87c9f05adeafe7`.
+- **Deployment and configuration:** [VPS run 48015986694](https://github.com/blendproperty/stor24-portal/actions/runs/48015986694) deployed that exact commit. Container `stor24-crm:8728faf50` reported healthy and HTTP 200 at 10:07 SAST. The dropdown required no migration or configuration change.
+- **Live production verification:** The signed-in organisation owner workspace displayed an enabled Job Enquiry option in Reason lost on an already-lost enquiry in [Lead to lease](https://portal.stor24.co.za/leads). The editor was closed without saving. The public health endpoint showed application and database OK. Staff acceptance remains open.
 
 ## 2026-12-08 — Owner-only permanent test enquiry cleanup
 
