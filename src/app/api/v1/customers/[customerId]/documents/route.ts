@@ -28,14 +28,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
     const financial: Prisma.DocumentWhereInput[] = [];
     if (billing) financial.push({ type: "INVOICE", tenancy: { facility: facilityWhere(billing) } });
     if (ledger) financial.push({ type: "STATEMENT", tenancy: { facility: facilityWhere(ledger) } });
-    const billingDocuments: Prisma.DocumentWhereInput = {
+    const billingDocuments: Prisma.DocumentWhereInput | null = financial.length ? {
       AND: [{ OR: financial }, { OR: [{ pdf: { isNot: null } }, { content: { not: null } }] }],
       status: { in: ["GENERATED", "SENT"] },
-    };
+    } : null;
     const tenancy = { customerId, customer: { organisationId: scope.organisationId }, facility: facilityWhere(scope), account: { customerId } };
 
     if (downloadId !== null) {
-      const document = await db.document.findFirst({
+      const document = billingDocuments && await db.document.findFirst({
         where: { id: downloadId, tenancy, ...billingDocuments },
         select: { id: true, type: true, externalId: true, content: true, sha256: true, pdf: { select: { bytes: true, sha256: true } }, tenancy: { select: { facilityId: true } } },
       });
@@ -65,7 +65,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
     }
 
     const documents = await db.document.findMany({
-      where: { tenancy, OR: [agreements, billingDocuments] },
+      where: { tenancy, OR: billingDocuments ? [agreements, billingDocuments] : [agreements] },
       select: { id: true, type: true, externalId: true, status: true, createdAt: true, signedAt: true, pdf: { select: { documentId: true } },
         tenancy: { select: { facility: { select: { name: true } }, account: { select: { accountNumber: true } } } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],

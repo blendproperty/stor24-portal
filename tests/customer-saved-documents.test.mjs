@@ -52,6 +52,12 @@ test("customer documents require staff operations access and enforce separate fa
   assert.equal((await denied.get()).status, 403);
   assert.equal(denied.state.list, undefined);
 
+  const operationsOnly = fixture({ "operations.view": ["store-a"] });
+  assert.equal((await operationsOnly.get()).status, 200);
+  assert.equal(operationsOnly.state.list.where.OR.length, 1);
+  assert.equal((await operationsOnly.get("?download=inv")).status, 404);
+  assert.equal(operationsOnly.state.download, undefined);
+
   const { state, get } = fixture({ "operations.view": ["store-a", "store-b"], "billing.view": ["store-b"] });
   const res = await get();
   assert.equal(res.status, 200);
