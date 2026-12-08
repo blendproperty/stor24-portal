@@ -10,10 +10,19 @@ export async function validatePaperAgreement(bytes: Buffer) {
     const pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
     if (pdf.getPageCount() < 1 || pdf.getPageCount() > 100) throw new Error();
     const blocked = new Set(["AA", "OpenAction", "AcroForm", "EmbeddedFiles", "JavaScript", "JS", "Launch", "RichMedia", "XFA"]);
+    const openAction = PDFName.of("OpenAction");
     for (const [, object] of pdf.context.enumerateIndirectObjects()) {
       const dict = object instanceof PDFRawStream ? object.dict : object;
-      if (dict instanceof PDFDict && dict.keys().some(key => blocked.has(key.decodeText()))) throw new Error();
       if (dict instanceof PDFDict) {
+        for (const key of dict.keys()) {
+          if (!blocked.has(key.decodeText())) continue;
+          if (dict !== pdf.catalog || key !== openAction) throw new Error();
+          // Some scanners set a page-fit destination when the PDF opens.
+          const destination = dict.get(key);
+          if (!(destination instanceof PDFArray) || destination.size() !== 2 ||
+              destination.get(1) !== PDFName.of("Fit") ||
+              !pdf.getPages().some(page => page.ref === destination.get(0))) throw new Error();
+        }
         const annots = dict.lookup(PDFName.of("Annots"));
         if (annots && (!(annots instanceof PDFArray) || annots.size() > 0)) throw new Error();
         if (dict.get(PDFName.of("Type")) === PDFName.of("EmbeddedFile")) throw new Error();
