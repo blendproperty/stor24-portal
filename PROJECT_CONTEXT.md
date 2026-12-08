@@ -2,8 +2,8 @@
 
 - **Implementation:** Added Job Enquiry to Reason lost in the Lead to lease editor. Staff can save the category with optional loss notes. The existing Marketing inclusion rules apply.
 - **Testing:** The isolated Chromium Leads workspace fixture passed at 1440, 390 and 320 pixels with the new option selected, submitted as the loss reason, found in the Lost register and restored on reopening the enquiry. The shared reason check accepted the value with and without notes. Diff validation passed.
-- **Commit and push:** Candidate branch `codex/job-enquiry-loss-reason` targets `main`. GitHub records the candidate SHA and protected checks.
-- **Merge:** Pending.
+- **Commit and push:** [PR #995](https://github.com/blendproperty/stor24-portal/pull/995) on `codex/job-enquiry-loss-reason` is ready for review and targets `main`.
+- **Merge:** Pending a passing production dependency audit. On tested revision `a5d048bf`, [security run 48005799780](https://github.com/blendproperty/stor24-portal/actions/runs/48005799780) flagged `unzipper` 0.12.3 (GHSA-2756-j7rr-9464). The isolated customer-cleanup case failed on the first attempt and passed its retry in [transaction run 48005799877](https://github.com/blendproperty/stor24-portal/actions/runs/48005799877).
 - **Deployment and configuration:** Pending application deployment. The dropdown change requires no migration or production configuration.
 - **Live production verification:** Pending. Staff acceptance of the option remains open.
 
