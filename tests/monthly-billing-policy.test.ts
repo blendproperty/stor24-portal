@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { billingPlanSchema, calculateMonthlyBill, currentBillingPeriod, type BillingPlan } from "../src/lib/monthly-billing-policy";
+import { billingPlanSchema, calculateMonthlyBill, currentBillingPeriod, validateInvoiceServiceDate, type BillingPlan } from "../src/lib/monthly-billing-policy";
 const plan: BillingPlan = { firstPeriod: "2024-01", proration: "ACTUAL_DAYS", taxPercent: 15, rentTaxable: true, insuranceEnabled: false, insuranceTaxable: false, charges: [], discount: null, approvalReference: "Approved fixture terms" };
 const occupancy = { id: "one", number: "101", monthlyRate: 1150, startDate: new Date("2024-01-01T00:00:00+02:00"), endDate: null };
 test("monthly totals include explicit fees, rent discounts and snapshotted insurance", () => {
@@ -27,4 +27,14 @@ test("billing rejects unapproved periods, missing insurance and invalid discount
 test("expired discounts and premiums outside coverage are excluded", () => {
   const result = calculateMonthlyBill("2026-02", { ...plan, insuranceEnabled: true, discount: { name: "Expired", type: "FIXED", value: 100, startsPeriod: "2026-01", endsPeriod: "2026-01" } }, [occupancy], { status: "ENDED", monthlyPremium: 100, effectiveFrom: occupancy.startDate, endedAt: new Date("2026-02-01T00:00:00+02:00") });
   assert.equal(result.total, 1150); assert.equal(result.lines.length, 1);
+});
+
+test("service dates stay in the billing month and use the Johannesburg calendar", () => {
+  const now = new Date("2026-03-12T22:30:00Z");
+  assert.equal(validateInvoiceServiceDate("2026-03", undefined, now), undefined);
+  assert.equal(validateInvoiceServiceDate("2026-03", "2026-03-13", now), "2026-03-13");
+  assert.equal(validateInvoiceServiceDate("2026-02", "2026-02-18", now), "2026-02-18");
+  assert.throws(() => validateInvoiceServiceDate("2026-03", "2026-03-14", now), /BILLING_SERVICE_DATE_INVALID/);
+  assert.throws(() => validateInvoiceServiceDate("2026-03", "2026-02-18", now), /BILLING_SERVICE_DATE_INVALID/);
+  assert.throws(() => validateInvoiceServiceDate("2026-02", "2026-02-29", now), /BILLING_SERVICE_DATE_INVALID/);
 });

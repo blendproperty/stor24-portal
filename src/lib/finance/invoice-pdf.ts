@@ -27,6 +27,7 @@ export function renderInvoicePdf(input: InvoiceRenderInput, reviewCopy = false) 
       ["Subtotal", "", money(subtotal)], ["VAT", "", money(vatTotal)], ["Invoice total", "", money(grandTotal)],
     ],
     notes: [
+      ...(input.serviceDate ? [`Service date: ${formatInvoiceDate(new Date(input.serviceDate))}`] : []),
       `Current account balance (${input.futureChargeExcluded ? "excluding this future invoice" : "including this invoice"})  ${money(input.currentBalance)}`,
       ...(issuer ? [`Issued by ${issuer}`] : []),
       ...(customer ? [`Bill to ${customer}`] : []),

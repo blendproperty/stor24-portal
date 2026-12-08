@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { retryBillingSerialization } from "@/lib/billing-transaction-retry";
 import { Prisma } from "@/generated/prisma/client";
 import type { RequestScope } from "@/lib/scope";
-import { billingPlanSchema, calculateMonthlyBill, currentBillingPeriod, nextBillingPeriod, periodDates, type BillingPlan } from "./monthly-billing-policy";
+import { billingPlanSchema, calculateMonthlyBill, currentBillingPeriod, nextBillingPeriod, periodDates, validateInvoiceServiceDate, type BillingPlan } from "./monthly-billing-policy";
 import { scheduledInvoiceDate } from "@/lib/invoice-schedule";
 import { southAfricaDateKey } from "@/lib/south-africa-time";
 import { isTestPayment } from "./payments/payment-evidence";
@@ -53,7 +53,8 @@ export async function saveMonthlyBillingPlan(scope: RequestScope, accountId: str
 export async function monthlyBillingHistory(scope:RequestScope,accountId:string,before?:number){
  return db.$transaction(async tx=>{const {tenancy}=await context(tx,scope,accountId);return readBillingPlanVersions(tx,scope.organisationId,tenancy.facilityId,accountId,before)},{isolationLevel:"RepeatableRead",timeout:20000});
 }
-async function preview(client: Client, scope: RequestScope, accountId: string, period: string, futureLimit?: string) {
+async function preview(client: Client, scope: RequestScope, accountId: string, period: string, futureLimit?: string, serviceDate?: string) {
+  validateInvoiceServiceDate(period, serviceDate);
   const dates = periodDates(period);
   if (period > currentBillingPeriod() && !(futureLimit && period <= futureLimit)) throw new Error("BILLING_FUTURE_PERIOD");
   const { account, tenancy, profile } = await context(client, scope, accountId);
@@ -81,10 +82,10 @@ async function preview(client: Client, scope: RequestScope, accountId: string, p
   if (!account.balance.equals(ledgerBalance) || entries.some(entry => entry.effectiveAt > new Date())) throw new Error("BILLING_RECONCILIATION_REQUIRED");
   const rates = await rentRatesForBilling(client, scope.organisationId, tenancy.facilityId, tenancy.occupancies, period);
   const result = calculateMonthlyBill(period, plan, tenancy.occupancies.filter(o => !["PENDING", "CANCELLED"].includes(o.status)).map(o => ({ id: o.id, number: o.unit.number, monthlyRate: rates.get(o.id)!, startDate: o.startDate, endDate: o.endDate })), tenancy.insuranceEnrollment ? { ...tenancy.insuranceEnrollment, monthlyPremium: tenancy.insuranceEnrollment.monthlyPremium === null ? null : Number(tenancy.insuranceEnrollment.monthlyPremium) } : null);
-  const fingerprint = createHash("sha256").update(JSON.stringify({ account, profile, entries, payments, result })).digest("hex");
-  return { ...result, fingerprint, accountNumber: account.accountNumber, accountId, customerName: account.customer.companyName || [account.customer.firstName, account.customer.lastName].filter(Boolean).join(" ") || "Customer", facilityName: tenancy.facility.name, tenancyId: tenancy.id, facilityId: tenancy.facilityId, balance: account.balance.toString(), approvalReference: plan.approvalReference };
+  const fingerprint = createHash("sha256").update(JSON.stringify({ account, profile, entries, payments, result, serviceDate })).digest("hex");
+  return { ...result, fingerprint, serviceDate, accountNumber: account.accountNumber, accountId, customerName: account.customer.companyName || [account.customer.firstName, account.customer.lastName].filter(Boolean).join(" ") || "Customer", facilityName: tenancy.facility.name, tenancyId: tenancy.id, facilityId: tenancy.facilityId, balance: account.balance.toString(), approvalReference: plan.approvalReference };
 }
-export async function previewMonthlyBilling(scope: RequestScope, accountId: string, period: string) { return preview(db, scope, accountId, period); }
+export async function previewMonthlyBilling(scope: RequestScope, accountId: string, period: string, serviceDate?: string) { return preview(db, scope, accountId, period, undefined, serviceDate); }
 // Read-only preparation only: future posting remains blocked in postMonthlyBilling.
 export async function previewNextMonthForReview(scope: RequestScope, accountId: string) {
   return db.$transaction(async tx => {
@@ -98,8 +99,8 @@ export async function previewNextMonthForReview(scope: RequestScope, accountId: 
     return { ...bill, period };
   }, { isolationLevel: "RepeatableRead", timeout: 20000 });
 }
-export async function postMonthlyBilling(scope: RequestScope, accountId: string, period: string, fingerprint: string, actorId: string | null = scope.userId) {
-  return postBilling(scope, accountId, period, fingerprint, actorId, false);
+export async function postMonthlyBilling(scope: RequestScope, accountId: string, period: string, fingerprint: string, actorId: string | null = scope.userId, serviceDate?: string) {
+  return postBilling(scope, accountId, period, fingerprint, actorId, false, serviceDate);
 }
 const DRAFT_DOMAIN = "NEXT_MONTH_INVOICE_DRAFT";
 export async function prepareScheduledNextBilling(scope: RequestScope, accountId: string, period: string, fingerprint: string, now = new Date()) {
@@ -183,7 +184,7 @@ export async function approveScheduledInvoiceDraftInIsolatedTest(scope: RequestS
     return { documentId: document.id, invoiceNumber, total: bill.total, alreadyStaged: false };
   }, { isolationLevel: "Serializable", timeout: 20000 }));
 }
-async function postBilling(scope: RequestScope, accountId: string, period: string, fingerprint: string, actorId: string | null, scheduled: boolean) {
+async function postBilling(scope: RequestScope, accountId: string, period: string, fingerprint: string, actorId: string | null, scheduled: boolean, serviceDate?: string) {
   // Future-effective balances need a reliable recognition and reconciliation mechanism.
   if (periodDates(period).effectiveAt > new Date()) throw new Error("BILLING_EFFECTIVE_DATE_RECOGNITION_REQUIRED");
   // Documents snapshot the configured company information; no email or provider call occurs.
@@ -198,7 +199,7 @@ async function postBilling(scope: RequestScope, accountId: string, period: strin
       const draft=await tx.configurationProfile.findFirst({where:{organisationId:scope.organisationId,facilityId:tenancy.facilityId,domain:DRAFT_DOMAIN,name:`${accountId}:${period}`,status:"READY"}});
       if (!draft || billingPeriodSchemaForDraft(draft.config).fingerprint !== fingerprint) throw new Error("BILLING_DRAFT_REVIEW");
     }
-    const bill = await preview(tx, scope, accountId, period, scheduled ? nextBillingPeriod() : undefined);
+    const bill = await preview(tx, scope, accountId, period, scheduled ? nextBillingPeriod() : undefined, serviceDate);
     if (bill.fingerprint !== fingerprint) throw new Error("BILLING_PREVIEW_CHANGED");
     const invoiceNumber = `INV-${period.replace("-", "")}-${bill.accountNumber}`;
     const posted = [];
@@ -206,10 +207,10 @@ async function postBilling(scope: RequestScope, accountId: string, period: strin
       posted.push(await tx.ledgerEntry.create({ data: { accountId, type: line.type, amount: line.amount, taxAmount: line.taxAmount, description: line.description, effectiveAt: periodDates(period).effectiveAt, externalRef: index === 0 ? `RENT-${period}` : `BILL-${period}-${line.key}`, createdById: actorId, metadata: { billingPeriod: period, invoiceNumber, approvalReference: bill.approvalReference, fingerprint: bill.fingerprint, chargeKey: line.key } } }));
     }
     const account = await tx.account.update({ where: { id: accountId }, data: { balance: { increment: bill.total } } });
-    const invoice = await renderInvoiceDocuments({ invoiceNumber, issueDate: scheduled ? new Date() : periodDates(period).effectiveAt, facilityName: bill.facilityName, company, customerName: bill.customerName, accountNumber: bill.accountNumber, currentBalance: account.balance.toString(), lines: posted.map(line => ({ id: line.id, description: line.description, effectiveAt: line.effectiveAt, amount: Number(line.amount) * (line.type === "CREDIT" ? -1 : 1), taxAmount: Number(line.taxAmount) * (line.type === "CREDIT" ? -1 : 1) })) });
+    const invoice = await renderInvoiceDocuments({ invoiceNumber, issueDate: new Date(), serviceDate, facilityName: bill.facilityName, company, customerName: bill.customerName, accountNumber: bill.accountNumber, currentBalance: account.balance.toString(), lines: posted.map(line => ({ id: line.id, description: line.description, effectiveAt: line.effectiveAt, amount: Number(line.amount) * (line.type === "CREDIT" ? -1 : 1), taxAmount: Number(line.taxAmount) * (line.type === "CREDIT" ? -1 : 1) })) });
     const document = await tx.document.create({ data: { tenancyId: bill.tenancyId, type: "INVOICE", status: "GENERATED", storageKey: `inline:${invoice.sha256}`, content: invoice.content, sha256: invoice.sha256, pdf: { create: invoice.attachment }, externalId: invoiceNumber, idempotencyKey: `monthly-invoice:${accountId}:${period}` } });
     if (scheduled) await tx.configurationProfile.updateMany({where:{organisationId:scope.organisationId,facilityId:bill.facilityId,domain:DRAFT_DOMAIN,name:`${accountId}:${period}`,status:"READY"},data:{status:"POSTED"}});
-    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: bill.facilityId, actorId, action: "billing.month_posted", entityType: "Account", entityId: accountId, after: { period, invoiceNumber, documentId: document.id, total: bill.total, taxTotal: bill.taxTotal, fingerprint } } });
+    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: bill.facilityId, actorId, action: "billing.month_posted", entityType: "Account", entityId: accountId, after: { period, invoiceNumber, documentId: document.id, total: bill.total, taxTotal: bill.taxTotal, fingerprint, ...(serviceDate ? { serviceDate } : {}) } } });
     return { documentId: document.id, invoiceNumber, total: bill.total };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20000 });
 }
