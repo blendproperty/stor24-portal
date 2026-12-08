@@ -2,6 +2,40 @@ import { marketingWorkspace } from "../../src/lib/marketing-service";
 import { cancelTestLeads } from '../../src/lib/bulk-lead-cancel-service';
 import test from 'node:test';import assert from 'node:assert/strict';import{randomUUID}from'node:crypto';import{db}from'../../src/lib/db';import{createManualLead}from'../../src/lib/manual-lead-service';import{updateLead,leadsWorkspace}from'../../src/lib/leads-workspace-service';import{releaseLeadBookingStage}from'../../src/lib/lead-booking-stage';import{createPublicLead}from'../../src/lib/public-lead-service';
 const enabled=process.env.LEADS_DB_TEST==='isolated-ci';
+test("enquiry history pages retain tied dates and exclude inaccessible stores", { skip: !enabled }, async () => {
+  assert.ok(["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL!).hostname));
+  const key = randomUUID();
+  const org = await db.organisation.create({ data: { name: "Lead history fixture", slug: key } });
+  try {
+    const [visible, hidden] = await Promise.all([
+      db.facility.create({ data: { organisationId: org.id, name: "Visible fixture store", code: key } }),
+      db.facility.create({ data: { organisationId: org.id, name: "Hidden fixture store", code: randomUUID() } }),
+    ]);
+    const createdAt = new Date("2020-01-01T00:00:00Z");
+    const history = Array.from({ length: 503 }, (_, index) => ({
+      id: `${key}-${String(index).padStart(3, "0")}`, facilityId: visible.id,
+      createdAt, source: "Phone", stage: "LOST" as const, lossReason: "Price too high",
+    }));
+    await db.lead.createMany({ data: [...history, {
+      facilityId: hidden.id, createdAt, source: "Excluded", stage: "LOST",
+    }] });
+    const scope = { organisationId: org.id, userId: key, facilityIds: [visible.id], unrestrictedFacilities: false };
+    const first = await leadsWorkspace(scope);
+    assert.equal(first.count, 503);
+    assert.equal(first.leads.length, 500);
+    assert.ok(first.nextCursor);
+    const rest = await leadsWorkspace(scope, false, [...first.nextCursor]);
+    assert.equal(rest.nextCursor, null);
+    assert.deepEqual([...first.leads, ...rest.leads].map(lead => lead.id), history.map(lead => lead.id).reverse());
+    assert.ok(rest.leads.every(lead => lead.stage === "LOST" && lead.lossReason === "Price too high"));
+    assert.equal((await leadsWorkspace(scope, true)).count, 0);
+  } finally {
+    await db.lead.deleteMany({ where: { facility: { organisationId: org.id } } });
+    await db.facility.deleteMany({ where: { organisationId: org.id } });
+    await db.organisation.delete({ where: { id: org.id } });
+  }
+});
+
 test('lead updates are scoped, concurrent-safe, auditable and cannot fabricate a booking outcome',{skip:!enabled},async()=>{
  assert.ok(["localhost","127.0.0.1"].includes(new URL(process.env.DATABASE_URL!).hostname));
  const key=randomUUID();const org=await db.organisation.create({data:{name:`Leads fixture ${key}`,slug:key}});

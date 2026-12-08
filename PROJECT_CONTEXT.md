@@ -1,3 +1,12 @@
+## 2026-12-08 — Leads dashboard and enquiry outcomes
+
+- **Implementation.** The Leads workspace opens on all accessible history and stages, including Lost and Moved in. The purple and white overview puts filters, outcome counts, the stage pipeline, the eight-week trend and loss reasons above the register. Stage and loss-reason controls filter the register. Store, creation period, search and priority also update the overview. The register pages through 50 matches at a time. The API reads scoped history in stable 500-record batches and the dashboard waits for all pages before showing totals. Existing permissions and the due-follow-up view continue to apply. Acquisition, profile and enquiry location remain available below the register. The in-app Guide me steps describe the new defaults.
+- **Testing.** Chromium isolated fixtures passed at 1440, 390 and 320 pixels for default outcomes, drill-downs, existing enquiry and bulk workflows, and due follow-ups. The desktop fixture verified history retrieved across two API responses, more than 100 Lost matches, and selection reset between register pages. Disposable PostgreSQL 16 applied all 119 migrations through the repository bootstrap. Both Leads integration tests passed, including 503 same-date Lost records across two service pages and an inaccessible store. Three reporting tests, TypeScript, scoped ESLint and diff validation passed. Before and after screenshots were captured with fictional data.
+- **Commit and push.** The candidate and this record are tracked on `codex/leads-dashboard` for draft review against `main`.
+- **Merge.** Pending review and protected checks.
+- **Deployment and configuration.** Pending release. The change needs no migration or configuration update. The production billing hold remains in place.
+- **Live production verification.** Pending authenticated desktop and mobile readback, scoped totals and staff acceptance. Existing provider, data, UAT, training and approval gates still apply.
+
 ## 2026-12-08 — Service date on staff-generated monthly invoices
 
 - **Implementation:** Staff can enter an optional service date within the selected billing month for a single manual monthly invoice. The preview and saved HTML and PDF show the date separately from the invoice issue date, which is taken at generation. The server rejects future dates and binds the selection to the approved preview and posting audit. Ledger effective dates still follow the billing period. The saved invoice email remains a separate staff action on the customer's written request.

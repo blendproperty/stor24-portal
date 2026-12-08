@@ -30,11 +30,17 @@ export const leadAssignmentSchema = z.object({
 
 export type LeadUpdate = z.infer<typeof leadUpdateSchema>;
 
-export async function leadsWorkspace(scope: RequestScope, followupsDue = false) {
+export const leadsWorkspaceCursor = z.tuple([z.iso.datetime(), z.string().min(1).max(100)]);
+const workspacePageSize = 500;
+
+export async function leadsWorkspace(scope: RequestScope, followupsDue = false, cursor?: z.infer<typeof leadsWorkspaceCursor>) {
   const facilities = await db.facility.findMany({ where: facilityWhere(scope), select: { id: true, name: true }, orderBy: { name: "asc" } });
   const where = { facilityId: { in: facilities.map(f => f.id) }, ...(followupsDue ? leadFollowupWhere() : {}) };
-  const [leads, count, staff] = await Promise.all([
-    db.lead.findMany({ where, orderBy: { createdAt: "desc" }, take: 2000,
+  const [page, count, staff] = await Promise.all([
+    db.lead.findMany({ where: cursor ? { AND: [where, { OR: [
+      { createdAt: { lt: new Date(cursor[0]) } },
+      { createdAt: new Date(cursor[0]), id: { lt: cursor[1] } },
+    ] }] } : where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: workspacePageSize + 1,
       include: { customer: { select: { id: true, firstName: true, lastName: true, companyName: true, email: true, phone: true } },
         facility: { select: { id: true, name: true } }, desiredUnitType: { select: { name: true } },
         assignedTo: { select: { id: true, name: true } },
@@ -44,6 +50,9 @@ export async function leadsWorkspace(scope: RequestScope, followupsDue = false) 
       roleAssignments: { some: { OR: [{ facilityId: null }, { facilityId: { in: facilities.map(f => f.id) } }] } } },
       select: { id: true, name: true, roleAssignments: { include: { role: true } } }, orderBy: { name: "asc" } }),
   ]);
+  const leads = page.slice(0, workspacePageSize);
+  const last = leads.at(-1);
+  const nextCursor = page.length > workspacePageSize && last ? [last.createdAt.toISOString(), last.id] as const : null;
   const evidence = leads.length ? await db.auditEvent.findMany({ where: { organisationId: scope.organisationId,
     entityType: "Lead", entityId: { in: leads.map(l => l.id) }, action: { in: ["public_lead.created", "lead.attribution.captured", "lead.market_profile.captured", "lead.source.corrected"] } },
     select: { entityId: true, action: true, after: true }, orderBy: { occurredAt: "asc" } }) : [];
@@ -66,7 +75,7 @@ export async function leadsWorkspace(scope: RequestScope, followupsDue = false) 
     return after?.source === "Google Ads form" && parsed.success ? [[event.entityId, parsed.data] as const] : [];
   }));
   const marketProfiles=new Map(evidence.flatMap(event=>{const parsed=marketProfileSchema.safeParse((event.after as {marketProfile?:unknown}|null)?.marketProfile);return parsed.success?[[event.entityId,parsed.data] as const]:[];}));
-  return { facilities, staff: staff.map(person => ({ id: person.id, name: person.name, facilityIds: facilities.filter(f => currentRoleAccess(person.roleAssignments, "leads.view", f.id).allowed && currentRoleAccess(person.roleAssignments, "leads.manage", f.id).allowed).map(f => f.id) })).filter(person => person.facilityIds.length), count,
+  return { facilities, staff: staff.map(person => ({ id: person.id, name: person.name, facilityIds: facilities.filter(f => currentRoleAccess(person.roleAssignments, "leads.view", f.id).allowed && currentRoleAccess(person.roleAssignments, "leads.manage", f.id).allowed).map(f => f.id) })).filter(person => person.facilityIds.length), count, nextCursor,
     leads: leads.map(lead => ({ ...lead, originalSubmissionDate: originalSubmissionDates.get(lead.id) ?? null, enquiryLocation: readEnquiryLocation(lead.enquiryLocation), attribution: attribution.get(lead.id) ?? null,marketProfile:marketProfiles.get(lead.id)??null,
       stage: legacyWon.has(lead.id) || lead.reservations.some(r => r.status === "CONVERTED" && r.convertedTenancyId && handedOver.has(`${lead.facilityId}:${r.convertedTenancyId}`)) ? "WON" : lead.stage === "WON" ? "HANDOVER_REVIEW" : lead.stage,
       reservations: lead.reservations.map(r => ({ ...r, handedOver: Boolean(r.status === "CONVERTED" && r.convertedTenancyId && handedOver.has(`${lead.facilityId}:${r.convertedTenancyId}`)), quotedRate: Number(r.quotedRate) })) })) };

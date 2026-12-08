@@ -2,7 +2,7 @@ import {build} from 'esbuild';
 import {chromium,expect} from '@playwright/test';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
-const bundle=await build({stdin:{contents:"import React from 'react';import{createRoot}from'react-dom/client';import{LeadsWorkspace}from'./src/components/leads-workspace';createRoot(document.getElementById('root')).render(<LeadsWorkspace followupsDue={new URLSearchParams(location.search).get(\"view\")===\"due\"}/>);",resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,format:'esm',jsx:'automatic'});
+const bundle=await build({stdin:{contents:"import React from 'react';import{createRoot}from'react-dom/client';import{LeadsWorkspace}from'./src/components/leads-workspace';createRoot(document.getElementById('root')).render(<LeadsWorkspace canReviewGoogle followupsDue={new URLSearchParams(location.search).get(\"view\")===\"due\"}/>);",resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,format:'esm',jsx:'automatic'});
 const css=(await Promise.all(['src/app/globals.css','src/styles/stor24-brand.css','src/styles/staff-workspace.css','src/styles/workspace-insights.css'].map(p=>readFile(p,'utf8')))).join('\n').replace('@import "tailwindcss";','')+'\n@font-face{font-family:Satoshi;src:url(/satoshi.ttf);font-weight:300 900}html{--font-satoshi:Satoshi}body{display:block;padding:24px;background:#f4f6f3}@media(max-width:600px){body{padding:12px}}';
 let protectedLost="";
 let stage,bookings,patch,assignment,reservation,capture,rejectReservation,newLead,refreshFailed;
@@ -51,7 +51,64 @@ try{
   stage='NEW';assignment=null;bookings=[];newLead=null;rejectReservation=false;refreshFailed=false;
   const page=await browser.newPage({viewport:{width,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const base=`http://127.0.0.1:${server.address().port}`;
-  await page.goto(base);await expect(page.getByRole('heading',{name:'Leads & sales performance'})).toBeVisible();await expect(page.locator('.leads-name')).toHaveCount(7);
+  await page.goto(base);
+  await expect(page.getByRole('heading',{name:'Leads & sales performance'})).toBeVisible();
+  await expect(page.locator('.leads-name')).toHaveCount(8);
+  await expect(page.getByLabel('Filter period')).toHaveValue('all');
+  const summary = page.getByRole('region', {name:'Sales summary'});
+  await expect(summary.getByRole('button', {name:/^Lost 1/})).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({path:`output/leads-design/dashboard-${width}.png`});
+  await summary.getByRole('button', {name:/^Lost 1/}).click();
+  await expect(page.locator('.leads-name')).toHaveCount(1);
+  await summary.getByRole('button', {name:/^Open opportunities 6/}).click();
+  await expect(page.locator('.leads-name')).toHaveCount(6);
+  await summary.getByRole('button', {name:/^Moved in 1/}).click();
+  await expect(page.locator('.leads-name')).toHaveCount(1);
+  await page.getByRole('button', {name:'Test enquiry 1', exact:true}).click();
+  await expect(page.locator('.leads-register')).toContainText('Lost · Test enquiry');
+  await expect(page.locator('.leads-name')).toHaveCount(1);
+  await page.locator('.leads-register').evaluate(el=>el.scrollIntoView({block:'start'}));
+  await page.screenshot({path:`output/leads-design/lost-register-${width}.png`});
+  await page.getByRole('button', {name:'Reset filters',exact:true}).click();
+  await expect(page.locator('.leads-name')).toHaveCount(8);
+  if (width === 1440) {
+    const large = await browser.newPage({viewport:{width,height:1000}});
+    const fixture = make();
+    const seed = fixture.leads.find(lead => lead.stage === 'LOST');
+    const extra = Array.from({length:103}, (_, index) => ({
+      ...seed,
+      id:`historical-${index}`,
+      createdAt:'2020-01-01T00:00:00Z',
+      customer:{...seed.customer,firstName:`Historical ${index}`},
+      lossReason:index === 102 ? 'Other: historic reason' : 'Price too high: historic notes',
+    }));
+    const cursor = [fixture.leads.at(-1).createdAt, fixture.leads.at(-1).id];
+    await large.route('**/api/v1/leads/workspace*', route => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.has('before')) {
+        if (params.get('before') !== cursor[0] || params.get('beforeId') !== cursor[1]) throw Error('History request used the wrong cursor');
+        return route.fulfill({json:{data:{...fixture,leads:extra,nextCursor:null}}});
+      }
+      return route.fulfill({json:{data:{...fixture,count:fixture.count+extra.length,nextCursor:cursor}}});
+    });
+    await large.goto(base);
+    await expect(large.getByRole('button',{name:'Price too high 102',exact:true})).toBeVisible();
+    await large.getByRole('button',{name:'Show all lost'}).click();
+    await expect(large.getByText('1–50 of 104 enquiries')).toBeVisible();
+    await large.getByRole('checkbox',{name:'Select all eligible enquiries shown'}).check();
+    await large.getByRole('button',{name:'Next',exact:true}).click();
+    await expect(large.getByText('0 selected',{exact:true})).toBeVisible();
+    await large.getByRole('button',{name:'Next',exact:true}).click();
+    await expect(large.getByText('101–104 of 104 enquiries')).toBeVisible();
+    await expect(large.getByRole('button',{name:'Historical 102 Customer',exact:true})).toBeVisible();
+    await large.getByRole('button',{name:'Other 1',exact:true}).click();
+    await expect(large.locator('.leads-name')).toHaveCount(1);
+    await expect(large.getByRole('button',{name:'Historical 102 Customer',exact:true})).toBeVisible();
+    await large.getByLabel('Filter period').selectOption('90');
+    await expect(large.getByRole('button',{name:/^Lost 1/}).first()).toBeVisible();
+    await large.close();
+  }
   if (width === 1440) await expect(page.getByRole('columnheader', { name: 'Priority score' })).toBeVisible();
   const priorityRows = page.locator('.leads-register tbody tr');
   for (const [index, priority, label, color] of [
@@ -87,13 +144,14 @@ try{
   await expect(page.getByText('No enquiries match these filters.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Reset filters', exact: true }).click();
   await expect(page.getByLabel('Filter priority', { exact: true })).toHaveValue('');
-  await expect(priorityRows).toHaveCount(7);
+  await expect(priorityRows).toHaveCount(8);
   await page.getByText('How priority is scored', { exact: true }).click();
   await expect(page.getByText(/Hot 75–100 · Warm 45–74/)).toBeVisible();
   await page.getByText('How priority is scored', { exact: true }).click();
+  await page.getByText('Acquisition, customer profile and enquiry location', {exact:true}).click();
   await expect(page.getByRole('heading',{name:'Tracked origin'})).toBeVisible();await expect(page.getByRole('heading',{name:'Recorded enquiry channels'})).toBeVisible();await expect(page.locator('.leads-chart').filter({has:page.getByRole('heading',{name:'Tracked origin'})})).toContainText('Unknown');
   if(!await page.locator('.leads-search').evaluate(label=>{const input=label.querySelector('input'),icon=label.querySelector('svg');return input.getBoundingClientRect().left+parseFloat(getComputedStyle(input).paddingLeft)>icon.getBoundingClientRect().right+4;}))throw Error('Search text overlaps the icon');
-  await expect(page.locator('.profile-card-heading').first()).toContainText('7 enquiries');
+  await expect(page.locator('.profile-card-heading').first()).toContainText('8 enquiries');
 
   await page.getByLabel('Filter stage',{exact:true}).selectOption('');
   await expect(page.locator('.leads-name')).toHaveCount(8);
@@ -138,7 +196,7 @@ try{
   await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByText('2 test enquiries closed as Lost.',{exact:true})).toBeVisible();
   if(JSON.stringify(bulk.leads.map(l=>l.id))!==JSON.stringify(['lead0','lead1'])||bulk.confirmed!==true||bulk.leads.some(l=>!l.updatedAt))throw Error('Bulk action did not use exact selected IDs and versions');
   if(bulkClosed.has('lead2'))throw Error('Unselected enquiry was closed');
-  await expect(page.getByRole('checkbox',{name:'Select enquiry Example 1 Customer (lead0)',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('checkbox',{name:'Select enquiry Example 1 Customer (lead0)',exact:true})).toBeEnabled();
   await page.getByLabel('Filter stage',{exact:true}).selectOption('LOST');
   await expect(page.locator('.leads-name')).toHaveCount(3);
   await page.getByRole('checkbox',{name:'Select all eligible enquiries shown',exact:true}).check();
@@ -154,7 +212,7 @@ try{
   await expect(page.locator('.leads-name')).toHaveCount(0);
   if(bulk.operation!=='delete'||bulkDeleted.size!==3)throw Error('Delete payload did not use reviewed selection');
   await page.getByRole('button',{name:'Reset filters',exact:true}).click();
-  await expect(page.getByLabel('Filter stage',{exact:true})).toHaveValue('active');
+  await expect(page.getByLabel('Filter stage',{exact:true})).toHaveValue('');
   await expect(page.locator('.leads-name')).toHaveCount(5);
   protectedLost='';bulkDeleted.clear();
   bulkClosed.clear();bulk=null;await page.reload();
@@ -194,7 +252,7 @@ try{
   await page.getByRole('button',{name:'Save & continue to unit',exact:true}).click();
   if(patch.lossReason!=='Price too high'||patch.stage!=='LOST')throw Error('Loss reason was not included in the save');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByLabel('Filter stage',{exact:true}).selectOption('LOST');await page.getByLabel('Search leads').fill('Price too high');await expect(page.locator('.leads-name')).toHaveCount(1);await expect(page.getByText('Price too high',{exact:true})).toBeVisible();
+  await page.getByLabel('Filter stage',{exact:true}).selectOption('LOST');await page.getByLabel('Search leads').fill('Price too high');await expect(page.locator('.leads-name')).toHaveCount(1);await expect(page.getByRole('table').getByText('Price too high',{exact:true})).toBeVisible();
   stage='NEW';await page.reload();
   console.log(`${width}px: exact multi-selection, filtered select-all, filter reset, review, rejection, cancellation, lost-response recovery, refresh-failure guard and read-only access passed`);
   await page.getByRole('button',{name:'Example 1 Customer',exact:true}).click();
