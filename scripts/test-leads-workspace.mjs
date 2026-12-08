@@ -6,11 +6,11 @@ const bundle=await build({stdin:{contents:"import React from 'react';import{crea
 const css=(await Promise.all(['src/app/globals.css','src/styles/stor24-brand.css','src/styles/staff-workspace.css','src/styles/workspace-insights.css'].map(p=>readFile(p,'utf8')))).join('\n').replace('@import "tailwindcss";','')+'\n@font-face{font-family:Satoshi;src:url(/satoshi.ttf);font-weight:300 900}html{--font-satoshi:Satoshi}body{display:block;padding:24px;background:#f4f6f3}@media(max-width:600px){body{padding:12px}}';
 let protectedLost="";
 let stage,bookings,patch,assignment,reservation,capture,rejectReservation,newLead,refreshFailed;
-let bulk,bulkError=false,bulkRefreshFailed=false,readOnly=false,bulkClosed=new Set(),bulkDeleted=new Set();
+let bulk,bulkError=false,bulkRefreshFailed=false,readOnly=false,isOwner=true,bulkClosed=new Set(),bulkDeleted=new Set();
 const booking=(extra={})=>({id:'saved/booking',status:'ACTIVE',journey:'RENTAL',quotedRate:1400,convertedTenancyId:null,unit:{number:'101'},publicLease:null,convertedTenancy:null,...extra});
 const moveInAfter = days => new Date(Date.now() + days * 86_400_000).toISOString();
 const priorityDates = [moveInAfter(1), null, null, moveInAfter(5)];
-const make=()=>({leads:[...Array.from({length:8},(_,i)=>({id:`lead${i}`,lossReason:i===0?patch?.lossReason:null,stage:bulkClosed.has(`lead${i}`)?'LOST':i===0?stage:['NEW','CONTACTED','NEW','QUOTED','VIEWING_BOOKED','RESERVED','WON','LOST'][i],source:i===7&&protectedLost==='training'?'Staff training only':i===2?'Other':i%2?'Phone':'PUBLIC_QUOTE_FORM',createdAt:new Date(Date.now()-i*7*86400000).toISOString(),updatedAt:'2026-10-02T08:00:00Z',notes:i===1?'WhatsApp storage enquiry\nPreferred start: Not provided yet':'Household furniture',expectedMoveIn:priorityDates[i] ?? null,nextActionAt:null,assignedToId:i===0?assignment?.assignedToId??null:null,assignedTo:i===0&&assignment?.assignedToId?{id:'staff',name:'Example Sales Owner'}:null,facility:{id:'store',name:'Midpoint'},desiredUnitType:i===0?{name:'10 m²'}:null,customer:{id:`customer${i}`,firstName:`Example ${i+1}`,lastName:'Customer',email:i===4?'example@example.invalid':null,phone:i===2||i===7?null:'+27000000000',companyName:null},attribution:null,reservations:i===0?bookings:i===7&&protectedLost==='booking'?[booking({status:'CANCELLED'})]:[]})),...(newLead?[newLead]:[])].filter(l=>!bulkDeleted.has(l.id)),count:newLead?9:8,facilities:[{id:'store',name:'Midpoint',canCreate:true,canManage:!readOnly,canReserve:true}],staff:[{id:'staff',name:'Example Sales Owner',facilityIds:['store']}]});
+const make=()=>({canDeleteTests:isOwner&&!readOnly,leads:[...Array.from({length:8},(_,i)=>({id:`lead${i}`,lossReason:bulkClosed.has(`lead${i}`)?'Test enquiry':i===7?'Test':i===0?patch?.lossReason:null,stage:bulkClosed.has(`lead${i}`)?'LOST':i===0?stage:['NEW','CONTACTED','NEW','QUOTED','VIEWING_BOOKED','RESERVED','WON','LOST'][i],source:i===7&&protectedLost==='training'?'Staff training only':i===2?'Other':i%2?'Phone':'PUBLIC_QUOTE_FORM',createdAt:new Date(Date.now()-i*7*86400000).toISOString(),updatedAt:'2026-10-02T08:00:00Z',notes:i===1?'WhatsApp storage enquiry\nPreferred start: Not provided yet':'Household furniture',expectedMoveIn:priorityDates[i] ?? null,nextActionAt:null,assignedToId:i===0?assignment?.assignedToId??null:null,assignedTo:i===0&&assignment?.assignedToId?{id:'staff',name:'Example Sales Owner'}:null,facility:{id:'store',name:'Midpoint'},desiredUnitType:i===0?{name:'10 m²'}:null,customer:{id:`customer${i}`,firstName:`Example ${i+1}`,lastName:'Customer',email:i===4?'example@example.invalid':null,phone:i===2||i===7?null:'+27000000000',companyName:null},attribution:null,reservations:i===0?bookings:i===7&&protectedLost==='booking'?[booking()]:i===7&&protectedLost==='cancelled'?[booking({status:'CANCELLED'})]:[]})),...(newLead?[newLead]:[])].filter(l=>!bulkDeleted.has(l.id)),count:newLead?9:8,facilities:[{id:'store',name:'Midpoint',canCreate:true,canManage:!readOnly,canReserve:true}],staff:[{id:'staff',name:'Example Sales Owner',facilityIds:['store']}]});
 const server=createServer(async(req,res)=>{
  if(req.url==='/satoshi.ttf'){res.setHeader('Content-Type','font/ttf');return res.end(await readFile('public/brand/Satoshi-Variable.ttf'));}
  if(req.url==='/app.js'){res.setHeader('Content-Type','text/javascript');return res.end(bundle.outputFiles[0].text);}
@@ -104,7 +104,11 @@ try{
    await expect(page.getByRole('checkbox',{name:'Select all eligible enquiries shown',exact:true})).toBeDisabled();
    await expect(page.getByRole('button',{name:'Delete selected tests permanently',exact:true})).toBeDisabled();
   }
-  protectedLost='';await page.reload();
+  protectedLost='cancelled';isOwner=false;await page.reload();
+  await page.getByLabel('Filter stage',{exact:true}).selectOption('LOST');
+  await expect(page.getByRole('checkbox',{name:'Select enquiry Example 8 Customer (lead7)',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Delete selected tests permanently',exact:true})).toHaveCount(0);
+  isOwner=true;await page.reload();
   await expect(page.getByRole('button',{name:'Cancel selected tests',exact:true})).toBeDisabled();
   await page.locator('.leads-register').evaluate(el=>el.scrollIntoView({block:'start'}));
   await page.evaluate(()=>document.fonts.ready);
@@ -152,7 +156,7 @@ try{
   await page.getByRole('button',{name:'Reset filters',exact:true}).click();
   await expect(page.getByLabel('Filter stage',{exact:true})).toHaveValue('active');
   await expect(page.locator('.leads-name')).toHaveCount(5);
-  bulkDeleted.clear();
+  protectedLost='';bulkDeleted.clear();
   bulkClosed.clear();bulk=null;await page.reload();
   await page.getByRole('checkbox',{name:'Select enquiry Example 1 Customer (lead0)',exact:true}).check();
   await page.getByRole('button',{name:'Cancel selected tests',exact:true}).click();

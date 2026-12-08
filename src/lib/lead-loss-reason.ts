@@ -1,4 +1,9 @@
 export const testEnquiryReason = "Test enquiry";
+export function isTestEnquiryReason(value: string | null | undefined) {
+  const reason = value?.trim().toLowerCase();
+  return reason === "test" || reason === testEnquiryReason.toLowerCase();
+}
+
 export const duplicateEnquiryReason = "Duplicate enquiry";
 
 export const leadLossReasons = [
