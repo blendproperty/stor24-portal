@@ -1,3 +1,12 @@
+## 2026-12-08 — Midpoint Customer Service work handover
+
+- **Implementation.** Reassigned the open Weekly padlock walkthrough at Store 1 - Midpoint from the Customer Service account to Katlego Makhubele through the padlock workflow. The scheduled date and reviewer were preserved.
+- **Testing.** Checked both pages of the unfiltered live enquiry register, covering 70 records. No enquiry showed Customer Service as owner. The operational task queue returned one open task assigned to Customer Service before the change.
+- **Commit and push.** Evidence only on `codex/cso-work-handover`. The change used the existing production staff interface.
+- **Merge.** Documentation is pending review on main.
+- **Deployment and configuration.** The handover was a production record update. It required no application release, migration or authentication configuration change.
+- **Live production verification.** At 15:32 SAST on 8 December, the saved walkthrough and the reopened task queue both showed Katlego as assignee. The Customer Service filter returned zero open tasks. Account recovery and first-time re-enrolment remain open. The existing account remains active, with no deletion, credential reset or replacement invitation performed in this handover. Katlego's walkthrough completion remains open.
+
 ## 2026-12-08 — Midpoint Unit 076 walk-in receipt and initial rent
 
 - **Implementation.** Corrected the existing R1,250 receipt dated 26 November from EFT to Card. Preserved its receipt ID, amount, date, reference and audit history. Restored one R1,250 December move-in charge effective on the signed 1 December start date. The signed schedule specifies R1,250 monthly including VAT, EFT for recurring payments and no deposit. The account was scoped to the signed paper agreement by its stored PDF hash. The correction and initial charge were audited together.
