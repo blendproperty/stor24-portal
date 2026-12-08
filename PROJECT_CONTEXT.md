@@ -1,3 +1,13 @@
+## 2026-12-08 — Owner-only permanent test enquiry cleanup
+
+- **Implementation:** Permanent deletion in Enquiries requires the current organisation-owner role and a Lost enquiry marked Test or Test enquiry. Facility managers retain scoped test cancellation. The transaction unlinks cancelled and expired reservations, retains their records and records their IDs in the deletion audit. Active and converted bookings and the enquiry that grants shared training access remain protected.
+- **Testing:** The route fixture confirmed manager denial, owner organisation scope and the existing cancellation scope intersection. Isolated PostgreSQL 17 coverage passed for legacy Test labels, retained cancelled and expired bookings, active and converted booking blocks, ordinary Lost enquiry protection, concurrent deletion and rollback of reservation links on audit failure. Chromium passed at 1440, 390 and 320 pixels. Scoped ESLint and diff validation passed.
+- **Dependency release gate:** The first PR #996 security run failed on production advisory GHSA-2756-j7rr-9464. Updated the existing ExcelJS unzipper override from 0.12.3 to patched 0.12.4. The resolved fs-extra version follows unzipper's 11.3.1 pin. The repository dependency audit, scoped TypeScript check for the application change and two Excel export round-trip tests passed. Lockfile SHA-256 changed from f576cdae8ab08e66129989e913079d55f9e26a65b0ab96d68337ff62883f52bb to 3f599b75e0de22664db6f46ecf70e771950b6c1f4d155778324cb5cf642142dc.
+- **Commit and push:** Application candidate `e2d661c4` and dependency follow-up tracked in [PR #996](https://github.com/blendproperty/stor24-portal/pull/996) against main `21ebe461`.
+- **Merge:** Pending protected GitHub checks and merge.
+- **Deployment and configuration:** Pending verified main release. No migration or configuration change is required.
+- **Live production verification:** Pending. This change does not authorise deleting existing production enquiries during validation.
+
 ## 2026-12-07 — Task 8C transfer and upgrade readiness
 
 - **Implementation:** Refreshed the existing tests-and-record PR #922 against main, retaining the earlier Task 8 regression coverage and the later Task 7, 8A and 8B closures. The operational transfer was proven in the approved 31 August production test. The live Transfers page and indicative rent preview are separate from the reviewed transfer adjustment draft in PR #724. The draft remains held for policy and Finance acceptance. This update makes no runtime, schema, provider or billing configuration change.
