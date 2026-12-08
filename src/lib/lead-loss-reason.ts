@@ -15,6 +15,7 @@ export const leadLossReasons = [
   "Chose another provider",
   "Could not reach customer",
   "Wrong number or unrelated enquiry",
+  "Job Enquiry",
   duplicateEnquiryReason,
   testEnquiryReason,
   "Other",
