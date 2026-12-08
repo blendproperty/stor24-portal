@@ -1,3 +1,12 @@
+## 2026-12-08 — Show saved files in tenant Documents
+
+- **Implementation.** The staff tenant Documents tab lists saved signed paper and BlendSign leases, issued invoices and statements from the selected tenant's linked accounts. Existing online booking agreements and debit-order mandates keep their own links. Downloads use the existing signed-lease route or the saved financial artifact, with customer, organisation, store and role checks. Financial downloads verify the stored hash and use the existing data-loss prevention and audit controls. History & notes continues to show and export activity.
+- **Testing.** Local TypeScript passed. Route fixtures checked role and store query scopes, exclusion of file bodies from the list, wrong-document lookups, hash rejection, data-loss prevention, audit and preservation of the original PDF bytes and HTML. Playwright checked lease, invoice and statement links, recovery after a failed read, and switching tenants at 1440, 390 and 320 px.
+- **Commit and push.** Release branch `codex/tenant-saved-documents`.
+- **Merge.** Pending protected main checks.
+- **Deployment and configuration.** Pending the standard VPS release. No migration or configuration change is required.
+- **Live production verification.** Pending the post-release check of Unit 076's existing paper lease and paid December invoice. Other manual move-ins and access-photo follow-up remain separate.
+
 ## 2026-12-08 — Complete the Midpoint Unit 076 catch-up move-in
 
 - **Implementation.** With the owner's confirmation that the keys had already been handed over, recorded the effective move-in from the signed 1 December schedule and changed Unit 076's tenancy and occupancy to Active. The audit attributes the retrospective report to the owner and records the ID copy in the pack without attesting to an in-person check. The access photo stays due and the unit's facial access stays pending. Closed the linked, unsigned Unit 075 draft, voided its draft agreement, cancelled only its booking, and released the empty unit. Updated the existing R1,250 December charge to include R163.04 VAT. The original Card receipt and R0.00 balance were preserved, and recurring rent remains EFT.
