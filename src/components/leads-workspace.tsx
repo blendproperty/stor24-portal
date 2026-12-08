@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, BarChart3, CalendarClock, ChevronRight, Plus, Search, Users, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, CalendarClock, ChevronLeft, ChevronRight, CircleX, Plus, Search, Users, X } from "lucide-react";
 import { EnquiryLocationFields, enquiryLocationFromForm } from "./enquiry-location-fields";
 import { enquiryLocationReport, type EnquiryLocationRecord } from "@/lib/enquiry-location";
 import { MarketProfileSummary } from "./market-profile-summary";
@@ -10,7 +10,7 @@ import { LeadLeaseJourney, type JourneyBooking } from "@/components/lead-lease-j
 import { MarketingDialog } from "@/components/marketing-dialog";
 import { LeadCustomerPicker } from "@/components/lead-customer-picker";
 import { ReservationUnitPicker, type ReservationMap } from "@/components/reservation-unit-picker";
-import { leadReport, leadStages, stageLabels } from "@/lib/lead-reporting";
+import { leadLossCategory, leadReport, leadStages, stageLabels } from "@/lib/lead-reporting";
 import { hasLeadLossReason, isTestEnquiryReason, leadLossReasons } from "@/lib/lead-loss-reason";
 import type { SavedLeadAttribution } from "@/lib/lead-attribution";
 import { leadPriority, priorityLabels } from "@/lib/lead-priority";
@@ -20,11 +20,33 @@ type Lead = { enquiryLocation?: EnquiryLocationRecord | null; productLine?: stri
   customer: { id: string; firstName: string; lastName: string; companyName: string | null; email: string | null; phone: string | null } | null;
   facility: { id: string; name: string }; desiredUnitType: { name: string } | null; assignedTo: { id: string; name: string } | null;
   attribution: SavedLeadAttribution | null; reservations: JourneyBooking[] };
-type Workspace = { canDeleteTests: boolean; leads: Lead[]; count: number; facilities: { id: string; name: string; canCreate: boolean; canManage: boolean; canReserve: boolean }[]; staff: { id: string; name: string; facilityIds: (string | null)[] }[] };
+type Workspace = { canDeleteTests: boolean; leads: Lead[]; count: number; nextCursor: [string, string] | null; facilities: { id: string; name: string; canCreate: boolean; canManage: boolean; canReserve: boolean }[]; staff: { id: string; name: string; facilityIds: (string | null)[] }[] };
+const pageSize = 50;
 const name = (lead: Lead) => lead.customer?.companyName || `${lead.customer?.firstName ?? ""} ${lead.customer?.lastName ?? ""}`.trim() || "Unlinked enquiry";
 const money = (n: number) => new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR", maximumFractionDigits: 0 }).format(n);
 const dateInput = (value: string | null) => value ? new Date(new Date(value).getTime()+2*3600000).toISOString().slice(0,16) : "";
 async function request(url: string, body: unknown, method = "POST") { const response = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); const result = await response.json(); if (!response.ok) throw new Error(result.error?.message || "Could not save. Refresh and try again."); return result; }
+
+async function fetchLeadsWorkspace(workspaceUrl: string, signal?: AbortSignal) {
+  const url = new URL(workspaceUrl, window.location.origin);
+  async function fetchPage() {
+    const response = await fetch(url, { cache: "no-store", signal });
+    if (!response.ok) throw new Error("Could not load leads. Refresh or check your access.");
+    const result: { data: Workspace } = await response.json();
+    return result.data;
+  }
+  const firstPage = await fetchPage();
+  const leads = [...firstPage.leads];
+  let cursor = firstPage.nextCursor;
+  while (cursor) {
+    url.searchParams.set("before", cursor[0]);
+    url.searchParams.set("beforeId", cursor[1]);
+    const nextPage = await fetchPage();
+    leads.push(...nextPage.leads);
+    cursor = nextPage.nextCursor;
+  }
+  return { ...firstPage, leads, nextCursor: null };
+}
 
 function LeadStageFields({ lead, disabled }: { lead: Lead; disabled: boolean }) {
   const saved = lead.stage === "LOST" && hasLeadLossReason(lead.lossReason) ? lead.lossReason!.trim() : "";
@@ -51,7 +73,7 @@ function LeadStageFields({ lead, disabled }: { lead: Lead; disabled: boolean }) 
   </>;
 }
 
-export function LeadsWorkspace({ initialCustomerId = "", initialLeadId = "", followupsDue = false }: { initialCustomerId?: string; initialLeadId?: string; followupsDue?: boolean }) {
+export function LeadsWorkspace({ initialCustomerId = "", initialLeadId = "", followupsDue = false, canReviewGoogle = false }: { initialCustomerId?: string; initialLeadId?: string; followupsDue?: boolean; canReviewGoogle?: boolean }) {
   const [checkedIds,setCheckedIds]=useState<string[]>([]);
   const [confirmingCancel,setConfirmingCancel]=useState<false | "cancel" | "delete">(false);
   function clearBulkSelection(){setCheckedIds([]);setConfirmingCancel(false);}
@@ -61,7 +83,16 @@ export function LeadsWorkspace({ initialCustomerId = "", initialLeadId = "", fol
   const workspaceUrl = `/api/v1/leads/workspace${followupsDue ? "?view=due" : ""}`;
   const [data, setData] = useState<Workspace | null>(null); const [error,setError]=useState(""); const [notice,setNotice]=useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
-  const [query,setQuery]=useState(""); const [facility,setFacility]=useState(""); const [stage,setStage]=useState("active"); const [period,setPeriod]=useState(initialCustomerId || followupsDue ? "all" : "90");
+  const [query,setQuery]=useState(""); const [facility,setFacility]=useState(""); const [stage,setStage]=useState("");
+  const [period,setPeriod]=useState("all");
+  const [lossFilter, setLossFilter] = useState("");
+  const [page, setPage] = useState(1);
+  function resetRegister(){clearBulkSelection();setPage(1);}
+  function selectStage(value: string) {
+    resetRegister();
+    setLossFilter("");
+    setStage(value);
+  }
   const [selected,setSelected]=useState<Lead | null>(null); const [adding,setAdding]=useState(false); const [reserving,setReserving]=useState(false); const [busy,setBusy]=useState(false);
   const [history,setHistory]=useState<{id:string;at:string;actor:string;action:string;beforeStage:string|null;afterStage:string|null}[]|null>(null);
   const [saveRefreshRequired,setSaveRefreshRequired]=useState(false);
@@ -69,14 +100,61 @@ export function LeadsWorkspace({ initialCustomerId = "", initialLeadId = "", fol
   const [historyError,setHistoryError]=useState(false);
   useEffect(()=>{let active=true;if(selected)void fetch(`/api/v1/leads/${selected.id}`,{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(result=>{if(active)setHistory(result.data);}).catch(()=>{if(active)setHistoryError(true);});return()=>{active=false;};},[selected]);
   const [units,setUnits]=useState<{id:string;number:string;monthlyRate:string;facilityId:string}[]>([]);
-  const load=useCallback(async()=>{const response=await fetch(workspaceUrl,{cache:"no-store"});if(!response.ok)throw new Error("Could not load leads. Refresh or check your access.");const result=await response.json();setData(result.data);setNow(new Date());return result.data as Workspace;},[workspaceUrl]);
-  useEffect(()=>{let active=true;void fetch(workspaceUrl,{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Could not load leads. Refresh or check your access.");return r.json();}).then(result=>{if(active){setData(result.data);setNow(new Date());if(initialLeadId){const lead=result.data.leads.find((l: Lead)=>l.id===initialLeadId);if(lead)setSelected(lead);else setError("This enquiry is unavailable or outside your access.");}}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[initialLeadId,workspaceUrl]);
+  const load = useCallback(async () => {
+    const workspace = await fetchLeadsWorkspace(workspaceUrl);
+    setData(workspace);
+    setNow(new Date());
+    return workspace;
+  }, [workspaceUrl]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchLeadsWorkspace(workspaceUrl, controller.signal).then(workspace => {
+      if (controller.signal.aborted) return;
+      setData(workspace);
+      setNow(new Date());
+      if (initialLeadId) {
+        const lead = workspace.leads.find(l => l.id === initialLeadId);
+        if (lead) setSelected(lead);
+        else setError("This enquiry is unavailable or outside your access.");
+      }
+    }).catch(error => {
+      if (!controller.signal.aborted) setError(error.message);
+    });
+    return () => controller.abort();
+  }, [initialLeadId, workspaceUrl]);
   const today = now ? Date.parse(southAfricaDateKey(now)) : NaN;
   const priorities = useMemo(() => new Map(
     (data?.leads ?? []).map(lead => [lead.id, leadPriority(lead, today)]),
   ), [data, today]);
-  const filtered=useMemo(()=> (data?.leads ?? []).filter(l=>(!priorityFilter||(priorities.get(l.id)?.band ?? "unscored")===priorityFilter)&&(!initialCustomerId||l.customer?.id===initialCustomerId)&&(!facility||l.facility.id===facility)&&(!stage||(stage==="active"?l.stage!=="LOST":l.stage===stage))&&(period==="all"||new Date(l.createdAt).getTime()>=(now?.getTime()??0)-Number(period)*86400000)&&(!query||[name(l),l.lossReason,l.customer?.email,l.customer?.phone,l.source,l.attribution?.source,...(l.attribution?.method === "whatsapp_ad" ? [l.attribution.adId, "Meta"] : [l.attribution?.advertising?.campaign,l.attribution?.advertising?.content,l.attribution?.advertising?.term,l.attribution?.landingPage,l.attribution?.conversionPage]),l.assignedTo?.name].join(" ").toLowerCase().includes(query.toLowerCase()))),[data,facility,stage,period,query,now,initialCustomerId,priorities,priorityFilter]);
-  const shown = filtered.slice(0,100);
+  const search = query.trim().toLowerCase();
+  const cohort = useMemo(() => (data?.leads ?? []).filter(lead => {
+    if (initialCustomerId && lead.customer?.id !== initialCustomerId) return false;
+    if (facility && lead.facility.id !== facility) return false;
+    if (priorityFilter && (priorities.get(lead.id)?.band ?? "unscored") !== priorityFilter) return false;
+    if (period !== "all" && Date.parse(lead.createdAt) < (now?.getTime() ?? 0) - Number(period) * 86400000) return false;
+    if (!search) return true;
+    const attribution = lead.attribution;
+    const tracked = attribution?.method === "whatsapp_ad"
+      ? [attribution.adId, "Meta"]
+      : [attribution?.advertising?.campaign, attribution?.advertising?.content, attribution?.advertising?.term, attribution?.landingPage, attribution?.conversionPage];
+    return [name(lead), lead.lossReason, lead.customer?.email, lead.customer?.phone, lead.source, attribution?.source, ...tracked, lead.assignedTo?.name]
+      .join(" ").toLowerCase().includes(search);
+  }), [data, initialCustomerId, facility, priorityFilter, priorities, period, now, search]);
+  const filtered = cohort.filter(lead => {
+    if (stage === "active") return lead.stage !== "LOST";
+    if (stage === "open") return !["WON", "LOST"].includes(lead.stage);
+    if (stage && lead.stage !== stage) return false;
+    return !lossFilter || leadLossCategory(lead.lossReason) === lossFilter;
+  });
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const firstRow = (currentPage - 1) * pageSize;
+  const shown = filtered.slice(firstRow, firstRow + pageSize);
+  function changePage(next: number) {
+    clearBulkSelection();
+    setPage(next);
+    document.getElementById("enquiry-register-title")?.focus();
+  }
   const cancelBlocker = (lead: Lead) => {
     if (lead.stage === "LOST") {
       if (!data?.canDeleteTests) return "Only the organisation owner can permanently delete test enquiries";
@@ -111,7 +189,7 @@ export function LeadsWorkspace({ initialCustomerId = "", initialLeadId = "", fol
     }catch{setSaveRefreshRequired(true);setError("Change could not be confirmed. Reload and check the saved enquiries before trying again.");}
     finally{setBusy(false);}
   }
-  const report=useMemo(()=>leadReport(filtered,now??new Date(0)),[filtered,now]);
+  const report=useMemo(()=>leadReport(cohort,now??new Date(0)),[cohort,now]);
   const maxStage=Math.max(1,...report.stages.map(s=>s.count));const maxWeek=Math.max(1,...report.weeks.map(w=>w.count));
   async function act(operation:()=>Promise<unknown>, message:string, nextStep?:number) {
     if(busy || saveRefreshRequired)return;
@@ -143,30 +221,52 @@ export function LeadsWorkspace({ initialCustomerId = "", initialLeadId = "", fol
   async function openReserve() {if(!selected)return;setBusy(true);setError("");try{const r=await fetch("/api/v1/reservations",{cache:"no-store"});if(!r.ok)throw Error("Could not load available units.");const result=await r.json();setUnits(result.data.facilities.flatMap((f:{id:string;units:{id:string;number:string;monthlyRate:string}[]})=>f.id===selected.facility.id?f.units.map(u=>({...u,facilityId:f.id})):[]));setMaps(result.data.facilities.find((f:{id:string})=>f.id===selected.facility.id)?.maps ?? []);setReserving(true);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const canManage=selected && data?.facilities.find(f=>f.id===selected.facility.id)?.canManage;
   return <div className="page-stack leads-workspace">
-    <header className="leads-heading page-header"><div><p className="eyebrow">SALES INTELLIGENCE</p><h1>Leads &amp; sales performance</h1><p>Know where enquiries come from. Keep the next step moving.</p></div><div className="form-actions">{data?.facilities.some(f=>f.canReserve)&&<a className="button button-secondary" href="/operations/walk-in">Start walk-in on tablet</a>}<button className="button button-primary" disabled={!data?.facilities.some(f=>f.canCreate)} onClick={()=>{setAdding(true);setSubmissionId(crypto.randomUUID());setError("");}}><Plus size={17}/> Add enquiry</button></div></header>
+    <header className="leads-heading page-header"><div><h1>Leads &amp; sales performance</h1><p>Track enquiries from first contact to move-in, and see why leads were lost.</p></div><div className="leads-hero-actions"><div className="form-actions">{data?.facilities.some(f=>f.canReserve)&&<a className="button button-secondary" href="/operations/walk-in">Start walk-in on tablet</a>}<button className="button button-primary" disabled={!data?.facilities.some(f=>f.canCreate)} onClick={()=>{setAdding(true);setSubmissionId(crypto.randomUUID());setError("");}}><Plus size={17}/> Add enquiry</button></div>{canReviewGoogle && <a href="/leads/google-review" className="leads-google-link">Review held Google Ads enquiries <ArrowUpRight size={14}/></a>}</div></header>
     {error&&<p className="form-error" role="alert">{error}</p>}{saveRefreshRequired&&<button className="button button-secondary" onClick={()=>window.location.reload()}>Reload saved enquiries</button>}{notice&&<p className="leads-notice" role="status">{notice}</p>}
     {!data ? <section className="panel"><p>{error?"Leads are unavailable. No figures are shown.":"Loading your sales workspace…"}</p></section> : <>
     {followupsDue&&<p className="leads-caption">Open enquiries due today or overdue. Saving a new follow-up date updates this manager reminder automatically. <a href="/leads">Show all enquiries</a></p>}
     {initialCustomerId&&<p className="leads-caption">Showing enquiries linked to this customer. <a href="/leads">Show all customers</a></p>}
 
-    {data.count>data.leads.length&&<p className="leads-caption">Showing the latest {data.leads.length} of {data.count} enquiries. Charts cover this loaded cohort.</p>}
-    <section className="leads-kpis" aria-label="Sales summary">{[["Enquiries",report.total,"Saved enquiries in the selected cohort",Users],["Open opportunities",report.open,"Awaiting a sales outcome",BarChart3],["Moved in",report.won,`${report.conversionRate}% of selected enquiries`,ArrowUpRight],["Overdue follow-ups",report.overdue,"Open enquiries past their follow-up time",CalendarClock]].map(([label,value,caption,Icon])=>{const Graphic=Icon as typeof Users;return <article key={String(label)}><div><span>{String(label)}</span><Graphic size={18}/></div><strong>{String(value)}</strong><p>{String(caption)}</p></article>;})}</section>
-    <MarketProfileSummary caption="Uses the selected store, date and search filters. Missing responses remain unknown. Website attribution is shown separately below; gender is voluntary and never inferred." groups={[{title:"Storage use",rows:report.storageUses},{title:"How they heard about us",rows:report.discoverySources},{title:"Gender",rows:report.genders}]}/>
-
-    <MarketProfileSummary caption="Optional customer-supplied enquiry origin in the selected store, date and search filters. Values are unverified; missing and historic responses stay unknown. Billing addresses and IP location are not used." groups={[{title:"Enquiry cities / towns",rows:enquiryLocationReport(filtered).cities},{title:"Enquiry provinces / regions",rows:enquiryLocationReport(filtered).provinces},{title:"Enquiry postal codes",rows:enquiryLocationReport(filtered).postalCodes}]}/>
-    <div className="leads-charts"><section className="panel leads-chart"><div className="leads-section-title"><div><p className="eyebrow">CURRENT POSITION</p><h2>Sales pipeline</h2></div><span>{money(report.pipelineValue)}<small>monthly rent in active holds</small></span></div><p className="leads-caption">Current stages, not a historical funnel. Select a bar to filter.</p><div className="leads-stage-bars">{report.stages.map(s=><button key={s.stage} onClick={()=>{clearBulkSelection();setStage(stage===s.stage?"":s.stage);}} aria-pressed={stage===s.stage}><span>{s.label}</span><i><b style={{width:`${s.count/maxStage*100}%`}}/></i><strong>{s.count}</strong></button>)}</div></section>
-    <section className="panel leads-chart"><p className="eyebrow">ENQUIRY VOLUME</p><h2>Last eight weeks</h2><p className="leads-caption">Saved enquiries by creation week, within your filters.</p><div className="leads-week-bars" role="img" aria-label={report.weeks.map(w=>`${w.label}: ${w.count}`).join(", ")}>{report.weeks.map(w=><div key={w.label}><strong>{w.count}</strong><i style={{height:`${Math.max(2,w.count/maxWeek*130)}px`}}/><span>{w.label.slice(5)}</span></div>)}</div></section></div>
-    <div className="leads-charts"><section className="panel leads-chart"><p className="eyebrow">ACQUISITION</p><h2>Tracked origin</h2><p className="leads-caption">Consented website attribution where available. Unknown includes enquiries without a linked journey, including WhatsApp; it does not mean direct traffic.</p>{report.acquisition.length?<div className="leads-source-list">{report.acquisition.map(s=><div key={s.label}><span>{s.label}</span><strong>{s.total}<small>enquiries</small></strong><strong>{s.won}<small>moved in</small></strong><strong>{Math.round(s.won/s.total*100)}%<small>conversion</small></strong></div>)}</div>:<p className="leads-empty">No enquiries in this selection.</p>}</section>
-    <section className="panel leads-chart"><p className="eyebrow">WEBSITE JOURNEYS</p><h2>Landing page → enquiry page</h2><p className="leads-caption">{report.attributed} of {report.total} enquiries have consented journey data. Submission is an enquiry or booking, not a completed lease.</p>{report.paths.length?<div className="leads-paths">{report.paths.slice(0,5).map(p=><div key={p.label}><span>{p.label}</span><strong>{p.count}</strong></div>)}</div>:<p className="leads-empty">No journey data yet. Older enquiries and visitors who decline analytics remain unattributed.</p>}</section></div>
-    <section className="panel leads-chart"><p className="eyebrow">ENQUIRY RECORDS</p><h2>Recorded enquiry channels</h2><p className="leads-caption">These are recorded enquiry sources; WhatsApp, phone and email do not establish which advert led to an enquiry.</p>{report.channels.length?<div className="leads-source-list">{report.channels.map(s=><div key={s.label}><span>{s.label}</span><strong>{s.total}<small>enquiries</small></strong><strong>{s.won}<small>moved in</small></strong><strong>{Math.round(s.won/s.total*100)}%<small>conversion</small></strong></div>)}</div>:<p className="leads-empty">No enquiries in this selection.</p>}</section>
-    <section className="leads-filters" aria-label="Filter leads"><label className="leads-search"><Search size={16}/><input aria-label="Search leads" placeholder="Search customer, contact, source or loss reason" value={query} onChange={e=>{clearBulkSelection();setQuery(e.target.value);}}/></label><label>Store<select aria-label="Filter store" value={facility} onChange={e=>{clearBulkSelection();setFacility(e.target.value);}}><option value="">All accessible stores</option>{data.facilities.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label><label>Created<select aria-label="Filter period" value={period} onChange={e=>{clearBulkSelection();setPeriod(e.target.value);}}><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option><option value="all">All available history</option></select></label><label>Stage<select aria-label="Filter stage" value={stage} onChange={e=>{clearBulkSelection();setStage(e.target.value);}}><option value="active">Hide lost enquiries</option><option value="">All stages (including lost)</option>{leadStages.map(s=><option key={s} value={s}>{stageLabels[s]}</option>)}</select></label>
-      <label>Priority<select aria-label="Filter priority" value={priorityFilter} onChange={e=>{clearBulkSelection();setPriorityFilter(e.target.value);}}>
+    {data.count>data.leads.length&&<p className="leads-caption">Loaded {data.leads.length} enquiries. The record count changed during loading. Refresh to update the dashboard.</p>}
+    <section className="leads-filters" aria-label="Filter leads"><label className="leads-search"><Search size={16}/><input aria-label="Search leads" placeholder="Search enquiries or loss reasons" value={query} onChange={e=>{resetRegister();setQuery(e.target.value);}}/></label><label>Store<select aria-label="Filter store" value={facility} onChange={e=>{resetRegister();setFacility(e.target.value);}}><option value="">All stores</option>{data.facilities.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label><label>Created<select aria-label="Filter period" value={period} onChange={e=>{resetRegister();setPeriod(e.target.value);}}><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option><option value="all">All time</option></select></label><label>Stage<select aria-label="Filter stage" value={stage} onChange={e=>selectStage(e.target.value)}><option value="">All stages</option><option value="open">Open opportunities</option><option value="active">Hide lost enquiries</option>{leadStages.map(s=><option key={s} value={s}>{stageLabels[s]}</option>)}</select></label>
+      <label>Priority<select aria-label="Filter priority" value={priorityFilter} onChange={e=>{resetRegister();setPriorityFilter(e.target.value);}}>
         <option value="">All priorities</option>
         {Object.entries(priorityLabels).map(([band,label])=><option key={band} value={band}>{label}</option>)}
         <option value="unscored">No score</option>
       </select></label>
     </section>
-    <section className="panel leads-register"><div className="leads-section-title"><div><p className="eyebrow">YOUR SALES WORKLIST</p><h2>Enquiries <span className="leads-count">{filtered.length}</span></h2></div><button className="text-button" onClick={()=>{clearBulkSelection();setQuery("");setFacility("");setStage("active");setPriorityFilter("");setPeriod(followupsDue?"all":"90");}}>Reset filters</button></div>
+    <section className="leads-kpis" aria-label="Sales summary">
+      {[
+        { label: "All enquiries", value: report.total, caption: "All sales stages", icon: Users, view: "", tone: "all" },
+        { label: "Open opportunities", value: report.open, caption: "Awaiting a sales outcome", icon: BarChart3, view: "open", tone: "open" },
+        { label: "Moved in", value: report.won, caption: `${report.conversionRate}% of all enquiries`, icon: ArrowUpRight, view: "WON", tone: "won" },
+        { label: "Lost", value: report.lost, caption: "Closed without a move-in", icon: CircleX, view: "LOST", tone: "lost" },
+        { label: "Overdue follow-ups", value: report.overdue, caption: "Open enquiries past their follow-up", icon: CalendarClock, tone: "overdue" },
+      ].map(({ label, value, caption, icon: Icon, view, tone }) => {
+        const content = <><span className="leads-kpi-top"><span>{label}</span><span className="leads-kpi-icon"><Icon size={17} aria-hidden="true"/></span></span><strong>{value}</strong><span className="leads-kpi-caption">{caption}</span></>;
+        return view === undefined
+          ? <article className="leads-kpi" data-tone={tone} key={tone}>{content}</article>
+          : <button type="button" className="leads-kpi" data-tone={tone} key={tone} aria-pressed={stage === view && !lossFilter} onClick={()=>selectStage(view)}>{content}</button>;
+      })}
+    </section>
+    <div className="leads-charts leads-overview">
+      <section className="panel leads-chart">
+        <div className="leads-section-title"><h2>Sales pipeline</h2><span>{money(report.pipelineValue)}<small>Monthly rent in active holds</small></span></div>
+        <p className="leads-caption">Select a stage to filter the register.</p>
+        <div className="leads-stage-bars">{report.stages.map(s=><button key={s.stage} data-stage={s.stage} onClick={()=>selectStage(stage===s.stage?"":s.stage)} aria-pressed={stage===s.stage && !lossFilter}><span>{s.label}</span><i><b style={{width:`${s.count/maxStage*100}%`}}/></i><strong>{s.count}</strong></button>)}</div>
+      </section>
+      <div className="leads-overview-side">
+        <section className="panel leads-chart leads-trend">
+          <h2>New enquiries</h2><p className="leads-caption">Last eight weeks by creation date</p>
+          <div className="leads-week-bars" role="img" aria-label={report.weeks.map(w=>`${w.label}: ${w.count}`).join(", ")}>{report.weeks.map(w=><div key={w.label}><strong>{w.count}</strong><i style={{height:`${Math.max(2,w.count/maxWeek*72)}px`}}/><span>{w.label.slice(8)}/{w.label.slice(5,7)}</span></div>)}</div>
+        </section>
+        <section className="panel leads-chart leads-loss">
+          <div className="leads-section-title"><h2>Reasons lost</h2><button type="button" className="text-button" onClick={()=>selectStage("LOST")}>Show all lost <ArrowUpRight size={14}/></button></div>
+          {report.lossReasons.length ? <ul>{report.lossReasons.map(({ label, count })=><li key={label}><button type="button" aria-pressed={lossFilter === label} onClick={()=>{selectStage("LOST");setLossFilter(lossFilter === label ? "" : label);}}><span>{label}</span><strong>{count}</strong></button></li>)}</ul> : <p className="leads-caption">No lost enquiries in this selection.</p>}
+        </section>
+      </div>
+    </div>
+    <section className="panel leads-register" aria-labelledby="enquiry-register-title"><div className="leads-section-title"><div><h2 id="enquiry-register-title" tabIndex={-1}>Enquiry register <span className="leads-count">{filtered.length}</span></h2><p className="leads-caption" role="status">{stage === "active" ? "All except Lost" : stage === "open" ? "Open opportunities" : stageLabels[stage] ?? "All stages"}{lossFilter && ` · ${lossFilter}`}</p></div><button className="text-button" onClick={()=>{selectStage("");setQuery("");setFacility("");setPriorityFilter("");setPeriod("all");}}>Reset filters</button></div>
       <details className="leads-scoring-guide">
         <summary>How priority is scored</summary>
         <p><strong>Hot 75–100 · Warm 45–74.</strong> Under 45, Qualify means timing or contact needs confirming. Cold means both are recorded. Needs details means there are no points yet.</p>
@@ -201,9 +301,26 @@ export function LeadsWorkspace({ initialCustomerId = "", initialLeadId = "", fol
           {priority.contactToConfirm && priority.band !== "unknown" && <span className="secondary-cell">Contact to confirm</span>}
         </> : <span aria-label="No priority score">—</span>}</td>
         <td>{l.assignedTo?.name||"Unassigned"}<span className="secondary-cell">{l.nextActionAt?formatSouthAfricaDateTime(l.nextActionAt):"No follow-up scheduled"}</span></td><td>{formatSouthAfricaDate(l.createdAt)}{l.originalSubmissionDate&&<span className="secondary-cell">Received {formatSouthAfricaDate(l.originalSubmissionDate)}</span>}</td><td><button className="leads-open" aria-label={`Open ${name(l)}`} onClick={()=>{setSelected(l);setJourneyStep(1);setJourneyBooking("");setHistory(null);setHistoryError(false);setReserving(false);setError("");}}><ChevronRight size={18}/></button></td></tr>;
-    })}{!filtered.length&&<tr><td colSpan={8} className="empty-cell">No enquiries match these filters.</td></tr>}</tbody></table></div>{filtered.length>100&&<p className="leads-caption">First 100 matching enquiries shown. Narrow your filters to find a customer; charts include all {filtered.length} matches.</p>}</section>
+    })}{!filtered.length&&<tr><td colSpan={8} className="empty-cell">No enquiries match these filters.</td></tr>}</tbody></table></div>{pageCount > 1 && <nav className="leads-pagination" aria-label="Enquiry register pages">
+      <span aria-live="polite">{firstRow + 1}–{firstRow + shown.length} of {filtered.length} enquiries</span>
+      <div>
+        <button type="button" className="button button-secondary" disabled={busy || currentPage === 1} onClick={()=>changePage(currentPage - 1)}><ChevronLeft size={16}/> Previous</button>
+        <button type="button" className="button button-secondary" disabled={busy || currentPage === pageCount} onClick={()=>changePage(currentPage + 1)}>Next <ChevronRight size={16}/></button>
+      </div>
+    </nav>}</section>
+    <details className="panel leads-more">
+      <summary>Acquisition, customer profile and enquiry location</summary>
+      <div className="page-stack">
+    <div className="leads-charts"><section className="panel leads-chart"><p className="eyebrow">ACQUISITION</p><h2>Tracked origin</h2><p className="leads-caption">Consented website attribution where available. Unknown includes enquiries without a linked journey, including WhatsApp; it does not mean direct traffic.</p>{report.acquisition.length?<div className="leads-source-list">{report.acquisition.map(s=><div key={s.label}><span>{s.label}</span><strong>{s.total}<small>enquiries</small></strong><strong>{s.won}<small>moved in</small></strong><strong>{Math.round(s.won/s.total*100)}%<small>conversion</small></strong></div>)}</div>:<p className="leads-empty">No enquiries in this selection.</p>}</section>
+    <section className="panel leads-chart"><p className="eyebrow">WEBSITE JOURNEYS</p><h2>Landing page → enquiry page</h2><p className="leads-caption">{report.attributed} of {report.total} enquiries have consented journey data. Submission is an enquiry or booking, not a completed lease.</p>{report.paths.length?<div className="leads-paths">{report.paths.slice(0,5).map(p=><div key={p.label}><span>{p.label}</span><strong>{p.count}</strong></div>)}</div>:<p className="leads-empty">No journey data yet. Older enquiries and visitors who decline analytics remain unattributed.</p>}</section></div>
+    <section className="panel leads-chart"><p className="eyebrow">ENQUIRY RECORDS</p><h2>Recorded enquiry channels</h2><p className="leads-caption">These are recorded enquiry sources; WhatsApp, phone and email do not establish which advert led to an enquiry.</p>{report.channels.length?<div className="leads-source-list">{report.channels.map(s=><div key={s.label}><span>{s.label}</span><strong>{s.total}<small>enquiries</small></strong><strong>{s.won}<small>moved in</small></strong><strong>{Math.round(s.won/s.total*100)}%<small>conversion</small></strong></div>)}</div>:<p className="leads-empty">No enquiries in this selection.</p>}</section>
+    <MarketProfileSummary caption="Uses the selected store, date and search filters. Missing responses remain unknown. Website attribution is shown separately below; gender is voluntary and never inferred." groups={[{title:"Storage use",rows:report.storageUses},{title:"How they heard about us",rows:report.discoverySources},{title:"Gender",rows:report.genders}]}/>
+
+    <MarketProfileSummary caption="Optional customer-supplied enquiry origin in the selected store, date and search filters. Values are unverified; missing and historic responses stay unknown. Billing addresses and IP location are not used." groups={[{title:"Enquiry cities / towns",rows:enquiryLocationReport(cohort).cities},{title:"Enquiry provinces / regions",rows:enquiryLocationReport(cohort).provinces},{title:"Enquiry postal codes",rows:enquiryLocationReport(cohort).postalCodes}]}/>
+      </div>
+    </details>
     </>}
-    {confirmingCancel&&<MarketingDialog busy={busy} onClose={()=>setConfirmingCancel(false)}><h2 id="marketing-form-title">{deleting?"Permanently delete":"Cancel"} {checked.length} selected test enquiries?</h2><p>{deleting?"These selected test enquiries will be permanently removed from enquiries and their totals. This cannot be undone. Customer records, bookings, tenancies and audit history are kept. Linked cancelled or expired bookings will be unlinked.":"These enquiries will be marked Lost, hidden from the default worklist and their follow-ups cleared. Customer records and enquiry history are kept. Choose All stages to include them in totals."}</p><ul className="leads-cancel-review">{checked.map(lead=><li key={lead.id}><strong>{name(lead)}</strong><span>{lead.customer?.email||lead.customer?.phone||"No contact details"} · {lead.facility.name} · {formatSouthAfricaDate(lead.createdAt)}</span></li>)}</ul>{error&&<p className="form-error" role="alert">{error}</p>}<div className="form-actions"><button className="button button-secondary" disabled={busy} onClick={()=>setConfirmingCancel(false)}>Keep enquiries</button><button className="button button-primary" disabled={busy||saveRefreshRequired||!checked.length} onClick={()=>void cancelTests()}>{busy?"Saving...":deleting?"Delete permanently":"Confirm cancellation"}</button></div></MarketingDialog>}
+    {confirmingCancel&&<MarketingDialog busy={busy} onClose={()=>setConfirmingCancel(false)}><h2 id="marketing-form-title">{deleting?"Permanently delete":"Cancel"} {checked.length} selected test enquiries?</h2><p>{deleting?"These selected test enquiries will be permanently removed from enquiries and their totals. This cannot be undone. Customer records, bookings, tenancies and audit history are kept. Linked cancelled or expired bookings will be unlinked.":"These enquiries will be marked Lost and their follow-ups cleared. Customer records and enquiry history are kept. The enquiries remain visible in All stages and Lost."}</p><ul className="leads-cancel-review">{checked.map(lead=><li key={lead.id}><strong>{name(lead)}</strong><span>{lead.customer?.email||lead.customer?.phone||"No contact details"} · {lead.facility.name} · {formatSouthAfricaDate(lead.createdAt)}</span></li>)}</ul>{error&&<p className="form-error" role="alert">{error}</p>}<div className="form-actions"><button className="button button-secondary" disabled={busy} onClick={()=>setConfirmingCancel(false)}>Keep enquiries</button><button className="button button-primary" disabled={busy||saveRefreshRequired||!checked.length} onClick={()=>void cancelTests()}>{busy?"Saving...":deleting?"Delete permanently":"Confirm cancellation"}</button></div></MarketingDialog>}
     {selected&&<div className="modal-backdrop"><section className="modal-card leads-detail" role="dialog" aria-modal="true" aria-labelledby="lead-detail-title"><button className="modal-close" disabled={busy} onClick={()=>setSelected(null)} aria-label="Close enquiry"><X size={18}/></button><p className="eyebrow">ENQUIRY DETAILS</p><h2 id="lead-detail-title">{name(selected)}</h2><p className="modal-copy">{selected.facility.name} · {formatSouthAfricaDate(selected.createdAt)}</p><div className="leads-contact">{selected.customer?.email&&<a href={`mailto:${selected.customer.email}`}>{selected.customer.email}</a>}{selected.customer?.phone&&<a href={`tel:${selected.customer.phone}`}>{selected.customer.phone}</a>}</div>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <LeadLeaseJourney bookings={selected.reservations} customerId={selected.customer?.id} step={journeyStep} setStep={setJourneyStep} bookingId={journeyBooking} setBookingId={setJourneyBooking} canReserve={Boolean(data?.facilities.find(f=>f.id===selected.facility.id)?.canReserve)} busy={busy||saveRefreshRequired} reserving={reserving} onReserve={()=>void openReserve()}/>
