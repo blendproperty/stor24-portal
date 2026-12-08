@@ -1,3 +1,12 @@
+## 2026-12-08 — Job Enquiry loss reason
+
+- **Implementation:** Added Job Enquiry to Reason lost in the Lead to lease editor. Staff can save the category with optional loss notes. The existing Marketing inclusion rules apply.
+- **Testing:** The isolated Chromium Leads workspace fixture passed at 1440, 390 and 320 pixels with the new option selected, submitted as the loss reason, found in the Lost register and restored on reopening the enquiry. The shared reason check accepted the value with and without notes. Diff validation passed.
+- **Commit and push:** Candidate branch `codex/job-enquiry-loss-reason` targets `main`. GitHub records the candidate SHA and protected checks.
+- **Merge:** Pending.
+- **Deployment and configuration:** Pending application deployment. The dropdown change requires no migration or production configuration.
+- **Live production verification:** Pending. Staff acceptance of the option remains open.
+
 ## 2026-12-07 — Task 8C transfer and upgrade readiness
 
 - **Implementation:** Refreshed the existing tests-and-record PR #922 against main, retaining the earlier Task 8 regression coverage and the later Task 7, 8A and 8B closures. The operational transfer was proven in the approved 31 August production test. The live Transfers page and indicative rent preview are separate from the reviewed transfer adjustment draft in PR #724. The draft remains held for policy and Finance acceptance. This update makes no runtime, schema, provider or billing configuration change.
