@@ -1,3 +1,12 @@
+## 2026-12-08 — Owner-only permanent test enquiry cleanup
+
+- **Implementation:** Permanent deletion in Enquiries requires the current organisation-owner role and a Lost enquiry marked Test or Test enquiry. Facility managers retain scoped test cancellation. The transaction unlinks cancelled and expired reservations, retains their records and records their IDs in the deletion audit. Active and converted bookings and the enquiry that grants shared training access remain protected.
+- **Testing:** The route fixture confirmed manager denial, owner organisation scope and the existing cancellation scope intersection. Isolated PostgreSQL 17 coverage passed for legacy Test labels, retained cancelled and expired bookings, active and converted booking blocks, ordinary Lost enquiry protection, concurrent deletion and rollback of reservation links on audit failure. Chromium passed at 1440, 390 and 320 pixels. Scoped ESLint and diff validation passed.
+- **Commit and push:** Candidate tracked on `codex/owner-test-enquiry-cleanup` against main `21ebe461`.
+- **Merge:** Pending protected GitHub checks and merge.
+- **Deployment and configuration:** Pending verified main release. No migration or configuration change is required.
+- **Live production verification:** Pending. This change does not authorise deleting existing production enquiries during validation.
+
 ## 2026-12-07 — Task 8C transfer and upgrade readiness
 
 - **Implementation:** Refreshed the existing tests-and-record PR #922 against main, retaining the earlier Task 8 regression coverage and the later Task 7, 8A and 8B closures. The operational transfer was proven in the approved 31 August production test. The live Transfers page and indicative rent preview are separate from the reviewed transfer adjustment draft in PR #724. The draft remains held for policy and Finance acceptance. This update makes no runtime, schema, provider or billing configuration change.
