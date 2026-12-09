@@ -1,3 +1,12 @@
+## 2026-12-09 — Redesign the access-photo request email
+
+- **Implementation.** The approved STOR24 email explains why the store requests a photo for facial entry, uses an orange Upload my access photo button, shows the three steps and highlights the private single-use 24-hour link. The HTML button and plain-text fallback carry the same existing tokenised upload URL. Existing staff and store permissions, recipient checks, privacy consent, expiry and review rules still apply.
+- **Testing.** TypeScript, scoped ESLint and diff validation passed. Both HikCentral face integration tests passed in disposable PostgreSQL 16 with a simulated email provider, including button and text URL parity, eligible recipients, consent, expiry and single-use capture. Chromium clicked the button from the generated email at 720, 390 and 320 px and reached the upload form with a synthetic handoff. The existing facial-access browser scenarios passed.
+- **Commit and push.** Candidate on `codex/stor24-photo-email-design`, based on main `de521277dba18b981008b60dea2f024b5a21df43`.
+- **Merge.** Pending hosted PR checks.
+- **Deployment and configuration.** Pending deployment. The template requires no migration or provider configuration change.
+- **Live production verification.** Pending production upload-route verification. Customer inbox delivery, genuine photo submission, staff approval, provider/device access and other standing acceptance gates remain open.
+
 ## 2026-12-09 — Make tenant invoice and photo email actions easy to find
 
 - **Implementation.** The tenant Documents tab places eligible move-in invoices and access-photo requests in a dedicated Email to tenant section above saved downloads. Separate cards show the recipient, store, invoice amounts or link expiry, with high-contrast buttons that sit side by side when there is room and stack on narrow screens. Sending and delivery feedback are announced. The existing recipient confirmations, permissions and delivery endpoints still apply.

@@ -363,11 +363,14 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
     assert.equal(first.to, "prospect@example.invalid");
     assert.match(first.token, /^[A-Za-z0-9_-]{43}$/);
     assert.ok(Math.abs(Date.parse(firstLink.expiresAt) - Date.now() - 86400000) < 5000);
+    const expectedUrl = `https://portal.stor24.co.za/access/capture/email#${first.token}`;
+    assert.ok(first.text.includes(`Upload my access photo: ${expectedUrl}`));
+    assert.ok(first.html.includes(`<a href="${expectedUrl}" style="display:inline-block;background:#ff6b22;`));
     for (const message of [first.text, first.html]) {
-      assert.match(message, /facial entry at your store/);
-      assert.match(message, /Allow camera access/);
-      assert.match(message, /expires 24 hours/);
-      assert.match(message, /ask for help on your next visit/);
+      assert.match(message, /uses facial recognition to identify you at the entrance/);
+      assert.match(message, /allow camera access/);
+      assert.match(message, /works for 24 hours or until you submit one photo/);
+      assert.match(message, /another way to access your unit/);
     }
     await assert.rejects(hikCentralFaceHandoff(first.token), /PHOTO_CHANGED/);
     await db.customer.update({ where: { id: prospect.id }, data: { email: "corrected@example.invalid" } });
