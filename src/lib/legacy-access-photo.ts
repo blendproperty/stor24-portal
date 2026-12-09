@@ -39,7 +39,7 @@ export async function legacyPhotoStatus(session:CustomerSession,id:string) {
 }
 export async function submitLegacyPhoto(session:CustomerSession,input:{tenancyId:string;policyHash:string;consent:boolean;expectedVersion:number;image:File}) {
   const tenancy=await customerTenancy(db,session,input.tenancyId);
-  if(!eligible(tenancy) || (!(await primaryTrialPolicy(db,session.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(db,tenancy.accountId)).ready))throw Error("PHOTO_BOOKING_NOT_READY");
+  if(!eligible(tenancy) || (!(await primaryTrialPolicy(db,session.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(db,tenancy.accountId)).ready))throw Error("PHOTO_SIGNED_TENANCY_NOT_READY");
   const policy=await policyForCollection(db,session.organisationId,input.tenancyId);
   if(!input.consent || input.policyHash!==policy.hash)throw Error("PHOTO_CONSENT_REQUIRED");
   const signed=tenancy.documents.find(signedStaffAgreement)!;
@@ -50,7 +50,7 @@ export async function submitLegacyPhoto(session:CustomerSession,input:{tenancyId
     await lock(tx,input.tenancyId);
     const currentTenancy=await customerTenancy(tx,session,input.tenancyId), currentPolicy=await policyForCollection(tx,session.organisationId,input.tenancyId);
     await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "id" = ${currentTenancy.accountId} FOR UPDATE`;
-    if(!eligible(currentTenancy) || !currentTenancy.documents.some(d=>d.id===signed.id && d.status==="SIGNED" && d.externalId===signed.externalId) || (!(await primaryTrialPolicy(tx,session.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(tx,currentTenancy.accountId)).ready))throw Error("PHOTO_BOOKING_NOT_READY");
+    if(!eligible(currentTenancy) || !currentTenancy.documents.some(d=>d.id===signed.id && d.status==="SIGNED" && d.externalId===signed.externalId) || (!(await primaryTrialPolicy(tx,session.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(tx,currentTenancy.accountId)).ready))throw Error("PHOTO_SIGNED_TENANCY_NOT_READY");
     if(currentPolicy.hash!==input.policyHash)throw Error("PHOTO_CONSENT_REQUIRED");
     const old=await tx.legacyAccessPhoto.findUnique({where:{tenancyId:input.tenancyId}});
     if((old?.version??0)!==input.expectedVersion)throw Error("PHOTO_CHANGED");
@@ -72,7 +72,7 @@ export async function assistedLegacyPhotoDetails(scope:RequestScope,tenancyId:st
   const tenancy=await db.tenancy.findFirst({where:{id:tenancyId,facility:facilityWhere(scope),customer:{organisationId:scope.organisationId}},include:{documents:true,account:{select:{customerId:true}},customer:{select:{firstName:true,lastName:true,companyName:true}},occupancies:{include:{unit:{select:{number:true}}}}}});
   if(!tenancy || tenancy.customerId!==tenancy.account.customerId)throw Error("NOT_FOUND");
   const policy=await policyForCollection(db,scope.organisationId,tenancyId);
-  if(!eligible(tenancy)||(!(await primaryTrialPolicy(db,scope.organisationId,tenancyId))&&!(await legacyPaymentEvidence(db,tenancy.accountId)).ready))throw Error("PHOTO_BOOKING_NOT_READY");
+  if(!eligible(tenancy)||(!(await primaryTrialPolicy(db,scope.organisationId,tenancyId))&&!(await legacyPaymentEvidence(db,tenancy.accountId)).ready))throw Error("PHOTO_SIGNED_TENANCY_NOT_READY");
   const photo=await db.legacyAccessPhoto.findUnique({where:{tenancyId},select:{version:true}});
   return {name:tenancy.customer.companyName||[tenancy.customer.firstName,tenancy.customer.lastName].filter(Boolean).join(" ")||"Customer",unitNumber:tenancy.occupancies[0]?.unit.number??"",policy,version:photo?.version??0};
 }
@@ -86,7 +86,7 @@ export async function submitAssistedLegacyPhoto(scope:RequestScope,input:{tenanc
   if(!input.customerConsent||!input.identityChecked)throw Error("PHOTO_CONSENT_REQUIRED");
   const tenancy=await find(db),policy=await policyForCollection(db,scope.organisationId,input.tenancyId);
   if(policy.hash!==input.policyHash)throw Error("PHOTO_CONSENT_REQUIRED");
-  if(!eligible(tenancy)||(!(await primaryTrialPolicy(db,scope.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(db,tenancy.accountId)).ready))throw Error("PHOTO_BOOKING_NOT_READY");
+  if(!eligible(tenancy)||(!(await primaryTrialPolicy(db,scope.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(db,tenancy.accountId)).ready))throw Error("PHOTO_SIGNED_TENANCY_NOT_READY");
   const signed=tenancy.documents.find(signedStaffAgreement)!;
   await staffAgreementArtifactHash(signed);
   const image=await normaliseFacialPhoto(input.image);
@@ -95,7 +95,7 @@ export async function submitAssistedLegacyPhoto(scope:RequestScope,input:{tenanc
     await lock(tx,input.tenancyId);const current=await find(tx),currentPolicy=await policyForCollection(tx,scope.organisationId,input.tenancyId);
     await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "id" = ${current.accountId} FOR UPDATE`;
     if(currentPolicy.hash!==input.policyHash)throw Error("PHOTO_CONSENT_REQUIRED");
-    if(!eligible(current)||!current.documents.some(d=>d.id===signed.id&&d.status==="SIGNED"&&d.externalId===signed.externalId)||(!(await primaryTrialPolicy(tx,scope.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(tx,current.accountId)).ready))throw Error("PHOTO_BOOKING_NOT_READY");
+    if(!eligible(current)||!current.documents.some(d=>d.id===signed.id&&d.status==="SIGNED"&&d.externalId===signed.externalId)||(!(await primaryTrialPolicy(tx,scope.organisationId,input.tenancyId))&&!(await legacyPaymentEvidence(tx,current.accountId)).ready))throw Error("PHOTO_SIGNED_TENANCY_NOT_READY");
     const old=await tx.legacyAccessPhoto.findUnique({where:{tenancyId:input.tenancyId}});if((old?.version??0)!==input.expectedVersion)throw Error("PHOTO_CHANGED");
     if(input.handoffId){const used=await tx.legacyPhotoHandoff.updateMany({where:{id:input.handoffId,tenancyId:input.tenancyId,photoVersion:input.expectedVersion,issuedById:scope.userId,organisationId:scope.organisationId,facilityId:current.facilityId,usedAt:null,expiresAt:{gt:new Date()}},data:{usedAt:new Date()}});if(used.count!==1)throw Error("PHOTO_CHANGED");}
     const version=(old?.version??0)+1,now=new Date();
