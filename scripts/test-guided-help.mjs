@@ -151,6 +151,16 @@ try {
   await expect(page.locator(".guide-highlight")).toHaveCount(0);
   results.push("Missing signed-booking target gives truthful unsigned-path guidance");
 
+  const paperPage = await context.newPage();
+  await paperPage.goto(base + "/operations/move-in?paper");
+  await paperPage.getByRole("radio", { name: "Select unit T01" }).check();
+  await expect(paperPage.getByRole("button", { name: /Agreement Signed/ })).toBeVisible();
+  await expect(paperPage.getByText("Not signed", { exact: true })).toHaveCount(0);
+  await paperPage.getByRole("button", { name: "Open signed lease handover" }).click();
+  await expect(paperPage).toHaveURL(/move-in\?reservation=paper-handover/);
+  await paperPage.close();
+  results.push("A reserved unit with a signed paper lease opens its existing handover");
+
   const other = await context.newPage();
   await other.goto(base);
   await other.getByRole("button", {name: /Guide me/}).click();

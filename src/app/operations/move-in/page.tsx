@@ -69,6 +69,18 @@ export default async function MoveInPage({ searchParams }: { searchParams: Promi
     legacyAccountId: data.tenancies.find(t=>t.id===reservation.convertedTenancyId)?.accountId ?? null,
     readiness: reservation.publicLease?.status === "SIGNED" ? await getReservationMoveInReadiness(scope, reservation.id) : null,
   })));
+  const signedHandoverLinks: Record<string, string> = {};
+  for (const tenancy of data.tenancies) {
+    if (tenancy.status !== "DRAFT" || !legacy.some(item => item.id === tenancy.id && item.documentId && !item.handedOver)) continue;
+    const booking = data.reservations.find(item => item.convertedTenancyId === tenancy.id);
+    if (booking?.publicLease?.status === "SIGNED") continue;
+    const href = booking?.status === "CONVERTED"
+      ? "/operations/move-in?reservation=" + encodeURIComponent(booking.id)
+      : "#handover-" + tenancy.id;
+    for (const occupancy of tenancy.occupancies) {
+      if (occupancy.status === "PENDING") signedHandoverLinks[occupancy.unitId] = href;
+    }
+  }
   return (
     <div className="page-stack">
       <MoveInWorkspace action={moveInAction} trainingEntry={<TrainingEntry />}
@@ -76,7 +88,7 @@ export default async function MoveInPage({ searchParams }: { searchParams: Promi
         facilities={data.facilities.map(({ id, name }) => ({ id, name }))}
         units={data.facilities.flatMap((facility) => facility.units.filter(unit => unit.floorOperational).map((unit) => ({ id: unit.id, facilityId: unit.facilityId, number: unit.number, floor: unit.floor ?? "", zone: unit.zone ?? "", status: unit.status, monthlyRate: Number(unit.monthlyRate), typeName: unit.unitType.name, width: unit.unitType.widthMetres === null ? null : Number(unit.unitType.widthMetres), length: unit.unitType.lengthMetres === null ? null : Number(unit.unitType.lengthMetres), area: unit.unitType.areaSqMetres === null ? null : Number(unit.unitType.areaSqMetres), features: unit.unitType.features })))}
         customers={data.customers.map((customer) => ({ id: customer.id, name: customer.companyName || [customer.firstName, customer.lastName].filter(Boolean).join(" ") || "Unnamed customer", email: customer.email }))}
-        reservations={reservations} />
+        reservations={reservations} signedHandoverLinks={signedHandoverLinks} />
       <LegacyHandoverList items={legacy.filter(item => !item.handedOver || (item.canReviewPhoto && (
         (item.pastHandover && !item.emailedPhoto?.accepted) || (item.photo && ["WAITING_REVIEW", "APPROVED", "PENDING_PROVIDER"].includes(item.photo.status))
       )))} />

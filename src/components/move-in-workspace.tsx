@@ -53,6 +53,7 @@ export function MoveInWorkspace({
   customers,
   reservations,
   initialReservationId,
+  signedHandoverLinks,
   trainingEntry,
   action,
 }: {
@@ -61,6 +62,7 @@ export function MoveInWorkspace({
   customers: Customer[];
   reservations: Reservation[];
   initialReservationId?: string;
+  signedHandoverLinks?: Record<string, string>;
   trainingEntry?: ReactNode;
   action: (data: FormData) => void | Promise<void>;
 }) {
@@ -169,6 +171,13 @@ export function MoveInWorkspace({
   const currentPage = Math.min(page, pageCount);
   const pageUnits = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const selected = units.find((unit) => unit.id === selectedId);
+  const signedHandoverHref = signedHandoverLinks?.[selectedId];
+  const agreementSigned = Boolean(signedHandoverHref || selectedReservation?.readiness?.signed);
+
+  function continueMoveIn() {
+    if (signedHandoverHref) window.location.assign(signedHandoverHref);
+    else setStep(2);
+  }
   const selectedCustomer = customerOptions.find(
     (customer) => customer.id === customerId,
   );
@@ -247,7 +256,7 @@ export function MoveInWorkspace({
       {trainingEntry}
       {(step === 1 || (!selectedReservation?.readiness && !selectedReservation?.legacyHandover)) && <MoveInProgressNav steps={[
         { label: "Select unit", icon: Warehouse, status: selectedId ? `Unit ${selected?.number}` : "Choose a unit", complete: Boolean(selectedId), onClick: () => setStep(1) },
-        { label: "Agreement", icon: FileCheck2, status: selectedReservation?.readiness?.signed ? "Signed" : "Not signed", complete: Boolean(selectedReservation?.readiness?.signed), onClick: selectedId ? () => setStep(2) : undefined },
+        { label: "Agreement", icon: FileCheck2, status: agreementSigned ? "Signed" : "Not signed", complete: agreementSigned, onClick: selectedId ? continueMoveIn : undefined },
         { label: "Payment", icon: Wallet, status: selectedReservation?.readiness?.paymentVerified ? "Verified" : "Awaiting payment", complete: Boolean(selectedReservation?.readiness?.paymentVerified), onClick: selectedReservation?.readiness ? () => setStep(2) : undefined },
         { label: "Check ID", icon: ShieldCheck, status: selectedReservation?.progress?.identityAccepted ? "Accepted" : "Check required", complete: Boolean(selectedReservation?.progress?.identityAccepted), onClick: selectedReservation?.readiness ? () => setStep(2) : undefined },
         { label: "Access photo", icon: Camera, status: selectedReservation?.progress?.photoReviewed ? "Reviewed" : "Capture / review", complete: Boolean(selectedReservation?.progress?.photoReviewed), onClick: selectedReservation?.readiness ? () => setStep(2) : undefined },
@@ -597,7 +606,7 @@ export function MoveInWorkspace({
       {step === 1 ? (
         <div className="form-footer move-in-navigation">
           <span className="move-in-step-number" aria-hidden="true">1</span>
-          <div className="move-in-selection" aria-live="polite"><small>UNIT SELECTION</small><strong>{selected ? `Unit ${selected.number} · ${selected.area?.toFixed(1) ?? "—"} m² · R ${selected.monthlyRate.toLocaleString("en-ZA")} / month` : "Choose a unit to continue"}</strong><span>{selected ? "Your space is selected. Continue to customer details." : "Select an available space for your customer."}</span></div>
+          <div className="move-in-selection" aria-live="polite"><small>UNIT SELECTION</small><strong>{selected ? `Unit ${selected.number} · ${selected.area?.toFixed(1) ?? "—"} m² · R ${selected.monthlyRate.toLocaleString("en-ZA")} / month` : "Choose a unit to continue"}</strong><span>{signedHandoverHref ? "This unit has a signed lease ready for handover checks." : selected ? "Your space is selected. Continue to customer details." : "Select an available space for your customer."}</span></div>
           <button
             className="button button-secondary"
             type="button"
@@ -610,9 +619,9 @@ export function MoveInWorkspace({
             className="button button-primary"
             type="button"
             disabled={!selectedId}
-            onClick={() => setStep(2)}
+            onClick={continueMoveIn}
           >
-            Next
+            {signedHandoverHref ? "Open signed lease handover" : "Next"}
             <ArrowRight size={16} />
           </button>
         </div>

@@ -1,3 +1,12 @@
+## 2026-12-09 — Open the signed paper handover from the Move in unit picker
+
+- **Implementation.** Selecting a unit with a signed draft lease and pending occupancy now shows Signed and opens the existing handover. Converted reservations open their focused record. A signed tenancy without a reservation opens its existing handover on the page. New and public signed booking paths retain their routing.
+- **Testing.** TypeScript, scoped ESLint and diff validation passed. The signed-paper browser fixture selects a reserved unit, sees Signed, and opens the existing handover. The full guided-help suite passed 92 guides and 386 steps with zero operational writes and browser errors.
+- **Commit and push.** Candidate tracked on `codex/signed-move-in-routing`.
+- **Merge.** Pending review and protected checks.
+- **Deployment and configuration.** Pending. No schema or runtime settings change.
+- **Live production verification.** Pending signed-in unit selection and staff acceptance. Existing Finance, photo review, key-handover and provider gates remain.
+
 ## 2026-12-09 — Reconcile a signed manual move-in after a duplicate EFT
 
 - **Implementation.** Finance can request the missing initial move-in charge as an Additional charge in Adjustments for a draft tenancy with exactly one signed paper lease, a move-in date that has arrived and no ledger charge. The existing independent reviewer approves the amount and tax against the signed lease. The preview binds the lease identity, hash and effective date, and the posting retains adjustment evidence. The handover and photo checks recognise the remaining valid payment after a full, independently approved manual EFT reversal matched to its original receipt. Refunds and unmatched reversals still block. The Counter photo screen now points to signed-tenancy and payment reconciliation when those checks fail.
