@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { closeBlendSignForDraftCancellation } from "@/lib/blendsign-client";
 import { facilityWhere, type RequestScope } from "@/lib/scope";
-import type { OccupancyStatus } from "@/generated/prisma/client";
+import { Prisma, type OccupancyStatus } from "@/generated/prisma/client";
 import { hasLeadLossReason } from "./lead-loss-reason";
 
 const protectedOccupancy: OccupancyStatus[] = ["PENDING", "ACTIVE", "NOTICE_GIVEN", "TRANSFERRING"];
@@ -36,6 +36,7 @@ export async function cancelBeforeHandover(scope: RequestScope, reservationId: s
     let occupancyId: string | undefined;
     let unsignedDocumentId: string | undefined;
     let unsignedEnvelopeId: string | undefined;
+    let provisionalCharges: { id: string; amount: Prisma.Decimal; taxAmount: Prisma.Decimal; effectiveAt: Date }[] = [];
     const tenancyId = booking.convertedTenancyId;
     if (booking.status === "CONVERTED" && tenancyId) {
       await tx.$queryRaw`SELECT "id" FROM "Tenancy" WHERE "id" = ${tenancyId} FOR UPDATE`;
@@ -70,9 +71,20 @@ export async function cancelBeforeHandover(scope: RequestScope, reservationId: s
       await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "id" = ${accountId} FOR UPDATE`;
       const account = await tx.account.findUniqueOrThrow({ where: { id: accountId }, select: { customerId: true, balance: true, tenancy: { select: { id: true } } } });
       if (account.customerId !== booking.customerId || (account.tenancy?.id ?? null) !== tenancyId) throw new Error("CANCEL_HANDOVER_STATE");
-      if (unsignedDocumentId && (await tx.ledgerEntry.count({ where: { accountId } }) ||
-        await tx.payment.count({ where: { accountId } }))) throw new Error("CANCEL_HANDOVER_FINANCE");
-      if (!account.balance.isZero() || await tx.payment.count({ where: { accountId, status: { in: ["PENDING", "SUCCEEDED", "PARTIALLY_REFUNDED"] } } }) || await tx.financialAdjustment.count({ where: { accountId, status: { in: ["PENDING_APPROVAL", "APPROVED"] } } })) throw new Error("CANCEL_HANDOVER_FINANCE");
+      if (unsignedDocumentId) {
+        const entries = await tx.ledgerEntry.findMany({ where: { accountId }, select: {
+          id: true, type: true, amount: true, taxAmount: true, description: true, effectiveAt: true, createdById: true,
+          reversalOfId: true, scheduledBillingCharge: { select: { id: true } },
+        } });
+        if (entries.some(entry => entry.type !== "CHARGE" || entry.description !== "Move-in charge (pending lease signature)" ||
+          !entry.createdById || entry.reversalOfId || entry.scheduledBillingCharge || !entry.amount.gt(0)) ||
+          !account.balance.equals(entries.reduce((total, entry) => total.add(entry.amount), new Prisma.Decimal(0))) ||
+          await tx.payment.count({ where: { accountId } }) ||
+          await tx.financialAdjustment.count({ where: { accountId } }) ||
+          await tx.document.count({ where: { tenancyId, type: "INVOICE" } })) throw new Error("CANCEL_HANDOVER_FINANCE");
+        provisionalCharges = entries;
+      } else if (!account.balance.isZero() || await tx.payment.count({ where: { accountId, status: { in: ["PENDING", "SUCCEEDED", "PARTIALLY_REFUNDED"] } } }) ||
+        await tx.financialAdjustment.count({ where: { accountId, status: { in: ["PENDING_APPROVAL", "APPROVED"] } } })) throw new Error("CANCEL_HANDOVER_FINANCE");
     }
 
     const history = { organisationId: scope.organisationId, facilityId: booking.facilityId, actorId: scope.userId };
@@ -91,6 +103,15 @@ export async function cancelBeforeHandover(scope: RequestScope, reservationId: s
       });
       if (changed.count !== 1) throw new Error("CANCEL_HANDOVER_SIGNING");
     }
+    if (accountId && provisionalCharges.length) {
+      await tx.ledgerEntry.createMany({ data: provisionalCharges.map(charge => ({
+        accountId, type: "REVERSAL", amount: charge.amount, taxAmount: charge.taxAmount,
+        description: "Reversed provisional move-in charge on draft cancellation",
+        effectiveAt: charge.effectiveAt, reversalOfId: charge.id, externalRef: "draft-cancellation:" + charge.id,
+        createdById: scope.userId, metadata: { reservationId, reason, cancelledAt: now.toISOString() },
+      })) });
+      await tx.account.update({ where: { id: accountId }, data: { balance: 0 } });
+    }
     if (tenancyId && occupancyId) {
       await tx.occupancy.update({ where: { id: occupancyId }, data: { status: "CANCELLED", accessState: "REVOKED", endDate: now } });
       await tx.tenancy.update({ where: { id: tenancyId }, data: { status: "CANCELLED", endDate: now } });
@@ -107,6 +128,6 @@ export async function cancelBeforeHandover(scope: RequestScope, reservationId: s
         await tx.auditEvent.create({ data: { ...history, action: "lead.stage_changed", entityType: "Lead", entityId: lead.id, before: { stage: lead.stage }, after: { stage: "LOST", reservationId, reason } } });
       }
     }
-    await tx.auditEvent.create({ data: { ...history, action: "reservation.cancelled_before_handover", entityType: "Reservation", entityId: reservationId, before: { status: booking.status }, after: { status: "CANCELLED", reason, tenancyId, unitId: booking.unitId, ...(unsignedEnvelopeId ? { closedBlendSignEnvelopeId: unsignedEnvelopeId } : {}), unitReleased: release?.count === 1 } } });
+    await tx.auditEvent.create({ data: { ...history, action: "reservation.cancelled_before_handover", entityType: "Reservation", entityId: reservationId, before: { status: booking.status }, after: { status: "CANCELLED", reason, tenancyId, unitId: booking.unitId, ...(unsignedEnvelopeId ? { closedBlendSignEnvelopeId: unsignedEnvelopeId } : {}), reversedProvisionalChargeIds: provisionalCharges.map(charge => charge.id), unitReleased: release?.count === 1 } } });
   });
 }

@@ -10,7 +10,7 @@ export function CancelBeforeHandoverForm({ reservationId }: { reservationId: str
   );
   return <details className="panel panel-spacious" data-guide="cancel-before-handover">
     <summary>Cancel before key handover</summary>
-    <p>This closes the booking and clears its unit allocation. The agreement and ledger remain in history. Finance must resolve any outstanding balance or payment first.</p>
+    <p>This closes the booking and clears its unit allocation. The agreement and ledger remain in history. Cancelling an unpaid unsigned draft also reverses its provisional move-in charges. Finance must resolve other outstanding balances or payments first.</p>
     <form action={submit} className="move-in-form">
       <input type="hidden" name="reservationId" value={reservationId} />
       <label>Reason for cancellation <input name="reason" required maxLength={500} disabled={pending} /></label>

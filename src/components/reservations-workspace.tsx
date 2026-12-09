@@ -37,7 +37,7 @@ type Reservation = {
   customer: Customer;
   unit: Unit;
   lead: { id: string } | null;
-  convertedTenancy: { id: string } | null;
+  convertedTenancy?: { id: string; status?: string } | null;
 };
 type Payload = {
   facilities: Facility[];
@@ -56,7 +56,7 @@ const unitSchema = z.object({ id: z.string().min(1), facilityId: z.string().min(
 const reservationReadSchema = z.object({ data: z.object({
   facilities: z.array(z.object({ id: z.string().min(1), name: z.string(), units: z.array(unitSchema), maps: z.array(z.object({id:z.string(),name:z.string(),width:z.number(),height:z.number(),elements:z.array(z.object({id:z.string(),type:z.string(),x:z.number(),y:z.number(),width:z.number(),height:z.number(),rotation:z.number(),label:z.string().nullable(),unitId:z.string().nullable()}))})).optional() })),
   customers: z.array(customerSchema),
-  reservations: z.array(z.object({ productLine: z.string().optional(), id: z.string().min(1), status: z.enum(["ACTIVE", "CONVERTED", "CANCELLED", "EXPIRED"]), quotedRate: money, holdExpiresAt: date.nullable(), intendedMoveIn: date.nullable(), createdAt: date, facility: z.object({ id: z.string().min(1), name: z.string() }), customer: customerSchema, unit: unitSchema, lead: z.object({ id: z.string() }).nullable(), convertedTenancy: z.object({ id: z.string() }).nullable() })),
+  reservations: z.array(z.object({ productLine: z.string().optional(), id: z.string().min(1), status: z.enum(["ACTIVE", "CONVERTED", "CANCELLED", "EXPIRED"]), quotedRate: money, holdExpiresAt: date.nullable(), intendedMoveIn: date.nullable(), createdAt: date, facility: z.object({ id: z.string().min(1), name: z.string() }), customer: customerSchema, unit: unitSchema, lead: z.object({ id: z.string() }).nullable(), convertedTenancy: z.object({ id: z.string(), status: z.string().optional() }).nullable().optional() })),
 }) });
 const emptyData: Payload = { facilities: [], customers: [], reservations: [] };
 
@@ -403,13 +403,14 @@ export function ReservationsWorkspace({initialCustomerId="",canReviewPrices=fals
                               : "neutral"
                           }
                         >
-                          {item.status}
+                          {item.status === "CONVERTED" && item.convertedTenancy?.status === "DRAFT" ? "Move-in draft" : item.status}
                         </StatusPill>
                       </td>
                       <td>
                         {canReviewPrices?<Link href={`/reservations/prices?reference=${encodeURIComponent(item.id)}`} className="reservation-price-review"><Tags size={16} aria-hidden="true"/><span>Price review</span></Link>:null}
                         {item.status === "CONVERTED" && <Link className="reservation-action reservation-action--move-in"
-                          href={"/operations/move-in?reservation=" + encodeURIComponent(item.id)}>Review move-in</Link>}
+                          href={"/operations/move-in?reservation=" + encodeURIComponent(item.id)}>
+                          {item.convertedTenancy?.status === "DRAFT" ? "Review or cancel draft" : "Review move-in"}</Link>}
                         {item.status === "ACTIVE" ? (
                           <div className="reservation-actions">
                             <Link

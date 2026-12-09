@@ -74,7 +74,8 @@ test("signed booking cancellation preserves evidence and protects money, access 
     await db.document.update({ where: { id: unsigned.id }, data: { provider: "PAPER", status: "PENDING", externalId: null } });
     const pendingCharge = await db.ledgerEntry.create({ data: { accountId: draftAccount.id, type: "CHARGE", amount: 825, description: "Move-in charge (pending lease signature)", effectiveAt: new Date() } });
     await assert.rejects(cancelBeforeHandover(scope, abandoned.id, "Customer withdrew before signing"), /CANCEL_HANDOVER_FINANCE/);
-    await db.ledgerEntry.delete({ where: { id: pendingCharge.id } });
+    await db.ledgerEntry.update({ where: { id: pendingCharge.id }, data: { createdById: staff.id, taxAmount: 107.61 } });
+    await db.account.update({ where: { id: draftAccount.id }, data: { balance: pendingCharge.amount } });
     await db.document.update({ where: { id: unsigned.id }, data: { provider: "BLENDSIGN", status: "SENT", externalId: key + "-envelope" } });
     let providerCalls = 0;
     const closeProvider = async (envelopeId: string, tenancyId: string) => {
@@ -84,6 +85,12 @@ test("signed booking cancellation preserves evidence and protects money, access 
     };
     await Promise.all(Array.from({ length: 2 }, () => cancelBeforeHandover(scope, abandoned.id, "Customer withdrew before signing", closeProvider)));
     assert.equal(providerCalls, 1);
+    const draftReversals = await db.ledgerEntry.findMany({ where: { accountId: draftAccount.id, reversalOfId: pendingCharge.id } });
+    assert.equal(draftReversals.length, 1);
+    assert.equal(draftReversals[0].type, "REVERSAL");
+    assert.equal(draftReversals[0].amount.toString(), "825");
+    assert.equal(draftReversals[0].taxAmount.toString(), "107.61");
+    assert.equal((await db.account.findUniqueOrThrow({ where: { id: draftAccount.id } })).balance.toString(), "0");
     assert.equal((await db.document.findUniqueOrThrow({ where: { id: unsigned.id } })).status, "CANCELLED");
     assert.equal((await db.reservation.findUniqueOrThrow({ where: { id: abandoned.id } })).status, "CANCELLED");
     assert.equal((await db.unit.findUniqueOrThrow({ where: { id: draftUnit.id } })).status, "AVAILABLE");

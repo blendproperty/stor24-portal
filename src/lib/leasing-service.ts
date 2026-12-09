@@ -150,7 +150,7 @@ export async function listLeasing(scope: RequestScope, includeHandovers = false)
     }),
     db.reservation.findMany({
       where: { facilityId: { in: facilityIds } },
-      include: { customer: true, unit: true, facility: true, publicLease: { select: { status: true } } },
+      include: { customer: true, unit: true, facility: true, publicLease: { select: { status: true } }, convertedTenancy: { select: { id: true, status: true } } },
       orderBy: { updatedAt: "desc" },
     }),
     db.tenancy.findMany({
