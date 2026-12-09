@@ -57,7 +57,7 @@ try {
     await page.screenshot({path:`output/tenant-ui/mandate-${width}.png`,fullPage:true});
     const selector = page.getByLabel("My units");
     const documents = page.locator("#tenant-documents");
-    await page.getByText("Signed agreement saved", { exact: true }).waitFor();
+    assert.match(await page.getByRole("region", { name: "Selected account" }).innerText(), /Signed agreement saved/);
     assert.equal(await documents.getByRole("link", { name: /Signed lease agreement.*PDF/ }).getAttribute("href"), "/api/tenant/documents/issued/paper-lease");
     assert.equal(await documents.getByRole("link", { name: /Invoice.*INV-SYN.*PDF/ }).getAttribute("href"), "/api/tenant/documents/issued/issued-invoice");
     assert.equal(await documents.getByText("STM-SYN", { exact: false }).count(), 0);
