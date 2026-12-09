@@ -19,5 +19,16 @@ try{
   await page.setViewportSize({width:820,height:900});await page.goto(base+"?staff-trial");await expect(page.getByRole("heading",{name:"Customer photo on the Counter tablet"})).toBeVisible();await expect(page.locator('input[type="file"]')).toHaveCount(0);await page.getByRole("button",{name:"Prepare customer photo screen"}).click();assert.deepEqual(writes,[]);await page.locator('.legacy-photo-handoff input[type="checkbox"]').check();await page.getByRole("button",{name:"Prepare customer photo screen"}).click();await expect(page.getByRole("img",{name:"Scan to open the customer-only photo screen"})).toBeVisible();await expect(page.getByRole("button",{name:"Check saved photo"})).toBeVisible();assert.deepEqual(writes,["HANDOFF"]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.goto(base+"?staff-trial-saved");await expect(page.getByText("Photo saved for private staff review.",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Prepare customer photo screen"})).toHaveCount(0);await page.getByRole("button",{name:"Open photo for review"}).click();await expect(page.getByRole("button",{name:"Approve photo"})).toBeEnabled();assert.deepEqual(writes,["HANDOFF","GET"]);
+  await page.goto(base + "?staff-paper");
+  await expect(page.getByRole("button", { name: "Confirm move-in and key handover" })).toBeDisabled();
+  await page.getByRole("button", { name: "Keys were already handed over" }).click();
+  await expect(page.getByLabel("Date keys were handed over")).toBeVisible();
+  await page.getByLabel("Date keys were handed over").fill("2026-12-01");
+  await page.getByLabel(/confirmed the keys were handed over/).check();
+  await page.getByRole("button", { name: "Record handover and activate tenancy" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Synthetic only");
+  await page.goto(base + "?staff-paper-completed");
+  await expect(page.getByText("Photo due", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Facial access", exact: true })).toHaveAttribute("href", "/access#face-capture");
   console.log("Legacy handover: staff-only controls, Counter QR, identity check and private review passed; no production writes.");
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

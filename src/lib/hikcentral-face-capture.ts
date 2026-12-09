@@ -84,6 +84,9 @@ async function remotePhotoEmail(database: Database, scope: RequestScope, custome
     { leads: { some: { facilityId, stage: { notIn: ["LOST", "WON"] } } } },
     { reservations: { some: { facilityId, status: "ACTIVE" } } },
     { tenancies: { some: { facilityId, status: { in: ["ACTIVE", "NOTICE_GIVEN"] }, occupancies: { some: { status: { in: ["ACTIVE", "NOTICE_GIVEN"] } } } } } },
+    { accessCompany: { organisationId: scope.organisationId, type: "BUSINESS", tenancies: { some: {
+      facilityId, status: { in: ["ACTIVE", "NOTICE_GIVEN"] }, occupancies: { some: { status: { in: ["ACTIVE", "NOTICE_GIVEN"] } } },
+    } } } },
   ] }, select: { email: true } });
   const email = z.email().max(254).safeParse(customer?.email?.trim().toLowerCase());
   if (!email.success) throw Error("REMOTE_PHOTO_CUSTOMER_UNAVAILABLE");
@@ -96,12 +99,15 @@ export async function emailHikCentralFaceHandoff(scope: RequestScope, input: { f
   const { token, expiresAt } = await issueHikCentralFaceHandoff(scope, input, undefined, dlpRecipientHash(email));
   const url = new URL("/access/capture/email", process.env.APP_URL || "https://portal.stor24.co.za");
   url.hash = token;
+  const why = "STOR24 uses your access photo to match you to your customer record and prepare facial entry at your store.";
+  const steps = "Open the link on a phone or computer with a camera. Allow camera access, take a clear photo of your face, review it, read the notice and consent before submitting. Staff will review your photo before facial access can be activated.";
+  const expiry = "This private link expires 24 hours after we send it or as soon as you submit a photo. Please keep the link to yourself. If it expires or you need help, contact your STOR24 store for a new link or ask for help on your next visit.";
   try {
     await emailProvider().send({
       to: email, dlp: { organisationId: scope.organisationId, facilityId: input.facilityId, actorId: scope.userId, resourceId: input.customerId, approvedRecipient: email },
       subject: "Your STOR24 access photo request",
-      text: "Use this private link to take your own photo and submit it for staff review: " + url.href + "\n\nThe link expires after 24 hours or one submission. Taking a photo does not confirm a booking or activate gate access.",
-      html: tenantEmailHtml("Your STOR24 access photo", '<p>Use the private link below to take your own photo and submit it for staff review.</p><p><a href="' + escapeEmailHtml(url.href) + '">Take my access photo</a></p><p>The link expires after 24 hours or one submission. Taking a photo does not confirm a booking or activate gate access.</p>'),
+      text: `${why}\n\n${steps}\n\nUpload your access photo: ${url.href}\n\n${expiry}`,
+      html: tenantEmailHtml("Your STOR24 access photo", `<p>${why}</p><p>${steps}</p><p><a href="${escapeEmailHtml(url.href)}">Upload my access photo</a></p><p>${expiry}</p>`),
     });
   } catch {
     await db.hikCentralFaceHandoff.deleteMany({ where: { tokenHash: tokenHash(token), usedAt: null } });

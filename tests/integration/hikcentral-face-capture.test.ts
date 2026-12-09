@@ -340,11 +340,11 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
   const settings = { HIKCENTRAL_EMAIL_PHOTO_POLICIES_JSON: "", AUTH_SECRET: "synthetic-remote-photo-auth-key-for-tests", EMAIL_PROVIDER: "resend", INTEGRATION_CONFIG_ENCRYPTION_KEY: "synthetic-remote-photo-encryption-key", APP_URL: "https://portal.stor24.co.za" };
   const old = Object.fromEntries(Object.keys(settings).map(name => [name, process.env[name]]));
   Object.assign(process.env, settings);
-  const emails: { to: string; token: string }[] = [];
+  const emails: { to: string; token: string; text: string; html: string }[] = [];
   const provider = t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     assert.equal(String(url), "https://api.resend.com/emails", "only the simulated email provider may be called");
     const mail = JSON.parse(String(init?.body));
-    emails.push({ to: mail.to, token: mail.text.match(/\/access\/capture\/email#([A-Za-z0-9_-]{43})/)?.[1] ?? "" });
+    emails.push({ to: mail.to, text: mail.text, html: mail.html, token: mail.text.match(/\/access\/capture\/email#([A-Za-z0-9_-]{43})/)?.[1] ?? "" });
     return Response.json({ id: "synthetic" });
   });
   const requestPhoto = (customerId: string, facilityId = store.id) => emailHikCentralFaceHandoff(scope, { customerId, facilityId, version: 0 });
@@ -358,10 +358,17 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
     const bothStores = { ...scope, facilityIds: [store.id, other.id] };
     await assert.rejects(emailHikCentralFaceHandoff(bothStores, { customerId: prospect.id, facilityId: other.id, version: 0 }), /PHOTO_POLICY_PENDING/);
     await assert.rejects(requestPhoto(prospect.id, other.id), /FACILITY_FORBIDDEN/);
-    await requestPhoto(prospect.id);
+    const firstLink = await requestPhoto(prospect.id);
     const first = emails.at(-1)!;
     assert.equal(first.to, "prospect@example.invalid");
     assert.match(first.token, /^[A-Za-z0-9_-]{43}$/);
+    assert.ok(Math.abs(Date.parse(firstLink.expiresAt) - Date.now() - 86400000) < 5000);
+    for (const message of [first.text, first.html]) {
+      assert.match(message, /facial entry at your store/);
+      assert.match(message, /Allow camera access/);
+      assert.match(message, /expires 24 hours/);
+      assert.match(message, /ask for help on your next visit/);
+    }
     await assert.rejects(hikCentralFaceHandoff(first.token), /PHOTO_CHANGED/);
     await db.customer.update({ where: { id: prospect.id }, data: { email: "corrected@example.invalid" } });
     await assert.rejects(hikCentralFaceHandoff(first.token, undefined, true), /PHOTO_CHANGED/);
@@ -393,6 +400,13 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
     await assert.rejects(hikCentralFaceHandoff(expiredToken, undefined, true), /PHOTO_CHANGED/);
     await db.lead.updateMany({ where: { customerId: expiredProspect.id }, data: { stage: "LOST" } });
     await assert.rejects(requestPhoto(expiredProspect.id), /REMOTE_PHOTO_CUSTOMER_UNAVAILABLE/);
+    const company = await db.customer.create({ data: { organisationId: org.id, type: "BUSINESS", companyName: "Synthetic company" } });
+    await db.tenancy.update({ where: { accountId: account.id }, data: { customerId: company.id } });
+    await db.account.update({ where: { id: account.id }, data: { customerId: company.id } });
+    const representative = await db.customer.create({ data: { organisationId: org.id, firstName: "Named", lastName: "Representative", email: "representative@example.invalid", accessCompanyId: company.id } });
+    await requestPhoto(representative.id);
+    assert.equal(emails.at(-1)?.to, "representative@example.invalid");
+    await assert.rejects(requestPhoto(representative.id, other.id), /FACILITY_FORBIDDEN/);
   } finally {
     provider.mock.restore();
     for (const [name, value] of Object.entries(old)) {
