@@ -27,17 +27,23 @@ export async function customerFaceAccessReadiness(scope: RequestScope, customerI
     db.integrationConnection.findFirst({ where: { organisationId: scope.organisationId, facilityId, category: HIKCENTRAL_CATEGORY, provider: HIKCENTRAL_PROVIDER } }),
     db.hikCentralAccessGrant.findMany({ where: { organisationId: scope.organisationId, facilityId, customerId } }),
   ]);
-  const handovers = tenancies.length ? await db.auditEvent.findMany({ where: { organisationId: scope.organisationId, facilityId, entityType: "Tenancy", action: "tenancy.key_handover_confirmed", entityId: { in: tenancies.map(item => item.id) } }, select: { entityId: true } }) : [];
-  const handedOver = new Set(handovers.map(item => item.entityId));
+  const handovers = tenancies.length ? await db.auditEvent.findMany({ where: { organisationId: scope.organisationId, facilityId, entityType: "Tenancy", action: "tenancy.key_handover_confirmed", entityId: { in: tenancies.map(item => item.id) } }, select: { entityId: true, after: true, occurredAt: true } }) : [];
+  const handedOver = new Map(handovers.map(item => [item.entityId, item]));
   const approvedVisit = !!approval && !!photo && !approval.revokedAt && approval.expiresAt > now && approval.photoId === photo.id && approval.photoVersion === photo.version && ["WAITING_REVIEW", "PROVIDER_ACCEPTED"].includes(photo.status);
   const manuallyLocked = !!manualLock && !manualLock.unlockedAt;
   let activeTenancy = false;
+  let photoApprovedTenancy = false;
   for (const tenancy of tenancies) {
-    if (!handedOver.has(tenancy.id)) continue;
+    const handover = handedOver.get(tenancy.id);
+    if (!handover) continue;
     const decisions = await db.accessDecision.findMany({ where: { occupancyId: { in: tenancy.occupancies.map(item => item.id) }, state: "CONFIRMED" }, orderBy: { createdAt: "desc" }, select: { occupancyId: true, action: true } });
     const latest = new Map<string, string>();
     for (const decision of decisions) if (!latest.has(decision.occupancyId)) latest.set(decision.occupancyId, decision.action);
-    if (tenancy.occupancies.some(item => !["SUSPEND", "REVOKE"].includes(latest.get(item.id) ?? ""))) activeTenancy = true;
+    if (tenancy.occupancies.some(item => !["SUSPEND", "REVOKE"].includes(latest.get(item.id) ?? ""))) {
+      activeTenancy = true;
+      const pastHandover = (handover.after as { handedOverOn?: string } | null)?.handedOverOn;
+      if (!pastHandover || (photo?.facilityId === facilityId && photo.status === "PROVIDER_ACCEPTED" && photo.providerAcceptedAt && photo.providerAcceptedAt >= handover.occurredAt)) photoApprovedTenancy = true;
+    }
   }
   const lockPolicy = await hikCentralLockPolicy(scope.organisationId, facilityId);
   let arrearsLocked = false, arrearsNoticePending = false, financialEvidenceUnavailable = false, paymentCleared = true, financialLockSourceChargeId: string | null = null;
@@ -63,6 +69,7 @@ export async function customerFaceAccessReadiness(scope: RequestScope, customerI
     !link?.hikCentralPersonId || link.status !== "ACTIVE" ? "HikCentral person is not linked" : null,
     photo?.status !== "PROVIDER_ACCEPTED" || photo.personId !== link?.hikCentralPersonId ? "Face is not confirmed in HikCentral" : null,
     !activeTenancy && !approvedVisit ? "No active handed-over tenancy or current manager-approved visit" : null,
+    activeTenancy && !photoApprovedTenancy ? "An access photo must be approved and accepted for the recorded handover" : null,
     !companyAtFacility ? "Company is not linked to this facility" : null,
     arrearsLocked ? "Verified charge remains unpaid seven days after the due date" : null,
     arrearsNoticePending ? "Seven-day arrears review is due, but an approved lockout warning has not been delivered and linked to the charge" : null,

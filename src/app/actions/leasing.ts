@@ -77,12 +77,19 @@ export async function confirmReservationMoveInAction(data: FormData): Promise<{ 
 
 export async function confirmLegacyHandoverAction(data:FormData):Promise<{error:string}|undefined> {
   const id=text(data,"tenancyId");
-  if(!id || data.get("handoverConfirmed")!=="on")return {error:"Check the original identity document and confirm that keys are being handed over."};
+  const pastHandover = data.get("pastHandover") === "on";
+  const handedOverOn = pastHandover ? text(data, "handedOverOn") : undefined;
+  if (pastHandover && !handedOverOn) return {error:"Enter the date the keys were handed over."};
+  if(!id || data.get("handoverConfirmed")!=="on")return {error:pastHandover ? "Confirm the handover from the customer’s records." : "Check the original identity document and confirm that keys are being handed over."};
   const visible=await requireScope();
   const tenancy=await db.tenancy.findFirst({where:{id,facility:facilityWhere(visible)},select:{facilityId:true}});
   if(!tenancy)return {error:"This lease is unavailable. Refresh and try again."};
   const scope=await requirePermissionScope("move_in.create",tenancy.facilityId);
-  try {await confirmLegacyHandover(scope,id,true,text(data,"leadId"));} catch {return {error:"Handover could not be confirmed. Refresh to check its status and the agreement, payment, ID, photo, date, unit and enquiry link before retrying."};}
+  try {await confirmLegacyHandover(scope,id,true,text(data,"leadId"),handedOverOn);}
+  catch (error) {
+    if (error instanceof Error && error.message === "MOVE_IN_HANDOVER_DATE") return {error:"Enter a valid handover date on or before today."};
+    return {error:"Handover could not be recorded. Refresh to check its status and the remaining checks before retrying."};
+  }
   for(const path of ["/tenants","/units","/reservations","/operations/accounts","/operations/move-in","/my"])revalidatePath(path);
-  redirect("/operations/move-in");
+  redirect(pastHandover ? `/operations/move-in#handover-${encodeURIComponent(id)}` : "/operations/move-in");
 }

@@ -18,6 +18,68 @@ import { visualReportSource } from "../../src/lib/visual-report-data";
 import { defaultVisualQuery } from "../../src/lib/visual-report-engine";
 import { southAfricaDateKey } from "../../src/lib/south-africa-time";
 import { legacyHandedOverLeadIds } from "../../src/lib/handover-evidence";
+import { customerFaceAccessReadiness } from "../../src/lib/hikcentral-customer-access";
+
+test("an earlier paid paper handover activates the tenancy with the photo still due", async () => {
+  assert.equal(process.env.MERCHANDISE_DB_TEST, "isolated-ci");
+  assert.equal(new URL(process.env.DATABASE_URL!).hostname, "localhost");
+  const key = randomUUID();
+  const org = await db.organisation.create({ data: { name: "Synthetic past handover", slug: key } });
+  const facility = await db.facility.create({ data: { organisationId: org.id, name: "Synthetic store", code: key } });
+  const staff = await db.user.create({ data: { organisationId: org.id, name: "Synthetic staff", email: `${key}@example.invalid` } });
+  const customer = await db.customer.create({ data: { organisationId: org.id, firstName: "Synthetic", leads: { create: { facilityId: facility.id, source: "WALK_IN" } } } });
+  const unitType = await db.unitType.create({ data: { facilityId: facility.id, name: "Synthetic", features: [] } });
+  const unit = await db.unit.create({ data: { facilityId: facility.id, unitTypeId: unitType.id, number: key, monthlyRate: 100, status: "AVAILABLE" } });
+  const scope = { organisationId: org.id, userId: staff.id, facilityIds: [facility.id], unrestrictedFacilities: false };
+  const startDate = new Date(Date.now() - 86400000);
+  const date = southAfricaDateKey(startDate);
+  const paper = await moveIn(scope, { facilityId: facility.id, customerId: customer.id, unitId: unit.id, startDate, initialCharge: 100, accessState: "PENDING", paymentMethod: "EFT", paperAgreement: true });
+  const id = paper.tenancy.id;
+  await assert.rejects(confirmLegacyHandover(scope, id, true, undefined, date), /MOVE_IN_NOT_READY/);
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("Synthetic paper agreement");
+  await recordPaperAgreement(scope, paper.document.id, await pdf.save());
+  await assert.rejects(confirmLegacyHandover(scope, id, true, undefined, date), /MOVE_IN_NOT_READY/);
+  const payment = await db.payment.create({ data: { accountId: paper.tenancy.accountId, status: "SUCCEEDED", amount: 100, currency: "ZAR", method: "CARD", idempotencyKey: key, processedAt: new Date() } });
+  await db.ledgerEntry.create({ data: { accountId: paper.tenancy.accountId, type: "PAYMENT", amount: 100, description: "Synthetic terminal receipt", effectiveAt: new Date(), externalRef: payment.idempotencyKey, createdById: staff.id } });
+  const before = await legacyHandoverReadiness(scope, id);
+  assert.equal(before.ready, false);
+  assert.equal(before.pastHandoverReady, true);
+  await assert.rejects(confirmLegacyHandover(scope, id, true), /MOVE_IN_NOT_READY/);
+  await assert.rejects(confirmLegacyHandover(scope, id, true, undefined, "2099-01-01"), /MOVE_IN_HANDOVER_DATE/);
+  await assert.rejects(confirmLegacyHandover(scope, id, false, undefined, date), /MOVE_IN_NOT_READY/);
+  await assert.rejects(confirmLegacyHandover({ ...scope, facilityIds: [] }, id, true, undefined, date), /NOT_FOUND/);
+  const results = await Promise.all(Array.from({length:2}, () => confirmLegacyHandover(scope, id, true, undefined, date)));
+  assert.equal(results.filter(result => !result.idempotent).length, 1);
+  const active = await db.tenancy.findUniqueOrThrow({ where: { id }, include: { occupancies: true, legacyAccessPhoto: true } });
+  assert.equal(active.status, "ACTIVE");
+  assert.equal(active.occupancies[0].status, "ACTIVE");
+  assert.equal(active.occupancies[0].accessState, "PENDING");
+  assert.equal(active.legacyAccessPhoto, null);
+  assert.equal((await db.unit.findUniqueOrThrow({ where: { id: unit.id } })).status, "OCCUPIED");
+  assert.equal(await db.payment.count({ where: { accountId: paper.tenancy.accountId } }), 1);
+  assert.equal(await db.hikCentralAccessGrant.count({ where: { customerId: customer.id } }), 0);
+  const audits = await db.auditEvent.findMany({ where: { entityId: id, action: "tenancy.key_handover_confirmed" } });
+  assert.equal(audits.length, 1);
+  assert.match(JSON.stringify(audits[0].after), /"identityCheckedInPerson":false/);
+  const after = await legacyHandoverReadiness(scope, id);
+  assert.equal(after.pastHandover, date);
+  assert.equal(after.handedOver, true);
+  const historicalPhoto = await db.hikCentralFaceCapture.create({ data: {
+    organisationId: org.id, facilityId: facility.id, customerId: customer.id, status: "PROVIDER_ACCEPTED",
+    imageSha256: "synthetic", policyVersion: "synthetic", policyHash: "synthetic", consentNotice: "synthetic", consentAt: startDate,
+    expiresAt: new Date(Date.now() + 86400000), providerAcceptedAt: startDate,
+  } });
+  const photoBlocker = "An access photo must be approved and accepted for the recorded handover";
+  const pending = await customerFaceAccessReadiness(scope, customer.id, facility.id);
+  assert.equal(pending.accessClearance, true);
+  assert.equal(pending.eligible, false);
+  assert.ok(pending.blockers.includes(photoBlocker));
+  assert.equal((await legacyHandoverReadiness(scope, id)).emailedPhoto, null);
+  await db.hikCentralFaceCapture.update({ where: { id: historicalPhoto.id }, data: { providerAcceptedAt: new Date() } });
+  assert.equal((await customerFaceAccessReadiness(scope, customer.id, facility.id)).blockers.includes(photoBlocker), false);
+  assert.equal((await legacyHandoverReadiness(scope, id)).emailedPhoto?.accepted, true);
+});
 
 test("reservation-free signed lease requires real scoped evidence and explicit handover",async()=>{
   assert.equal(process.env.MERCHANDISE_DB_TEST,"isolated-ci");assert.equal(new URL(process.env.DATABASE_URL!).hostname,"localhost");
