@@ -1,11 +1,11 @@
-## 2026-12-08 — Show saved files in tenant Documents
+## 2026-12-09 — Show saved files in tenant Documents and My STOR24
 
-- **Implementation.** The staff tenant Documents tab lists saved signed paper and BlendSign leases, issued invoices and statements from the selected tenant's linked accounts. Existing online booking agreements and debit-order mandates keep their own links. Downloads use the existing signed-lease route or the saved financial artifact, with customer, organisation, store and role checks. Financial downloads verify the stored hash and use the existing data-loss prevention and audit controls. History & notes continues to show and export activity.
-- **Testing.** Local TypeScript passed. Route fixtures checked role and store query scopes, exclusion of file bodies from the list, wrong-document lookups, hash rejection, data-loss prevention, audit and preservation of the original PDF bytes and HTML. Playwright checked lease, invoice and statement links, recovery after a failed read, and switching tenants at 1440, 390 and 320 px.
-- **Commit and push.** Release branch `codex/tenant-saved-documents`.
+- **Implementation.** The staff tenant Documents tab lists saved signed paper and BlendSign leases, invoices and statements from the selected tenant's linked accounts, with organisation, customer, store and role checks. My STOR24 shows customers their signed leases and issued billing documents for the selected unit or account, with the stored invoice PDF when available and the saved HTML for older documents. Draft and generated-but-unsent billing documents stay staff-only. Active and notice-given paper tenants can verify the email on their customer record through the existing emailed-code flow. Financial downloads verify the stored hash and retain data-loss prevention and auditing. Online agreements, mandates and History & notes keep their existing paths.
+- **Testing.** Staff Playwright fixtures passed document links, retry and switching tenants at 1440, 390 and 320 px. An isolated PostgreSQL 17 fixture passed organisation, customer, account and store isolation, operations-only access, original PDF and HTML bytes and download auditing. My STOR24 route fixtures passed original PDF and archived HTML, unauthenticated and unrelated document denials, unissued invoice denial and invalid hash handling. Its isolated PostgreSQL suite exercised the first paper-tenant OTP and proved a draft cannot start sign-in. Customer browser checks cover the PDF and HTML labels and account switching.
+- **Commit and push.** Release branch `codex/tenant-saved-documents` in [PR #1008](https://github.com/blendproperty/stor24-portal/pull/1008).
 - **Merge.** Pending protected main checks.
 - **Deployment and configuration.** Pending the standard VPS release. No migration or configuration change is required.
-- **Live production verification.** Pending the post-release check of Unit 076's existing paper lease and paid December invoice. Other manual move-ins and access-photo follow-up remain separate.
+- **Live production verification.** Pending the post-release check of Unit 076's existing staff paper lease and paid December invoice. Customer inbox receipt, first My STOR24 sign-in, other manual move-ins and access-photo follow-up remain open.
 
 ## 2026-12-08 — Complete the Midpoint Unit 076 catch-up move-in
 

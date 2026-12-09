@@ -38,10 +38,13 @@ export function signedStaffAgreement(document: StaffAgreement) {
     (document.provider === "BLENDSIGN" && document.externalId || document.provider === "PAPER" && document.sha256));
 }
 
-export async function readPaperAgreement(id: string, sha256: string | null | undefined) {
-  const pdf = await db.documentPdf.findUnique({ where: { documentId: id } });
+export function verifyPaperAgreement<T extends { bytes: Uint8Array; sha256: string }>(pdf: T | null, sha256: string | null | undefined) {
   if (!pdf || !sha256 || pdf.sha256 !== sha256 || createHash("sha256").update(pdf.bytes).digest("hex") !== sha256) {
     throw new Error("MOVE_IN_DOCUMENT_REVIEW");
   }
   return pdf;
+}
+
+export async function readPaperAgreement(id: string, sha256: string | null | undefined) {
+  return verifyPaperAgreement(await db.documentPdf.findUnique({ where: { documentId: id } }), sha256);
 }

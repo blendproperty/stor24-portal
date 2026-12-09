@@ -15,6 +15,11 @@ try {
     let signedIn = false;
     const accounts = Array.from({ length: 25 }, (_, index) => ({ id: `sample-${index}`, accountNumber: `ST24-SAMPLE-LONG-REFERENCE-${index}`, balance: "-10.00", currency: "ZAR", tenancy: index === 24 ? { status: "ACTIVE", facility: { name: "Midpoint" }, occupancies: [{ unit: { number: "106" } }] } : null }));
     const data = { debitOrders: [{id:'staff-document',kind:'staff',unitId:null,accountId:'sample-24',mandate:{id:'signed-bank',reference:'CI-ONLY',status:'SIGNED',signedPdfSha256:'synthetic-hash'}},{id:'other-document',kind:'staff',unitId:null,accountId:'sample-0',mandate:null}], accounts, units: [{ key: "account:sample-24", accountId: "sample-24", unitId: "unit-106", number: "106", facilityName: "Midpoint", status: "ACTIVE", reservations: [] }], merchandiseRequests: [], documents: [], agreements: [], payments: [{ id: "sample-payment", accountId: "sample-24", amount: "10.00", currency: "ZAR", processedAt: "2026-09-10T10:00:00Z", account: { accountNumber: "SAMPLE-ONLY" } }], expiresAt: new Date(Date.now() + 1800000).toISOString() };
+    data.documents = [
+      { id: "paper-lease", type: "LEASE_AGREEMENT", reference: null, format: "PDF", tenancy: { accountId: "sample-24" }, createdAt: "2026-09-10T10:00:00Z" },
+      { id: "issued-invoice", type: "INVOICE", reference: "INV-SYN", format: "PDF", tenancy: { accountId: "sample-24" }, createdAt: "2026-09-10T10:00:00Z" },
+      { id: "other-statement", type: "STATEMENT", reference: "STM-SYN", format: "HTML", tenancy: { accountId: "sample-0" }, createdAt: "2026-09-10T10:00:00Z" },
+    ];
     let statementPath = "", mandateRequested = false;
     await page.route("**/api/tenant/**", async route => {
       const url = new URL(route.request().url());
@@ -51,6 +56,11 @@ try {
     await page.getByRole('alert').filter({hasText:'Synthetic mandate retry'}).waitFor();assert.equal(mandateRequested,true);
     await page.screenshot({path:`output/tenant-ui/mandate-${width}.png`,fullPage:true});
     const selector = page.getByLabel("My units");
+    const documents = page.locator("#tenant-documents");
+    await page.getByText("Signed agreement saved", { exact: true }).waitFor();
+    assert.equal(await documents.getByRole("link", { name: /Signed lease agreement.*PDF/ }).getAttribute("href"), "/api/tenant/documents/issued/paper-lease");
+    assert.equal(await documents.getByRole("link", { name: /Invoice.*INV-SYN.*PDF/ }).getAttribute("href"), "/api/tenant/documents/issued/issued-invoice");
+    assert.equal(await documents.getByText("STM-SYN", { exact: false }).count(), 0);
     assert.equal(await selector.inputValue(), "account:sample-24");
     assert.equal(await selector.locator("option").count(), 2);
     assert.equal(await page.locator(".tenant-account-summary").count(), 1);
@@ -61,6 +71,8 @@ try {
     await selector.selectOption("other");
     assert.equal(await page.locator(".tenant-account-summary select option").count(), 25);
     await page.locator(".tenant-account-summary select").selectOption("sample-0");
+    assert.equal(await documents.getByRole("link", { name: /Statement.*STM-SYN.*HTML/ }).getAttribute("href"), "/api/tenant/documents/issued/other-statement");
+    assert.equal(await documents.getByText("INV-SYN", { exact: false }).count(), 0);
     assert.equal(await page.locator(".tenant-table").count(), 0);
     await bank.getByRole('button',{name:'Set up and sign my bank mandate'}).waitFor();
     assert.equal(await bank.getByRole('link',{name:'Download signed debit-order mandate PDF'}).count(),0);

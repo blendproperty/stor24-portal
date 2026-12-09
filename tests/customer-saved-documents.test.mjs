@@ -18,7 +18,7 @@ function fixture(permissions) {
     signedAt: new Date("2026-12-08"), pdf: { documentId: "paper" },
     tenancy: { facility: { name: "Midpoint" }, account: { accountNumber: "SYN-ACCOUNT" } },
   };
-  const module = { exports: {} };
+  const routeExports = {};
   const imports = {
     "node:crypto": { createHash },
     "@/lib/auth-guards": { authErrorResponse: error => new Response(null, { status: error.message === "FORBIDDEN" ? 403 : 500 }) },
@@ -41,8 +41,8 @@ function fixture(permissions) {
       facilityWhere: scope => ({ organisationId: scope.organisationId, id: { in: scope.facilityIds } }),
     },
   };
-  runInNewContext(source, { exports: module.exports, require: name => imports[name], Error, Request, Response, URL, Buffer });
-  return { state, get: (query = "") => module.exports.GET(new Request(`https://example.invalid/customer${query}`), {
+  runInNewContext(source, { exports: routeExports, require: name => imports[name], Error, Request, Response, URL, Buffer });
+  return { state, get: (query = "") => routeExports.GET(new Request(`https://example.invalid/customer${query}`), {
     params: Promise.resolve({ customerId: "customer-a" }),
   }) };
 }
@@ -111,4 +111,59 @@ test("financial download returns the original bytes after verification and prote
   assert.match(statement.headers.get("content-security-policy"), /sandbox/);
   assert.match(statement.headers.get("content-type"), /^text\/html/);
   assert.equal(await statement.text(), html);
+});
+
+test("My STOR24 returns the issued invoice PDF and keeps unissued or unrelated documents private", async () => {
+  const pdf = Buffer.from("%PDF-1.7\nMy STOR24 synthetic invoice");
+  const html = "<html>My STOR24 synthetic statement</html>";
+  const customer = { organisationId: "org", id: { in: ["owner"] }, emailVerifiedAt: { not: null } };
+  let signedIn = true;
+  const docs = {
+    invoice: { type: "INVOICE", status: "SENT", externalId: "INV-SYN", pdf: { bytes: pdf, sha256: hash(pdf) }, content: html, sha256: hash(html) },
+    statement: { type: "STATEMENT", status: "SENT", content: html, sha256: hash(html) },
+  };
+  const imports = {
+    "node:crypto": { createHash },
+    "@/lib/tenant-portal-auth": {
+      requireTenantSession: async () => {
+        if (!signedIn) throw new Error("TENANT_UNAUTHENTICATED");
+        return { organisationId: "org", customerIds: ["owner"] };
+      },
+      tenantRateLimit: async () => false,
+    },
+    "@/lib/tenant-portal-security": { tenantCustomerScope: () => customer },
+    "@/lib/tenant-portal-response": {
+      tenantPrivateHeaders: { "Cache-Control": "private, no-store" },
+      tenantPdf: (body, filename) => new Response(body, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"` } }),
+      tenantError: error => new Response(null, { status: { TENANT_NOT_FOUND: 404, TENANT_UNAUTHENTICATED: 401, DOCUMENT_UNAVAILABLE: 503 }[error.message] }),
+    },
+    "@/lib/db": { db: {
+      document: { findFirst: async ({ where }) => {
+        assert.equal(where.tenancy.customer, customer);
+        assert.equal(where.tenancy.account.customer, customer);
+        return docs[where.id];
+      } },
+      auditEvent: { create: async () => {} },
+    } },
+    "@/lib/dlp-transfer-service": { protectDlpResponse: async response => response },
+  };
+  const routeExports = {};
+  const tenantRoute = ts.transpileModule(readFileSync("src/app/api/tenant/documents/[kind]/[id]/route.ts", "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  runInNewContext(tenantRoute, { exports: routeExports, require: name => imports[name] ?? {}, Error, Response });
+  const get = id => routeExports.GET(new Request("https://example.invalid/documents"), { params: Promise.resolve({ kind: "issued", id }) });
+
+  const invoice = await get("invoice");
+  assert.equal(invoice.headers.get("content-disposition"), 'attachment; filename="INV-SYN.pdf"');
+  assert.deepEqual(Buffer.from(await invoice.arrayBuffer()), pdf);
+  const statement = await get("statement");
+  assert.match(statement.headers.get("content-security-policy"), /sandbox/);
+  assert.equal(await statement.text(), html);
+  assert.equal((await get("other-customer")).status, 404);
+  docs.invoice.pdf.sha256 = "invalid";
+  assert.equal((await get("invoice")).status, 503);
+  docs.invoice.status = "GENERATED";
+  assert.equal((await get("invoice")).status, 404);
+  signedIn = false;
+  assert.equal((await get("statement")).status, 401);
 });

@@ -18,7 +18,19 @@ export async function GET() {
       id: true, customerId: true, accountNumber: true, balance: true, currency: true,
       tenancy: { select: { id: true, status: true, facility: { select: { name: true } }, occupancies: { where: { status: { in: ["PENDING", "ACTIVE", "NOTICE_GIVEN"] } }, orderBy: { startDate: "desc" }, take: 1, select: { accessState: true, unit: { select: { id: true, number: true } } } } } },
     }, orderBy: { createdAt: "desc" } });
-    const documents = await db.document.findMany({ where: { tenancy: { customer }, OR: [{ type: "LEASE_AGREEMENT", provider: "BLENDSIGN", status: "SIGNED", externalId: { not: null } }, { type: "LEASE_AGREEMENT", provider: "PAPER", status: "SIGNED", signedAt: { not: null }, sha256: { not: null }, pdf: { isNot: null } }, { type: { in: ["INVOICE", "STATEMENT"] }, status: "SENT", content: { not: null } }] }, select: { id: true, type: true, createdAt: true, tenancy: { select: { accountId: true } } }, orderBy: { createdAt: "desc" }, take: 200 });
+    const documents = await db.document.findMany({
+      where: { tenancy: { customer, account: { customer } }, OR: [
+        { type: "LEASE_AGREEMENT", provider: "BLENDSIGN", status: "SIGNED", externalId: { not: null } },
+        { type: "LEASE_AGREEMENT", provider: "PAPER", status: "SIGNED", signedAt: { not: null }, sha256: { not: null }, pdf: { isNot: null } },
+        { type: { in: ["INVOICE", "STATEMENT"] }, status: "SENT", OR: [{ pdf: { isNot: null } }, { content: { not: null }, sha256: { not: null } }] },
+      ] },
+      select: { id: true, type: true, createdAt: true, signedAt: true, externalId: true, pdf: { select: { documentId: true } }, tenancy: { select: { accountId: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200,
+    });
+    const issuedDocuments = documents.map(({ id, type, createdAt, signedAt, externalId, pdf, tenancy }) => ({
+      id, type, createdAt: signedAt ?? createdAt, tenancy, reference: type === "LEASE_AGREEMENT" ? null : externalId,
+      format: type === "LEASE_AGREEMENT" || pdf ? "PDF" : "HTML",
+    }));
     const agreements = await db.publicReservationLease.findMany({ where: { reservation: { customer }, status: "SIGNED", signedPdf: { not: null } }, select: { id: true, signedAt: true, reservation: { select: { id: true, publicReference: true, unitId: true, convertedTenancy: { select: { accountId: true } } } } }, orderBy: { signedAt: "desc" }, take: 200 });
     const payments = await db.payment.findMany({ where: { account: { customer }, status: { in: ["SUCCEEDED", "TEST_SUCCEEDED", "TEST_PENDING"] } }, select: { status: true, idempotencyKey: true, environment: true, id: true, accountId: true, amount: true, currency: true, processedAt: true, createdAt: true, account: { select: { accountNumber: true } } }, orderBy: { createdAt: "desc" }, take: 200 });
     const reservations = await db.reservation.findMany({
@@ -44,6 +56,6 @@ export async function GET() {
     }));
     const merchandiseRequests = await db.tenantMerchandiseRequest.findMany({ where: { customer }, select: { id: true, unitKey: true, unitId: true, items: true, total: true, createdAt: true, task: { select: { status: true } } }, orderBy: { createdAt: "desc" }, take: 200 });
     await db.auditEvent.create({ data: { organisationId: session.organisationId, action: "tenant_portal.accounts_viewed", entityType: "Customer", entityId: session.customerIds[0] } });
-    return Response.json({ data: { accounts: accounts.map(account => ({ ...account, balance: reviewAccounts.has(account.id) ? null : account.balance, financialReviewRequired: reviewAccounts.has(account.id) })), onboarding, debitOrders, units: [...units, ...bookingUnits], documents, agreements, payments: payments.filter(isFinancialReceipt), testPayments: payments.filter(isTestPayment).map(({ id, accountId, amount, currency, status }) => ({ id, accountId, amount, currency, status })), merchandiseRequests, expiresAt: session.expiresAt } }, { headers: tenantPrivateHeaders });
+    return Response.json({ data: { accounts: accounts.map(account => ({ ...account, balance: reviewAccounts.has(account.id) ? null : account.balance, financialReviewRequired: reviewAccounts.has(account.id) })), onboarding, debitOrders, units: [...units, ...bookingUnits], documents: issuedDocuments, agreements, payments: payments.filter(isFinancialReceipt), testPayments: payments.filter(isTestPayment).map(({ id, accountId, amount, currency, status }) => ({ id, accountId, amount, currency, status })), merchandiseRequests, expiresAt: session.expiresAt } }, { headers: tenantPrivateHeaders });
   } catch (error) { return tenantError(error); }
 }

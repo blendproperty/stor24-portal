@@ -71,6 +71,41 @@ test("isolated PostgreSQL private facial photo lifecycle", async t => {
         }
       }
     });
+    await t.test("active paper lease can verify its email on first My STOR24 sign-in", async () => {
+      const f = await fixture();
+      await db.customer.update({ where: { id: f.customer.id }, data: { emailVerifiedAt: null } });
+      const bytes = Buffer.from("%PDF-1.7\nSynthetic signed agreement");
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      const tenancy = await db.tenancy.create({ data: {
+        facilityId: f.facility.id, customerId: f.customer.id, accountId: f.account.id, status: "DRAFT", startDate: new Date(),
+        documents: { create: { type: "LEASE_AGREEMENT", provider: "PAPER", status: "SIGNED", storageKey: "synthetic-paper", signedAt: new Date(), sha256, pdf: { create: { bytes, sha256 } } } },
+      } });
+      const previous = { EMAIL_PROVIDER: process.env.EMAIL_PROVIDER, AUTH_SECRET: process.env.AUTH_SECRET, RESEND_API_KEY: process.env.RESEND_API_KEY, EMAIL_FROM: process.env.EMAIL_FROM };
+      Object.assign(process.env, { EMAIL_PROVIDER: "resend", AUTH_SECRET: "synthetic-only-paper-tenant-auth-secret", RESEND_API_KEY: "synthetic", EMAIL_FROM: "Synthetic <test@example.invalid>" });
+      let code = "";
+      const transport = t.mock.method(globalThis, "fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
+        code = JSON.parse(String(init?.body)).text.match(/\b\d{6}\b/)?.[0] ?? "";
+        return Response.json({ id: "synthetic" });
+      });
+      try {
+        const draft = await startTenantChallenge(f.org.slug, f.customer.email!);
+        assert.equal(code.length, 0);
+        assert.deepEqual((await db.tenantPortalChallenge.findUniqueOrThrow({ where: { id: draft } })).customerIds, []);
+        await db.tenancy.update({ where: { id: tenancy.id }, data: { status: "ACTIVE" } });
+        const challenge = await startTenantChallenge(f.org.slug, f.customer.email!);
+        assert.match(code, /^\d{6}$/);
+        assert.equal((await db.customer.findUniqueOrThrow({ where: { id: f.customer.id } })).emailVerifiedAt, null);
+        await assert.rejects(verifyTenantChallenge(challenge, code === "000000" ? "111111" : "000000"), /TENANT_INVALID_CODE/);
+        const token = await verifyTenantChallenge(challenge, code);
+        assert.deepEqual((await tenantSessionForToken(token)).customerIds, [f.customer.id]);
+        assert.ok((await db.customer.findUniqueOrThrow({ where: { id: f.customer.id } })).emailVerifiedAt);
+      } finally {
+        transport.mock.restore();
+        for (const [name, value] of Object.entries(previous)) {
+          if (value === undefined) delete process.env[name]; else process.env[name] = value;
+        }
+      }
+    });
     await t.test("additional nominations are booking-scoped and do not grant access", async () => {
       const f = await fixture();
       const other = await fixture();
