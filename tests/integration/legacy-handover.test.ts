@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
 import { db } from "../../src/lib/db";
+import { decideAdjustment, previewAdjustment, requestAdjustment } from "../../src/lib/adjustment-service";
 import { moveIn, completeBlendSignEnvelope, createReservation, recordPaperAgreement } from "../../src/lib/leasing-service";
 import { legacyPhotoStatus, submitLegacyPhoto, submitAssistedLegacyPhoto, withdrawAssistedLegacyPhoto, previewLegacyPhoto, reviewLegacyPhoto, withdrawLegacyPhoto, expireLegacyPhotos } from "../../src/lib/legacy-access-photo";
 import { issueLegacyPhotoHandoff, legacyPhotoHandoff, captureLegacyPhotoHandoff } from "../../src/lib/legacy-photo-handoff";
@@ -20,7 +21,7 @@ import { southAfricaDateKey } from "../../src/lib/south-africa-time";
 import { legacyHandedOverLeadIds } from "../../src/lib/handover-evidence";
 import { customerFaceAccessReadiness } from "../../src/lib/hikcentral-customer-access";
 
-test("an earlier paid paper handover activates the tenancy with the photo still due", async () => {
+test("a reconciled paper move-in can record an earlier handover and keep facial access pending", async () => {
   assert.equal(process.env.MERCHANDISE_DB_TEST, "isolated-ci");
   assert.equal(new URL(process.env.DATABASE_URL!).hostname, "localhost");
   const key = randomUUID();
@@ -33,15 +34,42 @@ test("an earlier paid paper handover activates the tenancy with the photo still 
   const scope = { organisationId: org.id, userId: staff.id, facilityIds: [facility.id], unrestrictedFacilities: false };
   const startDate = new Date(Date.now() - 86400000);
   const date = southAfricaDateKey(startDate);
-  const paper = await moveIn(scope, { facilityId: facility.id, customerId: customer.id, unitId: unit.id, startDate, initialCharge: 100, accessState: "PENDING", paymentMethod: "EFT", paperAgreement: true });
+  const paper = await moveIn(scope, { facilityId: facility.id, customerId: customer.id, unitId: unit.id, startDate, initialCharge: 0, accessState: "PENDING", paymentMethod: "EFT", paperAgreement: true });
   const id = paper.tenancy.id;
   await assert.rejects(confirmLegacyHandover(scope, id, true, undefined, date), /MOVE_IN_NOT_READY/);
   const pdf = await PDFDocument.create();
   pdf.addPage().drawText("Synthetic paper agreement");
   await recordPaperAgreement(scope, paper.document.id, await pdf.save());
   await assert.rejects(confirmLegacyHandover(scope, id, true, undefined, date), /MOVE_IN_NOT_READY/);
-  const payment = await db.payment.create({ data: { accountId: paper.tenancy.accountId, status: "SUCCEEDED", amount: 100, currency: "ZAR", method: "CARD", idempotencyKey: key, processedAt: new Date() } });
-  await db.ledgerEntry.create({ data: { accountId: paper.tenancy.accountId, type: "PAYMENT", amount: 100, description: "Synthetic terminal receipt", effectiveAt: new Date(), externalRef: payment.idempotencyKey, createdById: staff.id } });
+  const accountId = paper.tenancy.accountId;
+  const reviewer = await db.user.create({ data: { organisationId: org.id, name: "Synthetic Finance reviewer", email: "finance-" + key + "@example.invalid" } });
+  const reviewerScope = { ...scope, userId: reviewer.id };
+  const receiptEntries = [];
+  for (const suffix of ["original", "duplicate"]) {
+    const payment = await db.payment.create({ data: { accountId, status: "SUCCEEDED", amount: 100, currency: "ZAR", method: "EFT", idempotencyKey: key + suffix, processedAt: new Date() } });
+    const entry = await db.ledgerEntry.create({ data: { accountId, type: "PAYMENT", amount: 100, description: "EFT payment", effectiveAt: new Date(), externalRef: payment.idempotencyKey, createdById: staff.id } });
+    receiptEntries.push(entry);
+    await db.auditEvent.create({ data: { organisationId: org.id, facilityId: facility.id, actorId: staff.id, action: "payment.posted", entityType: "Payment", entityId: payment.id } });
+  }
+  await db.account.update({ where: { id: accountId }, data: { balance: -200 } });
+  const reversal = { accountId, kind: "REVERSAL", sourceEntryId: receiptEntries[1].id, amount: "100", reason: "Synthetic duplicate EFT", evidenceReference: "Synthetic bank statement" };
+  const reversalPreview = await previewAdjustment(scope, reversal);
+  const reversalRequest = await requestAdjustment(scope, reversal, reversalPreview.fingerprint, randomUUID());
+  await decideAdjustment(reviewerScope, reversalRequest.id, "approve", "Synthetic independent review");
+  assert.deepEqual((await legacyHandoverReadiness(scope, id)).payment, {
+    requiredAmount: 0, paidAmount: 100, paymentIds: [(await db.payment.findUniqueOrThrow({ where: { idempotencyKey: key + "original" } })).id], ready: false,
+  });
+
+  const charge = { accountId, kind: "CHARGE", moveInCharge: true, amount: "100", reason: "Restore agreed move-in charge", evidenceReference: "Synthetic signed lease" };
+  const chargePreview = await previewAdjustment(scope, charge);
+  const chargeRequest = await requestAdjustment(scope, charge, chargePreview.fingerprint, randomUUID());
+  await assert.rejects(decideAdjustment(scope, chargeRequest.id, "approve", "Same staff member"), /ADJUSTMENT_SELF_APPROVAL/);
+  await decideAdjustment(reviewerScope, chargeRequest.id, "approve", "Synthetic independent review");
+  assert.equal((await db.account.findUniqueOrThrow({ where: { id: accountId } })).balance.toString(), "0");
+  await assert.rejects(previewAdjustment(scope, charge), /ADJUSTMENT_MOVE_IN_CHARGE/);
+  const unmatchedReversal = await db.ledgerEntry.create({ data: { accountId, type: "REVERSAL", amount: 1, description: "Synthetic unmatched reversal", effectiveAt: new Date() } });
+  assert.equal((await legacyHandoverReadiness(scope, id)).payment.ready, false);
+  await db.ledgerEntry.delete({ where: { id: unmatchedReversal.id } });
   const before = await legacyHandoverReadiness(scope, id);
   assert.equal(before.ready, false);
   assert.equal(before.pastHandoverReady, true);
@@ -57,7 +85,8 @@ test("an earlier paid paper handover activates the tenancy with the photo still 
   assert.equal(active.occupancies[0].accessState, "PENDING");
   assert.equal(active.legacyAccessPhoto, null);
   assert.equal((await db.unit.findUniqueOrThrow({ where: { id: unit.id } })).status, "OCCUPIED");
-  assert.equal(await db.payment.count({ where: { accountId: paper.tenancy.accountId } }), 1);
+  assert.equal(await db.payment.count({ where: { accountId, status: "SUCCEEDED" } }), 1);
+  assert.equal(await db.payment.count({ where: { accountId, status: "REVERSED" } }), 1);
   assert.equal(await db.hikCentralAccessGrant.count({ where: { customerId: customer.id } }), 0);
   const audits = await db.auditEvent.findMany({ where: { entityId: id, action: "tenancy.key_handover_confirmed" } });
   assert.equal(audits.length, 1);

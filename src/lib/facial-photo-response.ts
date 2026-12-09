@@ -11,6 +11,7 @@ export function facialPhotoError(error: unknown) {
     PHOTO_POLICY_PENDING: [409, "Photo collection is switched off or its settings are unavailable. Contact your store about access."],
     PHOTO_MAINTENANCE_REQUIRED: [503, "Photo collection is temporarily unavailable. Contact your store."],
     PHOTO_COUNTER_VISIT_REQUIRED: [409, "Check the access photo from your Counter visit with the store team."],
+    PHOTO_SIGNED_TENANCY_NOT_READY: [409, "Check the signed tenancy and reconcile the initial charge and verified payment before preparing the access photo."],
     PHOTO_BOOKING_NOT_READY: [409, "A signed agreement, verified booking payment and an active reservation are required."],
     PHOTO_CHANGED: [409, "This photograph has changed or expired. Refresh before continuing."],
     REMOTE_PHOTO_CUSTOMER_UNAVAILABLE: [409, "Choose a person with a saved email and a current enquiry, booking or tenancy at this store."],

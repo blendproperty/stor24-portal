@@ -8,7 +8,9 @@ export const adjustmentInputSchema = z.object({
   accountId: z.string().cuid(), kind: z.enum(adjustmentKinds), amount: moneyText,
   taxAmount: moneyText.default("0"), sourceEntryId: z.string().cuid().nullable().default(null),
   reason: z.string().trim().min(10).max(500), evidenceReference: evidenceText,
-}).strict().refine(v => Number(v.amount) > 0 && Number(v.taxAmount) <= Number(v.amount), "Invalid amount or tax");
+  moveInCharge: z.literal(true).optional(),
+}).strict().refine(v => Number(v.amount) > 0 && Number(v.taxAmount) <= Number(v.amount), "Invalid amount or tax")
+  .refine(v => !v.moveInCharge || v.kind === "CHARGE", "Only a charge can be recorded as the initial move-in charge");
 export type AdjustmentInput = z.infer<typeof adjustmentInputSchema>;
 export function cents(value: string | number) {
   const result = Math.round(Number(value) * 100);
@@ -53,6 +55,7 @@ export const adjustmentMessages: Record<string, string> = {
   ADJUSTMENT_SELF_APPROVAL: "A different authorised staff member must approve this request.",
   ADJUSTMENT_STATE: "This request is no longer available for that action. Reload its history.",
   ADJUSTMENT_SOURCE: "Select an eligible original charge or verified receipt from this account.",
+  ADJUSTMENT_MOVE_IN_CHARGE: "An initial move-in charge requires a draft paper tenancy with one signed lease, a start date that has arrived and no existing charge. Review the lease and ledger first.",
   ADJUSTMENT_EXCEEDS_SOURCE: "The amount exceeds the unadjusted original entry or available balance.",
   ADJUSTMENT_RECONCILIATION: "Account and ledger balances do not agree. Finance reconciliation is required first.",
   ADJUSTMENT_TEST_REVIEW: "Historical test payments require separate reconciliation before corrections or refunds.",

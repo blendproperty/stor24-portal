@@ -5,6 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { facilityWhere, type RequestScope } from "@/lib/scope";
 import { buildAccountStatement } from "@/lib/finance/account-statement";
+import { signedStaffAgreement } from "@/lib/paper-agreement";
 import { isTestPayment } from "@/lib/payments/payment-evidence";
 import { southAfricaDateKey } from "@/lib/south-africa-time";
 import { adjustmentDelta, adjustmentInputSchema, adjustmentLabels, amountText, cents, evidenceText, refundLimits } from "@/lib/adjustment-policy";
@@ -50,8 +51,19 @@ async function review(tx: Client, scope: RequestScope, raw: unknown, ownId?: str
   const source = entries.find(e => e.id === input.sourceEntryId);
   const history = await tx.financialAdjustment.findMany({ where: { accountId: account.id, status: "POSTED" }, orderBy: { id: "asc" } });
   let tax = cents(input.taxAmount), paymentId: string | null = null;
+  let moveIn: { signedDocumentId: string; sha256: string | null; effectiveAt: string } | undefined;
   if (input.kind === "CHARGE") {
     if (source || input.sourceEntryId) throw new Error("ADJUSTMENT_SOURCE");
+    if (input.moveInCharge) {
+      const leases = await tx.document.findMany({
+        where: { tenancyId: tenancy.id, type: "LEASE_AGREEMENT", status: "SIGNED" },
+        select: { id: true, type: true, status: true, provider: true, signedAt: true, sha256: true, externalId: true },
+      });
+      if (tenancy.status !== "DRAFT" || tenancy.customerId !== account.customerId || tenancy.startDate > new Date() ||
+        leases.length !== 1 || leases[0].provider !== "PAPER" || !signedStaffAgreement(leases[0]) ||
+        entries.some(entry => entry.type === "CHARGE")) throw new Error("ADJUSTMENT_MOVE_IN_CHARGE");
+      moveIn = { signedDocumentId: leases[0].id, sha256: leases[0].sha256, effectiveAt: tenancy.startDate.toISOString() };
+    }
   } else {
     if (!source) throw new Error("ADJUSTMENT_SOURCE");
     const used = history.filter(h => h.sourceEntryId === source.id).reduce((sum, h) => sum + cents(h.amount.toString()), 0);
@@ -86,7 +98,7 @@ async function review(tx: Client, scope: RequestScope, raw: unknown, ownId?: str
     }
     if (cents(input.taxAmount) !== 0) throw new Error("ADJUSTMENT_TAX");
   }
-  const snapshot = { input, accountNumber: account.accountNumber, facilityId: tenancy.facilityId, facilityName: tenancy.facility.name, tenancyId: tenancy.id, balanceBefore: amountText(balance), balanceAfter: amountText(balance + adjustmentDelta(input.kind, amount)), amount: amountText(amount), taxAmount: amountText(tax), source: source ? { id: source.id, type: source.type, description: source.description, amount: source.amount.toString(), effectiveAt: source.effectiveAt.toISOString(), externalRef: source.externalRef } : null, paymentId };
+  const snapshot = { input, accountNumber: account.accountNumber, facilityId: tenancy.facilityId, facilityName: tenancy.facility.name, tenancyId: tenancy.id, balanceBefore: amountText(balance), balanceAfter: amountText(balance + adjustmentDelta(input.kind, amount)), amount: amountText(amount), taxAmount: amountText(tax), source: source ? { id: source.id, type: source.type, description: source.description, amount: source.amount.toString(), effectiveAt: source.effectiveAt.toISOString(), externalRef: source.externalRef } : null, paymentId, ...(moveIn ? { moveIn } : {}) };
   return { ...snapshot, allocationRoots, fingerprint: hash({ snapshot, entries, payments: account.payments, policy: policy?.config ?? null, history, ...(allocationDigests.length?{allocationDigests}:{}) }) };
 }
 export async function adjustmentWorkspace(scope: RequestScope) {
@@ -130,7 +142,8 @@ async function locked(tx: Client, scope: RequestScope, id: string) {
 }
 type Adjustment = Awaited<ReturnType<typeof locked>>;
 async function post(tx: Client, scope: RequestScope, request: Adjustment, reviewed: Awaited<ReturnType<typeof review>>, payout?: { reference: string; date: string }) {
-  const entry = await tx.ledgerEntry.create({ data: { accountId: request.accountId, type: request.kind as "CHARGE" | "CREDIT" | "WRITE_OFF" | "REVERSAL" | "REFUND", amount: request.amount, taxAmount: request.taxAmount, description: `${adjustmentLabels[request.kind]} · ${request.reason}`, effectiveAt: new Date(), reversalOfId: request.kind === "REVERSAL" ? request.sourceEntryId : null, externalRef: `adjustment:${request.id}`, createdById: scope.userId, metadata: { adjustmentId: request.id, sourceEntryId: request.sourceEntryId, paymentId: request.paymentId, evidenceReference: request.evidenceReference, reviewReference: request.reviewReference, payoutReference: payout?.reference ?? null, payoutDate: payout?.date ?? null, accountingDate: southAfricaDateKey(new Date()) } } });
+  const description = reviewed.moveIn ? "Move-in charge" : `${adjustmentLabels[request.kind]} · ${request.reason}`;
+  const entry = await tx.ledgerEntry.create({ data: { accountId: request.accountId, type: request.kind as "CHARGE" | "CREDIT" | "WRITE_OFF" | "REVERSAL" | "REFUND", amount: request.amount, taxAmount: request.taxAmount, description, effectiveAt: reviewed.moveIn ? new Date(reviewed.moveIn.effectiveAt) : new Date(), reversalOfId: request.kind === "REVERSAL" ? request.sourceEntryId : null, externalRef: `adjustment:${request.id}`, createdById: scope.userId, metadata: { ...(reviewed.moveIn ? { initialMoveInCharge: reviewed.moveIn } : {}), adjustmentId: request.id, sourceEntryId: request.sourceEntryId, paymentId: request.paymentId, evidenceReference: request.evidenceReference, reviewReference: request.reviewReference, payoutReference: payout?.reference ?? null, payoutDate: payout?.date ?? null, accountingDate: southAfricaDateKey(new Date()) } } });
   await tx.account.update({ where: { id: request.accountId }, data: { balance: { increment: amountText(adjustmentDelta(request.kind, cents(request.amount.toString()))) } } });
   if (request.paymentId) {
     const prior = await tx.financialAdjustment.aggregate({ where: { paymentId: request.paymentId, kind: "REFUND", status: "POSTED" }, _sum: { amount: true } });
@@ -138,7 +151,7 @@ async function post(tx: Client, scope: RequestScope, request: Adjustment, review
     const refunded = cents(prior._sum.amount?.toString() ?? "0") + cents(request.amount.toString());
     await tx.payment.update({ where: { id: payment.id }, data: { status: request.kind === "REVERSAL" ? "REVERSED" : refunded >= cents(payment.amount.toString()) ? "REFUNDED" : "PARTIALLY_REFUNDED" } });
   }
-  const title = request.kind === "CREDIT" ? "Credit adjustment" : adjustmentLabels[request.kind];
+  const title = reviewed.input.moveInCharge ? "Initial move-in charge" : request.kind === "CREDIT" ? "Credit adjustment" : adjustmentLabels[request.kind];
   const html = documentShellHtml({ title: `${title} ${request.id}`, preheader: title, bodyHtml: `<h1>${escapeHtml(title)}</h1><p>Reference: ${escapeHtml(request.id)}</p><p>Account: ${escapeHtml(reviewed.accountNumber)} · ${escapeHtml(reviewed.facilityName)}</p><p>Original entry: ${escapeHtml(reviewed.source?.externalRef || reviewed.source?.id || "Additional charge")}</p><p>${escapeHtml(request.reason)}</p><p>Amount: ${formatZar(request.amount.toString())} · Included tax adjustment: ${formatZar(request.taxAmount.toString())}</p><p>Balance before: ${formatZar(reviewed.balanceBefore)} · Balance after: ${formatZar(reviewed.balanceAfter)}</p><p>Supporting evidence: ${escapeHtml(request.evidenceReference)} · Approval: ${escapeHtml(request.reviewReference ?? "")}</p><p>Posted ${escapeHtml(southAfricaDateKey(new Date()))}${payout ? ` · External payout ${escapeHtml(payout.reference)} on ${escapeHtml(payout.date)}` : ""}</p><p>Account adjustment record. Original documents remain unchanged. This record does not initiate a bank transfer.</p>` });
   const sha256 = createHash("sha256").update(html).digest("hex");
   const document = await tx.document.create({ data: { tenancyId: reviewed.tenancyId, type: "ADJUSTMENT", status: "GENERATED", content: html, sha256, storageKey: `inline:${sha256}`, externalId: `ADJ-${request.id}`, idempotencyKey: `adjustment-document:${request.id}` } });
