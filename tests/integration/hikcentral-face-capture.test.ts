@@ -27,6 +27,7 @@ test("customer-scoped Counter face capture needs consent and review before one p
     const role = await db.role.create({ data: { organisationId: org.id, name: "Organisation owner", permissions: ["access.manage", "integrations.manage"] } });
     await db.roleAssignment.create({ data: { userId: staff.id, roleId: role.id } });
     const customer = await db.customer.create({ data: { organisationId: org.id, firstName: "Brett", lastName: "Dovey" } });
+    await db.lead.create({ data: { customerId: customer.id, facilityId: facility.id, source: "STAFF" } });
     await db.integrationIdentityLink.create({ data: { organisationId: org.id, customerId: customer.id, hikCentralPersonId: "1150", status: "ACTIVE", linkedAt: new Date() } });
     await db.facialPhotoControl.create({ data: { organisationId: org.id, controllerUserId: staff.id, enabled: true } });
     await db.facialPhotoMaintenance.upsert({ where: { id: "expiry" }, create: { id: "expiry", completedAt: new Date() }, update: { completedAt: new Date() } });
@@ -64,7 +65,13 @@ test("customer-scoped Counter face capture needs consent and review before one p
     assert.equal(photo.status, "WAITING_REVIEW"); assert.ok(photo.encryptedImage); assert.ok(!photo.encryptedImage.includes("/9j/"));
     await assert.rejects(decideHikCentralFace(scope, photo.id, photo.version, "SEND"), /PHOTO_PREVIEW_REQUIRED/);
     const preview = await previewHikCentralFace(scope, photo.id, photo.version); assert.ok(preview.length); preview.fill(0);
-    assert.deepEqual(await decideHikCentralFace(scope, photo.id, photo.version, "SEND"), { status: "PROVIDER_ACCEPTED" });
+    const wrongFacility = await db.facility.create({ data: { organisationId: org.id, name: "Other store", code: `${key}-review-denied` } });
+    const scopedReviewer = { ...scope, unrestrictedFacilities: false, facilityIds: [facility.id] };
+    const callsBeforeWrongStore = calls.length;
+    await assert.rejects(decideHikCentralFace({ ...scopedReviewer, facilityIds: [wrongFacility.id] }, photo.id, photo.version, "SEND", true, false), /FACILITY_FORBIDDEN/);
+    await assert.rejects(decideHikCentralFace(scopedReviewer, photo.id, photo.version, "SEND", false, false), /PHOTO_IDENTITY_REQUIRED/);
+    assert.equal(calls.length, callsBeforeWrongStore);
+    assert.deepEqual(await decideHikCentralFace(scopedReviewer, photo.id, photo.version, "SEND", true, false), { status: "PROVIDER_ACCEPTED" });
     const saved = await db.hikCentralFaceCapture.findUniqueOrThrow({ where: { customerId: customer.id } });
     assert.equal(saved.encryptedImage, null); assert.ok(saved.providerAcceptedAt);
     assert.equal(calls.filter(path => path.endsWith("/person/face/update")).length, 1);
@@ -137,6 +144,7 @@ test("customer-scoped Counter face capture needs consent and review before one p
     await assert.rejects(decideHikCentralFace(scope, newPhoto.id, newPhoto.version, "SEND"), /PHOTO_CHANGED/);
     assert.equal(newPersonCalls.filter(path => path.endsWith("/person/single/add")).length, 0);
     await db.customer.update({ where: { id: newcomer.id }, data: { lastName: "Tester" } });
+    await assert.rejects(decideHikCentralFace(scope, newPhoto.id, newPhoto.version, "SEND", true, false), /FORBIDDEN/);
     assert.deepEqual(await decideHikCentralFace(scope, newPhoto.id, newPhoto.version, "SEND"), { status: "PROVIDER_ACCEPTED", accessStatus: "GRANTED" });
     assert.equal(newPersonCalls.filter(path => path.endsWith("/person/advance/personList")).length, 0);
     const linked = await db.integrationIdentityLink.findUniqueOrThrow({ where: { customerId: newcomer.id } });

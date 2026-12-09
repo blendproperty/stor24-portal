@@ -2,7 +2,7 @@ import { protectDlpResponse } from "@/lib/dlp-transfer-service";
 import { facialPhotoError } from "@/lib/facial-photo-response";
 import { decideHikCentralFace, emailHikCentralFaceHandoff, issueHikCentralFaceHandoff, previewHikCentralFace } from "@/lib/hikcentral-face-capture";
 import { rateLimit, sameOrigin } from "@/lib/request-security";
-import { requirePermissionScope } from "@/lib/scope";
+import { requireHikCentralPhotoSendScope, requirePermissionScope } from "@/lib/scope";
 import { tenantPrivateHeaders } from "@/lib/tenant-portal-response";
 
 export const runtime = "nodejs";
@@ -40,8 +40,8 @@ export async function POST(request: Request) {
       return Response.json({ data }, { headers: tenantPrivateHeaders });
     }
     if (!input || typeof input.id !== "string" || !Number.isSafeInteger(input.version) || input.version < 1 || !["SEND", "REJECT"].includes(input.action)) throw Error("PHOTO_CHANGED");
-    if (input.action === "SEND") await requirePermissionScope("integrations.manage");
-    const data = await decideHikCentralFace(scope, input.id, input.version, input.action, input.identityConfirmed === true);
+    const send = input.action === "SEND" ? await requireHikCentralPhotoSendScope(scope) : null;
+    const data = await decideHikCentralFace(send?.scope ?? scope, input.id, input.version, input.action, input.identityConfirmed === true, send?.canSendSynthetic);
     return Response.json({ data }, { headers: tenantPrivateHeaders });
   } catch (error) { return facialPhotoError(error); }
 }

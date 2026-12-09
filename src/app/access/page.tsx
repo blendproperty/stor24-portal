@@ -7,7 +7,7 @@ import { MelIntegrationStatus } from "@/components/mel-integration-status";
 import { PageHeader } from "@/components/page-header";
 import { listBiometricAccess } from "@/lib/biometric-access-service";
 import { listAccessDecisions, listIdentityLinks } from "@/lib/mel-integration-status-service";
-import { facilityWhere, requirePermissionScope, type RequestScope } from "@/lib/scope";
+import { facilityWhere, requireHikCentralPhotoSendScope, requirePermissionScope, type RequestScope } from "@/lib/scope";
 import { leasingCustomerWhere } from "@/lib/leasing-customer-scope";
 import { additionalPersonPolicy, listAdditionalPeopleForStaff } from "@/lib/additional-access-people";
 import { AdditionalAccessQueue } from "@/components/additional-access-queue";
@@ -42,6 +42,15 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
   let canLinkExistingPerson = false;
   try { canLinkExistingPerson = manageableFacilities === null && (await requirePermissionScope("integrations.manage")).unrestrictedFacilities; }
   catch (error) { if (!(error instanceof Error) || error.message !== "FORBIDDEN") throw error; }
+  let delegatedPhotoSend: RequestScope | null = null;
+  if (captureScope && !canLinkExistingPerson) {
+    try {
+      const send = await requireHikCentralPhotoSendScope(captureScope);
+      if (!send.canSendSynthetic) delegatedPhotoSend = send.scope;
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "FORBIDDEN") throw error;
+    }
+  }
   const [linkCustomers, linkFacilities] = canLinkExistingPerson ? await Promise.all([
     db.customer.findMany({ where: { organisationId: scope.organisationId }, select: { id: true, firstName: true, lastName: true, companyName: true, accessCompany: { select: { companyName: true } } }, orderBy: { updatedAt: "desc" } }),
     db.facility.findMany({ where: { organisationId: scope.organisationId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -54,7 +63,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
   return <div className="page-stack face-page">
     <PageHeader eyebrow="Physical security" title="Facial access" description="Request a customer’s access photo, review submissions and check reader access." />
     {reservation && <a className="button button-secondary" href={`/operations/move-in?reservation=${encodeURIComponent(reservation)}`}>Back to move-in checks</a>}
-    {captureScope ? <HikCentralFaceCaptureWorkspace people={capturePeople.map(customer => ({ customerId: customer.id, customerName: [customer.firstName, customer.lastName].filter(Boolean).join(" ") + (customer.accessCompany?.companyName ? ` · ${customer.accessCompany.companyName}` : ""), hasEmail: Boolean(customer.email), personId: customer.integrationIdentityLink?.hikCentralPersonId ?? null, linkStatus: customer.integrationIdentityLink?.status ?? null, accessGrants: customer.hikCentralAccessGrants, photo: customer.hikCentralFaceCapture ? { id: customer.hikCentralFaceCapture.id, version: customer.hikCentralFaceCapture.version, status: customer.hikCentralFaceCapture.status, consentAt: customer.hikCentralFaceCapture.consentAt.toISOString(), providerAcceptedAt: customer.hikCentralFaceCapture.providerAcceptedAt?.toISOString() ?? null, emailPhoto: isEmailedHikCentralPhoto(customer.hikCentralFaceCapture.consentNotice), syntheticTest: customer.hikCentralFaceCapture.consentNotice.includes('"syntheticTestReason":') } : null }))} facilities={captureFacilities.map(item => ({ ...item, emailPhotoEnabled: Boolean(remoteHikCentralPhotoPolicy(scope.organisationId, item.id)) }))} canSend={canLinkExistingPerson} canSyntheticTest={canLinkExistingPerson} emailPhotoBlockedReason={!control.enabled ? "Photo collection is paused in Photo collection settings." : undefined} /> : null}
+    {captureScope ? <HikCentralFaceCaptureWorkspace people={capturePeople.map(customer => ({ customerId: customer.id, customerName: [customer.firstName, customer.lastName].filter(Boolean).join(" ") + (customer.accessCompany?.companyName ? ` · ${customer.accessCompany.companyName}` : ""), hasEmail: Boolean(customer.email), personId: customer.integrationIdentityLink?.hikCentralPersonId ?? null, linkStatus: customer.integrationIdentityLink?.status ?? null, accessGrants: customer.hikCentralAccessGrants, photo: customer.hikCentralFaceCapture ? { canSend: delegatedPhotoSend?.facilityIds.includes(customer.hikCentralFaceCapture.facilityId), id: customer.hikCentralFaceCapture.id, version: customer.hikCentralFaceCapture.version, status: customer.hikCentralFaceCapture.status, consentAt: customer.hikCentralFaceCapture.consentAt.toISOString(), providerAcceptedAt: customer.hikCentralFaceCapture.providerAcceptedAt?.toISOString() ?? null, emailPhoto: isEmailedHikCentralPhoto(customer.hikCentralFaceCapture.consentNotice), syntheticTest: customer.hikCentralFaceCapture.consentNotice.includes('"syntheticTestReason":') } : null }))} facilities={captureFacilities.map(item => ({ ...item, emailPhotoEnabled: Boolean(remoteHikCentralPhotoPolicy(scope.organisationId, item.id)) }))} canSend={canLinkExistingPerson} canSyntheticTest={canLinkExistingPerson} emailPhotoBlockedReason={!control.enabled ? "Photo collection is paused in Photo collection settings." : undefined} /> : null}
     {captureScope ? <details className="face-provider-records face-company-settings">
       <summary>Company authorised people <span>Add an employee or other representative to a company record.</span></summary>
       <CompanyFacePersonForm companies={companyCustomers.map(company => ({ id: company.id, name: company.companyName ?? "Company" }))} />

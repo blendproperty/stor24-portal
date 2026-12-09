@@ -1,4 +1,4 @@
-import { MERCHANDISE_POS_PERMISSION } from "./permissions";
+import { HIKCENTRAL_PHOTO_SEND_PERMISSION, MERCHANDISE_POS_PERMISSION } from "./permissions";
 
 export const securityPermissionGroups = [
   { label: "Scheduled collection letters", permissions: [["collection_schedules.view", "View scoped schedules and exact run letters"], ["collection_schedules.manage", "Prepare or cancel collection schedules and runs"], ["collection_schedules.approve", "Independently review each collection run"]] },
@@ -27,7 +27,7 @@ export const securityPermissionGroups = [
     ["ledger.view", "View tenant ledgers and statements"], ["ledger.*", "Manage tenant ledgers"], ["payments.view", "Review payment records and provider evidence"], ["payments.manage", "Record receipts and prepare payment requests"], ["payments.bank_auth_review", "Independently review tenant bank-authentication consent"], ["payments.bank_auth_submit", "Submit one separately approved bank-authentication test"], ["payments.bank_auth_status", "Read original bank-authentication test status"], ["payments.*", "Take and reverse payments"], ["collections.*", "Manage collections"], ["collections.view", "View aged collections"], ["collections.manage", "Record collection follow-ups"], ["collections.policy", "Record approved collection terms"], ["collections.export", "Export aged collections"],
   ] },
   { label: "Identity and physical access", permissions: [
-    ["identity.review", "Privately review customer identity documents"], ["access.view", "View physical access"], ["access.manage", "Enrol and revoke physical access"], ["access.suspend", "Suspend access"], ["access.restore", "Restore access"],
+    ["identity.review", "Privately review customer identity documents"], ["access.view", "View physical access"], ["access.manage", "Enrol and revoke physical access"], [HIKCENTRAL_PHOTO_SEND_PERMISSION, "Send reviewed photos to HikCentral at assigned stores"], ["access.suspend", "Suspend access"], ["access.restore", "Restore access"],
   ] },
   { label: "Store operations", permissions: [
     ["facility.*", "Manage store setup"], ["inventory.view", "View units and inventory"], ["inventory.*", "Manage units and inventory"], [MERCHANDISE_POS_PERMISSION, "Record merchandise POS sales at assigned stores"], ["daily_close.*", "Perform daily close"], ["facility_map.view", "View facility map"], ["phone.view", "Use phone workspace"],

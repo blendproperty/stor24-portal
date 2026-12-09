@@ -234,10 +234,13 @@ export function isEmailedHikCentralPhoto(consentNotice: string) {
   try { return JSON.parse(consentNotice)?.captureSource === "EMAIL"; } catch { return false; }
 }
 
-export async function decideHikCentralFace(scope: RequestScope, id: string, version: number, decision: "SEND" | "REJECT", identityConfirmed = false) {
+export async function decideHikCentralFace(scope: RequestScope, id: string, version: number, decision: "SEND" | "REJECT", identityConfirmed = false, canSendSynthetic = true) {
   let newPersonDepartment: string | null = null;
   if (decision === "SEND") {
     const candidate = await staffPhoto(db, scope, id);
+    if (candidate.version !== version) throw Error("PHOTO_CHANGED");
+    if (!canSendSynthetic && candidate.consentNotice.includes('"syntheticTestReason":')) throw Error("FORBIDDEN");
+    if (!canSendSynthetic && !identityConfirmed) throw Error("PHOTO_IDENTITY_REQUIRED");
     if (isEmailedHikCentralPhoto(candidate.consentNotice)) {
       if (!identityConfirmed) throw Error("REMOTE_PHOTO_IDENTITY_REQUIRED");
       if (!(await customerFaceAccessReadiness(scope, candidate.customerId, candidate.facilityId)).accessClearance) throw Error("REMOTE_PHOTO_ACCESS_NOT_READY");
