@@ -23,6 +23,8 @@ export default async function MoveInPage({ searchParams }: { searchParams: Promi
   const auth = await requireSession();
   const canCancel = (facilityId: string) => auth.role === "Organisation owner" || auth.user.roleAssignments.some(assignment =>
     (!assignment.facilityId || assignment.facilityId === facilityId) && hasPermission(assignment.role.permissions, "reservations.manage"));
+  const canRecordPayment = (facilityId: string) => auth.role === "Organisation owner" || auth.user.roleAssignments.some(assignment =>
+    (!assignment.facilityId || assignment.facilityId === facilityId) && hasPermission(assignment.role.permissions, "payments.manage"));
   const selectedBooking = data.reservations.find(reservation => reservation.id === initialReservationId);
   if (selectedBooking?.status === "CANCELLED") {
     return <div className="page-stack">
@@ -34,6 +36,7 @@ export default async function MoveInPage({ searchParams }: { searchParams: Promi
     id:t.id,accountId:t.accountId,label:`${t.facility.name} · ${t.occupancies[0]?.unit.number ?? "Unit needs review"} · ${t.customer.companyName || t.customer.firstName || "Customer"}`,
     possibleLeads:data.reservations.some(r=>r.convertedTenancyId===t.id)?[]:data.leads.filter(l=>l.facilityId===t.facilityId&&l.customerId===t.customerId&&l.stage!=="LOST"&&!data.reservations.some(r=>r.leadId===l.id)).map(l=>({id:l.id,label:`${l.source} · ${southAfricaDateKey(l.createdAt)} · ${l.stage.replaceAll("_"," ")}`})),
     canReviewPhoto:auth.role==="Organisation owner" || Boolean(readiness.photoPolicy?.trial||readiness.trialPhoto) || auth.user.roleAssignments.some(a=>(!a.facilityId || a.facilityId===t.facilityId)&&hasPermission(a.role.permissions,"access.manage")),
+    canRecordPayment: canRecordPayment(t.facilityId),
     ...readiness,
   }}));
   const linkedReservation = data.reservations.find(reservation =>
@@ -75,7 +78,7 @@ export default async function MoveInPage({ searchParams }: { searchParams: Promi
     progress: reservation.publicLease?.status === "SIGNED" ? await getMoveInProgress(scope, reservation.id) : undefined,
     canReviewPhoto: auth.role === "Organisation owner" || auth.user.roleAssignments.some(a => (!a.facilityId || a.facilityId === reservation.facilityId) && hasPermission(a.role.permissions, "access.view")),
     canReviewIdentity: auth.role === "Organisation owner" || auth.user.roleAssignments.some(a => (!a.facilityId || a.facilityId === reservation.facilityId) && hasPermission(a.role.permissions, "identity.review")),
-    canRecordPayment: auth.role === "Organisation owner" || auth.user.roleAssignments.some(a => (!a.facilityId || a.facilityId === reservation.facilityId) && hasPermission(a.role.permissions, "payments.manage")),
+    canRecordPayment: canRecordPayment(reservation.facilityId),
     canCancel: reservation.status === "ACTIVE" && canCancel(reservation.facilityId),
     leadId: reservation.leadId, id: reservation.id, facilityId: reservation.facilityId, customerId: reservation.customerId, unitId: reservation.unitId,
     label: `${reservation.unit.number} · ${reservation.customer.companyName || reservation.customer.firstName || "Customer"}`,

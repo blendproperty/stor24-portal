@@ -3,10 +3,11 @@ import "@/styles/legacy-handover.css";
 import { useState } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
+import { ReservationPaymentForm } from "./reservation-payment-form";
 import { confirmLegacyHandoverAction } from "@/app/actions/leasing";
 import { formatSouthAfricaDate, southAfricaDateKey } from "@/lib/south-africa-time";
 
-type Item={id:string;accountId:string;label:string;ready:boolean;handedOver:boolean;pastHandoverReady?:boolean;pastHandover?:string|null;blockers:string[];payment:{requiredAmount:number;paidAmount:number};documentId:string|null;possibleLeads?:{id:string;label:string}[];photoPolicy?:{hash:string;notice:string;consentLabel:string;alternativeContact:string;trial:boolean}|null;trialPhoto:boolean;photo:{id:string;version:number;status:string}|null;canReviewPhoto:boolean;emailedPhoto?:{status:string;accepted:boolean}|null};
+type Item={id:string;accountId:string;canRecordPayment?:boolean;label:string;ready:boolean;handedOver:boolean;pastHandoverReady?:boolean;pastHandover?:string|null;blockers:string[];payment:{requiredAmount:number;paidAmount:number};documentId:string|null;possibleLeads?:{id:string;label:string}[];photoPolicy?:{hash:string;notice:string;consentLabel:string;alternativeContact:string;trial:boolean}|null;trialPhoto:boolean;photo:{id:string;version:number;status:string}|null;canReviewPhoto:boolean;emailedPhoto?:{status:string;accepted:boolean}|null};
 const photoEndpoint=(trial:boolean)=>trial?"/api/v1/access/legacy-trial-photo":"/api/v1/access/legacy-photo";
 export function LegacyHandoverList({ items, focused = false }: { items: Item[]; focused?: boolean }) {
   const [preview,setPreview]=useState<string|null>(null),[previewLoaded,setPreviewLoaded]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -46,10 +47,19 @@ export function LegacyHandoverList({ items, focused = false }: { items: Item[]; 
             )}
           </header>
           <dl className="legacy-handover-summary" data-guide={focused ? "handover-checks" : undefined}>
-            <div><dt>Verified initial payment</dt><dd>R {item.payment.paidAmount.toFixed(2)} of R {item.payment.requiredAmount.toFixed(2)}</dd></div>
+            <div><dt>Verified initial payment</dt><dd>
+              {item.payment.requiredAmount > 0
+                ? <>R {item.payment.paidAmount.toFixed(2)} of R {item.payment.requiredAmount.toFixed(2)}</>
+                : "Initial charge needs Finance review"}
+            </dd></div>
             <div><dt>Access photo</dt><dd>{item.emailedPhoto?.accepted ? "Accepted by HikCentral" : item.emailedPhoto?.status === "WAITING_REVIEW" ? "Waiting for staff review" : item.photo?.status.replaceAll("_", " ").toLowerCase() ?? (item.pastHandover ? "Photo due" : "Not submitted")}</dd></div>
             <div><dt>Key handover</dt><dd>{item.pastHandover ? `Recorded for ${formatSouthAfricaDate(item.pastHandover)}` : item.handedOver ? "Recorded" : item.ready ? "Ready to confirm" : "Checks outstanding"}</dd></div>
           </dl>
+          {!item.handedOver && item.documentId && item.payment.requiredAmount > item.payment.paidAmount && (
+            item.canRecordPayment
+              ? <ReservationPaymentForm accountId={item.accountId} tenancyId={item.id} />
+              : <p>Ask staff with payment-recording permission for this store to record the verified receipt.</p>
+          )}
           {item.pastHandover && !item.emailedPhoto?.accepted && item.canReviewPhoto && <p>Tenancy is active. In <a href="/access#face-capture">Facial access</a>, email a private link that lasts 24 hours or one upload, or take the photo when the customer next visits.</p>}
           {item.photoPolicy?.trial && <p>Unit 58 photo-only trial. Key handover and door access are separate.</p>}
     {item.photo?.status==="WAITING_REVIEW"&&<p className="legacy-photo-confirmation" role="status">Photo saved for private staff review. Tap “Open photo for review” below to check it.</p>}
