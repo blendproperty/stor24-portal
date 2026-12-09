@@ -65,18 +65,29 @@ try {for(const width of [1440,390,320]) {
  documentsUnavailable = false;
  await savedDocuments.getByRole('button', { name: 'Retry' }).click();
  await expect(savedDocuments.getByRole('link', { name: 'Download signed lease agreement (PDF)' })).toHaveAttribute('href', '/api/v1/documents/signed-paper/signed');
- const emailInvoice = savedDocuments.getByRole("button", { name: "Email move-in invoice" });
+ const emailActions = page.getByRole("region", { name: "Email to tenant" });
+ const emailInvoice = emailActions.getByRole("button", { name: "Email move-in invoice for Midpoint, account SYN-ACCOUNT", exact: true });
+ const emailPhoto = emailActions.getByRole("button", { name: "Email photo link for Midpoint", exact: true });
+ await expect(emailInvoice).toBeVisible();
+ await expect(emailPhoto).toBeVisible();
+ const invoiceBounds = await emailInvoice.boundingBox();
+ const photoBounds = await emailPhoto.boundingBox();
+ for (const bounds of [invoiceBounds, photoBounds]) {
+  assert.ok(bounds && bounds.height >= 46 && bounds.x >= 0 && bounds.x + bounds.width <= width);
+ }
+ if (width === 1440) assert.ok(photoBounds.x >= invoiceBounds.x + invoiceBounds.width + 16);
+ else assert.ok(photoBounds.y >= invoiceBounds.y + invoiceBounds.height + 16);
  page.once("dialog", dialog => dialog.dismiss());
  await emailInvoice.click();
  assert.equal(sends.length, 0);
  page.once("dialog", dialog => dialog.accept());
  await emailInvoice.click();
- await expect(savedDocuments.getByRole("status")).toContainText("Invoice emailed and saved");
+ await expect(page.locator(".tenant-document-status")).toContainText("Invoice emailed and saved");
  await expect(emailInvoice).toHaveCount(0);
  assert.deepEqual(sends[0], { documentType: "INVOICE", recipientEmail: "test@example.invalid", ledgerEntryIds: ["move-in-charge"] });
  page.once("dialog", dialog => dialog.accept());
- await savedDocuments.getByRole("button", { name: "Email photo link · Midpoint" }).click();
- await expect(savedDocuments.getByRole("status")).toContainText("Access photo link emailed");
+ await emailPhoto.click();
+ await expect(page.locator(".tenant-document-status")).toContainText("Access photo link emailed");
  assert.deepEqual(sends[1], { action: "email-photo", customerId: "syn-2", facilityId: "store-a", version: 0, recipientEmail: "test@example.invalid" });
  await expect(savedDocuments.getByRole('link', { name: 'Download invoice (PDF)' })).toHaveAttribute('href', '/api/v1/customers/syn-2/documents?download=saved-invoice');
  await expect(savedDocuments.getByRole('link', { name: 'Download statement (HTML)' })).toHaveAttribute('href', '/api/v1/customers/syn-2/documents?download=saved-statement');
@@ -87,6 +98,7 @@ try {for(const width of [1440,390,320]) {
  await page.getByRole('button', { name: /Another Customer/ }).click();
  await page.getByRole('button', { name: 'Documents', exact: true }).click();
  await expect(savedDocuments.getByText('No saved tenancy documents available.')).toBeVisible();
+ await expect(emailActions).toHaveCount(0);
  await expect(savedDocuments.getByText('INV-SYN')).toHaveCount(0);
  await page.screenshot({path:'output/customer-read-recovery/'+width+'.png'});await page.close();
 } console.log('PASS: customer read failures, malformed/nested, timeout, empty, deep link, denied data clearing, sign-in and GET-only saved-record recovery at1440/390/320px');}finally{await browser.close();await new Promise(r=>server.close(r));}
