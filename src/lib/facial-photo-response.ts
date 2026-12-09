@@ -14,6 +14,7 @@ export function facialPhotoError(error: unknown) {
     PHOTO_SIGNED_TENANCY_NOT_READY: [409, "Check the signed tenancy and reconcile the initial charge and verified payment before preparing the access photo."],
     PHOTO_BOOKING_NOT_READY: [409, "A signed agreement, verified booking payment and an active reservation are required."],
     PHOTO_CHANGED: [409, "This photograph has changed or expired. Refresh before continuing."],
+    REMOTE_PHOTO_EMAIL_CHANGED: [409, "The saved email address has changed. Refresh the tenant record before sending."],
     REMOTE_PHOTO_CUSTOMER_UNAVAILABLE: [409, "Choose a person with a saved email and a current enquiry, booking or tenancy at this store."],
     REMOTE_PHOTO_DELIVERY_FAILED: [503, "The photo email could not be sent. Check the customer’s email and try again."],
     REMOTE_PHOTO_IDENTITY_REQUIRED: [409, "Check the customer’s original ID in person and match it to this photo before sending it."],

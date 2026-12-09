@@ -8,13 +8,21 @@ import { formatSouthAfricaDate } from "@/lib/south-africa-time";
 const documentList = z.object({ data: z.array(z.object({
   id: z.string(), type: z.enum(["LEASE_AGREEMENT", "INVOICE", "STATEMENT"]), reference: z.string().nullable(),
   status: z.string(), date: z.iso.datetime(), facility: z.string(), account: z.string(), format: z.enum(["PDF", "HTML"]),
-})) });
+})), moveInInvoices: z.array(z.object({
+  accountId: z.string(), account: z.string(), facility: z.string(), balance: z.string(),
+  lines: z.array(z.object({ id: z.string(), amount: z.string(), tax: z.string() })).min(1),
+})).default([]), photoStores: z.array(z.object({ id: z.string(), name: z.string(), version: z.number() })).default([]) });
 type Document = z.infer<typeof documentList>["data"][number];
 const labels = { LEASE_AGREEMENT: "Signed lease agreement", INVOICE: "Invoice", STATEMENT: "Statement" };
 
-export function CustomerSavedDocuments({ customerId }: { customerId: string }) {
+const zar = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" });
+
+export function CustomerSavedDocuments({ customerId, customerEmail }: { customerId: string; customerEmail?: string | null }) {
   const url = `/api/v1/customers/${encodeURIComponent(customerId)}/documents`;
   const [documents, setDocuments] = useState<Document[] | null>(null);
+  const [options, setOptions] = useState<Pick<z.infer<typeof documentList>, "moveInInvoices" | "photoStores"> | null>(null);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
 
@@ -25,7 +33,10 @@ export function CustomerSavedDocuments({ customerId }: { customerId: string }) {
         const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error(response.status === 403 ? "You don’t have access to these documents." : "Saved documents could not be loaded.");
         const result = documentList.parse(await response.json());
-        if (!controller.signal.aborted) setDocuments(result.data);
+        if (!controller.signal.aborted) {
+          setDocuments(result.data);
+          setOptions(result);
+        }
       } catch (error) {
         if (!controller.signal.aborted) setError(error instanceof Error && error.message === "You don’t have access to these documents."
           ? error.message : "Saved documents could not be loaded.");
@@ -35,8 +46,47 @@ export function CustomerSavedDocuments({ customerId }: { customerId: string }) {
     return () => controller.abort();
   }, [url, attempt]);
 
+  async function send(url: string, payload: unknown, success: string) {
+    setSending(true);
+    setNotice("");
+    try {
+      const response = await fetch(url, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : result.error?.message ?? "Check staff permissions before sending.");
+      setNotice(success);
+    } catch (error) {
+      setNotice(error instanceof TypeError ? "Delivery could not be confirmed. Review the saved record before retrying."
+        : error instanceof Error ? error.message : "Delivery could not be confirmed.");
+    } finally {
+      setSending(false);
+      setAttempt(current => current + 1);
+    }
+  }
+
   return <section aria-label="Saved tenancy documents">
     <h3>Saved tenancy documents</h3>
+    {notice && <p role="status">{notice}</p>}
+    {customerEmail && options?.moveInInvoices.map(invoice => {
+      const total = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100;
+      const tax = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.tax) * 100), 0) / 100;
+      return <div className="form-section" key={invoice.accountId}>
+        <p>{invoice.facility} · {invoice.account} · Move-in charge {zar.format(total)} · Included VAT {zar.format(tax)} · Balance {zar.format(Number(invoice.balance))}</p>
+        <button type="button" className="button button-secondary" disabled={sending} onClick={() => {
+          if (!window.confirm("Email the invoice for " + zar.format(total) + " on account " + invoice.account + " to " + customerEmail + "?")) return;
+          void send("/api/v1/accounts/" + encodeURIComponent(invoice.accountId) + "/documents",
+            { documentType: "INVOICE", recipientEmail: customerEmail, ledgerEntryIds: invoice.lines.map(line => line.id) }, "Invoice emailed and saved under Documents.");
+        }}>Email move-in invoice</button>
+      </div>;
+    })}
+    {customerEmail && options?.photoStores.map(store => <div className="form-section" key={store.id}>
+      <button type="button" className="button button-secondary" disabled={sending} onClick={() => {
+        if (!window.confirm("Email a private access photo link for " + store.name + " to " + customerEmail + "? A new link replaces the previous one.")) return;
+        void send("/api/v1/access/hikcentral-face", { action: "email-photo", customerId, facilityId: store.id, version: store.version, recipientEmail: customerEmail },
+          "Access photo link emailed. It expires after 24 hours or one upload.");
+      }}>Email photo link · {store.name}</button>
+    </div>)}
     {error ? <div role="alert"><p>{error}</p><button type="button" className="button button-secondary"
       onClick={() => { setError(""); setDocuments(null); setAttempt(value => value + 1); }}>Retry</button></div>
       : documents === null ? <p role="status">Loading saved documents…</p>

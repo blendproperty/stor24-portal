@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { authErrorResponse } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
+import { remoteHikCentralPhotoPolicy } from "@/lib/hikcentral-face-capture";
+import { photoControlSnapshot } from "@/lib/facial-photo-control";
 import { protectDlpResponse } from "@/lib/dlp-transfer-service";
 import { facilityWhere, requirePermissionScope } from "@/lib/scope";
 
@@ -70,7 +72,50 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
         tenancy: { select: { facility: { select: { name: true } }, account: { select: { accountNumber: true } } } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    return Response.json({ data: documents.map(document => ({
+    const [invoiceScope, photoScope] = await Promise.all([
+      billing ? optionalScope("billing.documents.send") : null,
+      optionalScope("access.manage"),
+    ]);
+    const [invoiceAccounts, photoCustomer, photoControl] = await Promise.all([
+      invoiceScope && billing ? db.tenancy.findMany({
+        where: { ...tenancy, AND: [{ facility: facilityWhere(invoiceScope) }, { facility: facilityWhere(billing) }],
+          status: { in: ["DRAFT", "ACTIVE", "NOTICE_GIVEN"] }, customer: { organisationId: scope.organisationId, email: { not: null } },
+          documents: { some: agreements, none: { type: "INVOICE" } } },
+        select: { facility: { select: { name: true } }, account: { select: {
+          id: true, accountNumber: true, balance: true,
+          ledgerEntries: { where: { OR: [
+            { type: "CHARGE", description: "Move-in charge" },
+            { reversalOfId: { not: null } },
+          ] }, select: { id: true, type: true, amount: true, taxAmount: true, reversalOfId: true } },
+        } } },
+      }) : [],
+      photoScope ? db.customer.findFirst({
+        where: { id: customerId, organisationId: scope.organisationId, type: "INDIVIDUAL", email: { not: null } },
+        select: { hikCentralFaceCapture: { select: { status: true, version: true } },
+          integrationIdentityLink: { select: { status: true, hikCentralPersonId: true } },
+          tenancies: { where: { ...tenancy, AND: [{ facility: facilityWhere(photoScope) }],
+            status: { in: ["ACTIVE", "NOTICE_GIVEN"] }, occupancies: { some: { status: { in: ["ACTIVE", "NOTICE_GIVEN"] } } } },
+            select: { facility: { select: { id: true, name: true } } } } },
+      }) : null,
+      photoScope ? photoControlSnapshot(scope.organisationId, scope.userId) : null,
+    ]);
+    const moveInInvoices = invoiceAccounts.flatMap(({ account, facility }) => {
+      const charges = account.ledgerEntries.filter(entry => entry.type === "CHARGE" && entry.amount.gt(0) &&
+        !account.ledgerEntries.some(other => other.reversalOfId === entry.id));
+      return charges.length ? [{ accountId: account.id, account: account.accountNumber, facility: facility.name,
+        balance: account.balance.toFixed(2), lines: charges.map(charge => ({ id: charge.id, amount: charge.amount.toFixed(2), tax: charge.taxAmount.toFixed(2) })) }] : [];
+    });
+    const existingPhoto = photoCustomer?.hikCentralFaceCapture;
+    const identity = photoCustomer?.integrationIdentityLink;
+    const photoAvailable = photoControl?.enabled && photoCustomer &&
+      !["DUPLICATE_SUSPECTED", "SUPERSEDED"].includes(identity?.status ?? "") &&
+      (!identity?.hikCentralPersonId || identity.status === "ACTIVE") &&
+      (!existingPhoto || ["EXPIRED", "REJECTED", "WITHDRAWN", "PROVIDER_ACCEPTED", "PROVIDER_REMOVED"].includes(existingPhoto.status));
+    const photoStores = photoAvailable ? [...new Map(photoCustomer.tenancies
+      .filter(({ facility }) => remoteHikCentralPhotoPolicy(scope.organisationId, facility.id))
+      .map(({ facility }) => [facility.id, { ...facility, version: existingPhoto?.version ?? 0 }])).values()] : [];
+
+    return Response.json({ moveInInvoices, photoStores, data: documents.map(document => ({
       id: document.id,
       type: document.type,
       reference: document.type === "LEASE_AGREEMENT" ? null : document.externalId,

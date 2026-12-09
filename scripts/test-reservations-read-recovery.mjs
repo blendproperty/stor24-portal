@@ -22,6 +22,7 @@ try {for(const width of [1440,390,320]) {
   if(mode==="hold"){pending=route;return;}
   if(mode==="401"||mode==="403"||mode==="500")return route.fulfill({status:Number(mode),json:{error:{message:"Synthetic"}}});
   if(mode==="json")return route.fulfill({body:"broken",contentType:"application/json"});
+  if(mode==="draft")return route.fulfill({json:{data:{...data,reservations:[{...data.reservations[0],status:"CONVERTED",convertedTenancy:{id:"draft",status:"DRAFT"}}]}}});
   if(mode==="shape")return route.fulfill({json:{data:{...data,reservations:[{...data.reservations[0],unit:null}]}}});
   return route.fulfill({json:{data:mode==="empty"?{facilities:[],customers:[],reservations:[]}:data}});
  });
@@ -38,5 +39,9 @@ try {for(const width of [1440,390,320]) {
  mode="ok";await refresh.click();await expect(page.getByText("synthetic@example.invalid")).toBeVisible();await expect(page.getByRole("link",{name:"Move in",exact:true})).toHaveAttribute("href","/operations/move-in?reservation=reservation");
  page.on("dialog",d=>d.accept());await page.getByRole("button",{name:"Cancel",exact:true}).click();await expect(page.getByText(/Reservation cancelled. Unit T01/)).toBeVisible();await expect(page.getByRole("alert")).toContainText("could not be loaded");
  mode="empty";await refresh.click();await expect(page.getByText("No reservations match these filters.")).toBeVisible();assert.equal(methods.filter(m=>m!=="GET").length,1);assert.equal(methods.filter(m=>m==="DELETE").length,1);
+ mode="draft";await refresh.click();
+ await page.getByRole("combobox",{name:"Status"}).selectOption({label:"All statuses"});
+ await expect(page.getByText("Move-in draft",{exact:true})).toBeVisible();
+ await expect(page.getByRole("link",{name:"Review or cancel draft",exact:true})).toHaveAttribute("href","/operations/move-in?reservation=reservation");
  assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`overflow ${width}`);await page.screenshot({path:`output/reservations-read-recovery/${width}.png`,fullPage:true});await page.close();console.log(`PASS reservations read and GET-only recovery ${width}`);
 }}finally{await browser.close();server.close();}

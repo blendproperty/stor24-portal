@@ -55,6 +55,46 @@ test("signed booking cancellation preserves evidence and protects money, access 
     assert.equal((await db.payment.findUniqueOrThrow({ where: { id: receipt.id } })).status, "REVERSED");
     assert.equal(await db.auditEvent.count({ where: { entityId: booking.id, action: "reservation.cancelled_before_handover" } }), 1);
 
+    const draftUnit = await db.unit.create({ data: { ...unitData, number: "014" } });
+    const draftAccount = await db.account.create({ data: { customerId: customer.id, accountNumber: key + "-draft" } });
+    const draftTenancy = await db.tenancy.create({ data: {
+      facilityId: facility.id, customerId: customer.id, accountId: draftAccount.id, startDate: new Date(),
+      occupancies: { create: { unitId: draftUnit.id, startDate: new Date(), monthlyRate: 825 } },
+    } });
+    const unsigned = await db.document.create({ data: {
+      tenancyId: draftTenancy.id, type: "LEASE_AGREEMENT", status: "PENDING", provider: "PAPER", storageKey: "paper:pending",
+    } });
+    const abandoned = await db.reservation.create({ data: {
+      ...bookingData, unitId: draftUnit.id, convertedTenancyId: draftTenancy.id, status: "CONVERTED",
+    } });
+    await db.document.update({ where: { id: unsigned.id }, data: { provider: "BLENDSIGN", status: "SENT", externalId: key + "-envelope" } });
+    await assert.rejects(cancelBeforeHandover(scope, abandoned.id, "Customer withdrew before signing", async () => {
+      throw Error("Provider refused closeout");
+    }), /CANCEL_HANDOVER_SIGNING/);
+    await db.document.update({ where: { id: unsigned.id }, data: { provider: "PAPER", status: "PENDING", externalId: null } });
+    const pendingCharge = await db.ledgerEntry.create({ data: { accountId: draftAccount.id, type: "CHARGE", amount: 825, description: "Move-in charge (pending lease signature)", effectiveAt: new Date() } });
+    await assert.rejects(cancelBeforeHandover(scope, abandoned.id, "Customer withdrew before signing"), /CANCEL_HANDOVER_FINANCE/);
+    await db.ledgerEntry.update({ where: { id: pendingCharge.id }, data: { createdById: staff.id, taxAmount: 107.61 } });
+    await db.account.update({ where: { id: draftAccount.id }, data: { balance: pendingCharge.amount } });
+    await db.document.update({ where: { id: unsigned.id }, data: { provider: "BLENDSIGN", status: "SENT", externalId: key + "-envelope" } });
+    let providerCalls = 0;
+    const closeProvider = async (envelopeId: string, tenancyId: string) => {
+      assert.equal(envelopeId, key + "-envelope");
+      assert.equal(tenancyId, draftTenancy.id);
+      providerCalls++;
+    };
+    await Promise.all(Array.from({ length: 2 }, () => cancelBeforeHandover(scope, abandoned.id, "Customer withdrew before signing", closeProvider)));
+    assert.equal(providerCalls, 1);
+    const draftReversals = await db.ledgerEntry.findMany({ where: { accountId: draftAccount.id, reversalOfId: pendingCharge.id } });
+    assert.equal(draftReversals.length, 1);
+    assert.equal(draftReversals[0].type, "REVERSAL");
+    assert.equal(draftReversals[0].amount.toString(), "825");
+    assert.equal(draftReversals[0].taxAmount.toString(), "107.61");
+    assert.equal((await db.account.findUniqueOrThrow({ where: { id: draftAccount.id } })).balance.toString(), "0");
+    assert.equal((await db.document.findUniqueOrThrow({ where: { id: unsigned.id } })).status, "CANCELLED");
+    assert.equal((await db.reservation.findUniqueOrThrow({ where: { id: abandoned.id } })).status, "CANCELLED");
+    assert.equal((await db.unit.findUniqueOrThrow({ where: { id: draftUnit.id } })).status, "AVAILABLE");
+
     const otherUnit = await db.unit.create({ data: { ...unitData, number: "044" } });
     const otherLead = await db.lead.create({ data: { facilityId: facility.id, customerId: customer.id, source: "Synthetic", stage: "RESERVED" } });
     const publicBooking = await db.reservation.create({ data: { ...bookingData, unitId: otherUnit.id, leadId: otherLead.id, holdExpiresAt: new Date(0), publicLease: { create: {

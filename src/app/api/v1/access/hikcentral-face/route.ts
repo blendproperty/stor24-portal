@@ -27,7 +27,8 @@ export async function POST(request: Request) {
     const input = JSON.parse(body);
     if (input?.action === "email-photo") {
       if (typeof input.customerId !== "string" || typeof input.facilityId !== "string" || !Number.isSafeInteger(input.version) || input.version < 0) throw Error("PHOTO_CHANGED");
-      const data = await emailHikCentralFaceHandoff(scope, { customerId: input.customerId, facilityId: input.facilityId, version: input.version });
+      if (input.recipientEmail !== undefined && (typeof input.recipientEmail !== "string" || input.recipientEmail.length > 254)) throw Error("PHOTO_INVALID");
+      const data = await emailHikCentralFaceHandoff(scope, { customerId: input.customerId, facilityId: input.facilityId, version: input.version, recipientEmail: input.recipientEmail });
       return Response.json({ data }, { headers: tenantPrivateHeaders });
     }
     if (input?.action === "prepare") {
