@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { currentRoleAccess } from "../src/lib/current-role-access.ts";
-import { MERCHANDISE_POS_PERMISSION, scopedRolePermissions } from "../src/lib/permissions.ts";
+import { HIKCENTRAL_PHOTO_SEND_PERMISSION, MERCHANDISE_POS_PERMISSION, scopedRolePermissions } from "../src/lib/permissions.ts";
 import { canVisit } from "../src/lib/navigation-access.ts";
 const assignment = (name: string, facilityId: string | null, permissions: string[] = []) => ({facilityId, role:{name,permissions}});
 test("removing owner assignment removes owner bypass immediately", () => {
@@ -48,4 +48,14 @@ test("standalone POS delegates only to assigned stores and preserves existing ma
   assert.equal(currentRoleAccess([assignment("Organisation owner", null)], MERCHANDISE_POS_PERMISSION).allowed, true);
   assert.equal(canVisit("/pos/merchandise", { owner: false, permissions: scopedRolePermissions(operator) }), true);
   assert.equal(canVisit("/pos/merchandise", { owner: false, permissions: scopedRolePermissions(unscoped) }), false);
+});
+
+test("HikCentral photo sending requires an explicit store assignment", () => {
+  const photoReviewer = assignment("Facility manager", "midpoint", [HIKCENTRAL_PHOTO_SEND_PERMISSION, "access.manage"]);
+  const unrelated = assignment("Facility manager", "other", ["access.manage", "access.*"]);
+  const unscoped = assignment("Custom access", null, [HIKCENTRAL_PHOTO_SEND_PERMISSION]);
+  const roles = [photoReviewer, unrelated, unscoped];
+  assert.deepEqual(currentRoleAccess(roles, HIKCENTRAL_PHOTO_SEND_PERMISSION).allowedFacilityIds, ["midpoint"]);
+  assert.equal(currentRoleAccess(roles, HIKCENTRAL_PHOTO_SEND_PERMISSION, "other").allowed, false);
+  assert.equal(currentRoleAccess(roles, "integrations.manage").allowed, false);
 });
