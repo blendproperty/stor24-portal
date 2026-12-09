@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Camera, Download, ReceiptText } from "lucide-react";
 import { z } from "zod";
 import { formatSouthAfricaDate } from "@/lib/south-africa-time";
 
@@ -65,48 +65,65 @@ export function CustomerSavedDocuments({ customerId, customerEmail }: { customer
     }
   }
 
-  return <section aria-label="Saved tenancy documents">
-    <h3>Saved tenancy documents</h3>
-    {notice && <p role="status">{notice}</p>}
-    {customerEmail && options?.moveInInvoices.map(invoice => {
-      const total = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100;
-      const tax = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.tax) * 100), 0) / 100;
-      return <div className="form-section" key={invoice.accountId}>
-        <p>{invoice.facility} · {invoice.account} · Move-in charge {zar.format(total)} · Included VAT {zar.format(tax)} · Balance {zar.format(Number(invoice.balance))}</p>
-        <button type="button" className="button button-secondary" disabled={sending} onClick={() => {
-          if (!window.confirm("Email the invoice for " + zar.format(total) + " on account " + invoice.account + " to " + customerEmail + "?")) return;
-          void send("/api/v1/accounts/" + encodeURIComponent(invoice.accountId) + "/documents",
-            { documentType: "INVOICE", recipientEmail: customerEmail, ledgerEntryIds: invoice.lines.map(line => line.id) }, "Invoice emailed and saved under Documents.");
-        }}>Email move-in invoice</button>
-      </div>;
-    })}
-    {customerEmail && options?.photoStores.map(store => <div className="form-section" key={store.id}>
-      <button type="button" className="button button-secondary" disabled={sending} onClick={() => {
-        if (!window.confirm("Email a private access photo link for " + store.name + " to " + customerEmail + "? A new link replaces the previous one.")) return;
-        void send("/api/v1/access/hikcentral-face", { action: "email-photo", customerId, facilityId: store.id, version: store.version, recipientEmail: customerEmail },
-          "Access photo link emailed. It expires after 24 hours or one upload.");
-      }}>Email photo link · {store.name}</button>
-    </div>)}
-    {error ? <div role="alert"><p>{error}</p><button type="button" className="button button-secondary"
-      onClick={() => { setError(""); setDocuments(null); setAttempt(value => value + 1); }}>Retry</button></div>
-      : documents === null ? <p role="status">Loading saved documents…</p>
-      : documents.length === 0 ? <p className="empty-cell">No saved tenancy documents available.</p>
-      : <div className="table-wrap"><table className="data-table">
-        <thead><tr><th>Document</th><th>Store and account</th><th>Date</th><th>Status</th><th>Download</th></tr></thead>
-        <tbody>{documents.map(document => {
-          const href = document.type === "LEASE_AGREEMENT"
-            ? `/api/v1/documents/${encodeURIComponent(document.id)}/signed`
-            : `${url}?download=${encodeURIComponent(document.id)}`;
-          return <tr key={document.id}>
-            <td>{labels[document.type]}{document.reference && <div>{document.reference}</div>}</td>
-            <td>{document.facility}<div>{document.account}</div></td>
-            <td>{formatSouthAfricaDate(document.date)}</td>
-            <td>{document.status.replaceAll("_", " ").toLowerCase()}</td>
-            <td><a className="button button-secondary" href={href} aria-label={`Download ${labels[document.type].toLowerCase()} (${document.format})`}>
-              <Download size={14} aria-hidden="true" />{document.format}
-            </a></td>
-          </tr>;
-        })}</tbody>
-      </table></div>}
-  </section>;
+  return <>
+    {customerEmail && options && (options.moveInInvoices.length > 0 || options.photoStores.length > 0) && <section className="tenant-document-actions" aria-label="Email to tenant">
+      <h3>Email to tenant</h3>
+      <p className="tenant-document-recipient">{customerEmail}</p>
+      <div className="tenant-document-action-grid">
+        {options.moveInInvoices.map(invoice => {
+          const total = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100;
+          const tax = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.tax) * 100), 0) / 100;
+          return <div className="tenant-document-action" key={invoice.accountId}>
+            <h4><ReceiptText size={20} aria-hidden="true" />Move-in invoice</h4>
+            <p>{invoice.facility} · {invoice.account}</p>
+            <dl>
+              <div><dt>Move-in charge</dt><dd>{zar.format(total)}</dd></div>
+              <div><dt>Included VAT</dt><dd>{zar.format(tax)}</dd></div>
+              <div><dt>Account balance</dt><dd>{zar.format(Number(invoice.balance))}</dd></div>
+            </dl>
+            <button type="button" className="button tenant-document-send" aria-label={`Email move-in invoice for ${invoice.facility}, account ${invoice.account}`} disabled={sending} onClick={() => {
+              if (!window.confirm("Email the invoice for " + zar.format(total) + " on account " + invoice.account + " to " + customerEmail + "?")) return;
+              void send("/api/v1/accounts/" + encodeURIComponent(invoice.accountId) + "/documents",
+                { documentType: "INVOICE", recipientEmail: customerEmail, ledgerEntryIds: invoice.lines.map(line => line.id) }, "Invoice emailed and saved under Documents.");
+            }}>Email move-in invoice</button>
+          </div>;
+        })}
+        {options.photoStores.map(store => <div className="tenant-document-action" key={store.id}>
+          <h4><Camera size={20} aria-hidden="true" />Access photo</h4>
+          <p>{store.name}</p>
+          <p className="tenant-document-photo-expiry">Private upload link · Expires after 24 hours or one upload.</p>
+          <button type="button" className="button tenant-document-send" aria-label={`Email photo link for ${store.name}`} disabled={sending} onClick={() => {
+            if (!window.confirm("Email a private access photo link for " + store.name + " to " + customerEmail + "? A new link replaces the previous one.")) return;
+            void send("/api/v1/access/hikcentral-face", { action: "email-photo", customerId, facilityId: store.id, version: store.version, recipientEmail: customerEmail },
+              "Access photo link emailed. It expires after 24 hours or one upload.");
+          }}>Email photo link</button>
+        </div>)}
+      </div>
+    </section>}
+    <div className="tenant-document-status" role="status">{sending ? "Sending email…" : notice}</div>
+    <section className="tenant-saved-documents" aria-label="Saved tenancy documents">
+      <h3>Saved tenancy documents</h3>
+      {error ? <div role="alert"><p>{error}</p><button type="button" className="button button-secondary"
+        onClick={() => { setError(""); setDocuments(null); setAttempt(value => value + 1); }}>Retry</button></div>
+        : documents === null ? <p role="status">Loading saved documents…</p>
+        : documents.length === 0 ? <p className="empty-cell">No saved tenancy documents available.</p>
+        : <div className="table-wrap"><table className="data-table">
+          <thead><tr><th>Document</th><th>Store and account</th><th>Date</th><th>Status</th><th>Download</th></tr></thead>
+          <tbody>{documents.map(document => {
+            const href = document.type === "LEASE_AGREEMENT"
+              ? `/api/v1/documents/${encodeURIComponent(document.id)}/signed`
+              : `${url}?download=${encodeURIComponent(document.id)}`;
+            return <tr key={document.id}>
+              <td>{labels[document.type]}{document.reference && <div>{document.reference}</div>}</td>
+              <td>{document.facility}<div>{document.account}</div></td>
+              <td>{formatSouthAfricaDate(document.date)}</td>
+              <td>{document.status.replaceAll("_", " ").toLowerCase()}</td>
+              <td><a className="button button-secondary" href={href} aria-label={`Download ${labels[document.type].toLowerCase()} (${document.format})`}>
+                <Download size={14} aria-hidden="true" />{document.format}
+              </a></td>
+            </tr>;
+          })}</tbody>
+        </table></div>}
+    </section>
+  </>;
 }

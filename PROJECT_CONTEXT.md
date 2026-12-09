@@ -1,3 +1,12 @@
+## 2026-12-09 — Make tenant invoice and photo email actions easy to find
+
+- **Implementation.** The tenant Documents tab places eligible move-in invoices and access-photo requests in a dedicated Email to tenant section above saved downloads. Separate cards show the recipient, store, invoice amounts or link expiry, with high-contrast buttons that sit side by side when there is room and stack on narrow screens. Sending and delivery feedback are announced. The existing recipient confirmations, permissions and delivery endpoints still apply.
+- **Testing.** TypeScript, scoped ESLint, diff validation and all four existing customer document tests passed. Chromium exercised the tenant Documents tab at 1440, 390 and 320 px with synthetic data and the application styles, verifying visible 46 px buttons, responsive layout, no page overflow, the signed PDF link, confirmation dismissal, both email request payloads and the saved-invoice refresh.
+- **Commit and push.** Candidate and this record are on `codex/tenant-document-layout`, based on main `8268c92bd3cfc870a25c5864d58d0aa75dfe9f3c`.
+- **Merge.** Pending hosted checks and PR review.
+- **Deployment and configuration.** Pending deployment. The layout changes require no migration or configuration change.
+- **Live production verification.** Signed-in production layout verification remains open. Local email requests used browser mocks. Customer delivery, the photo upload and review, and existing Finance, provider and staff acceptance gates remain open.
+
 ## 2026-12-09 — Tenant document actions and cancellation of unused draft move-ins
 
 - **Implementation.** Staff with store-scoped permission can email a first move-in invoice from the posted charge lines in Tenants → Documents. The existing invoice delivery service saves the PDF and delivery record and prevents a repeat send for the same invoice lines. Staff can also request a private access photo link for eligible active tenants at configured stores. The saved address must match the confirmed recipient. Converted rentals with draft tenancies display Move-in draft and expose Review or cancel draft. Staff can cancel an unsigned draft before handover when it has no recorded payments, invoice or finance adjustments. With the account locked, any matching provisional move-in charges are reversed in place. For electronic signing, BlendSign must confirm closure of the matching unsigned envelope. Agreements, ledger history and audit events are retained.
