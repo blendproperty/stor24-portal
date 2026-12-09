@@ -7,7 +7,8 @@ import { decryptPhoto, encryptPhoto, normaliseFacialPhoto, parseFacialPhotoPolic
 import { loadHikCentralRuntimeConfiguration } from "@/lib/integrations/hikcentral-configuration";
 import { HikCentralAccessProvider } from "@/lib/integrations/hikcentral-provider";
 import { integrationEncryptionConfigured } from "@/lib/integrations/integration-secret-vault";
-import { emailProvider, stor24AccessPhotoEmail } from "@/lib/email";
+import { emailProvider } from "@/lib/email";
+import { stor24AccessPhotoEmail } from "@/lib/email-templates";
 import { dlpRecipientHash } from "@/lib/request-security";
 import { z } from "zod";
 import { requireLeasingCustomer } from "@/lib/leasing-customer-scope";

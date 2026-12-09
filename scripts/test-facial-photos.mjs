@@ -5,7 +5,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { require as requireTypeScript } from "tsx/cjs/api";
 
-const { stor24AccessPhotoEmail } = requireTypeScript("../src/lib/email.ts", import.meta.url);
+const { stor24AccessPhotoEmail } = requireTypeScript("../src/lib/email-templates.ts", import.meta.url);
 const emailToken = "s".repeat(43);
 const bundle = await build({ entryPoints:["tests/browser/facial-photos-fixture.jsx"], bundle:true, write:false, format:"esm", jsx:"automatic", loader:{".css":"empty"}, plugins:[{name:"image-fixture",setup(build){
   build.onResolve({filter:/^next\/image$/},()=>({path:"image",namespace:"photo-fixture"}));
