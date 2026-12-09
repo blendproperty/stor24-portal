@@ -1,3 +1,12 @@
+## 2026-12-09 — CSO walk-in counter workflow sheet
+
+- **Implementation.** Prepared a standalone, printable A4 counter guide for the CSO. It covers the portal and Counter tablet, customer signing and consent, tablet clearing, payment, identity and access approvals, and recording key handover. The personalised handout is delivered in the working chat.
+- **Testing.** Matched the six stages, button labels and permission boundaries to portal main `ee924b8b`. Rendered and visually inspected the final PDF, then verified its A4 page size, workflow text and three navigation links. The PDF SHA-256 is `47b60569680bc26d44fc6603acdc9c282ae2c62d2d881a9766736832582efcfa`.
+- **Commit and push.** This context update is tracked on `codex/cso-walk-in-workflow`.
+- **Merge.** Main integration is pending.
+- **Deployment and configuration.** Standalone training material. Application deployment and role configuration are outside this change.
+- **Live production verification.** Staff rehearsal and sign-off are pending, including the CSO's named store assignment, physical tablet and camera, manager and finance handoffs, and a genuine walk-in through provider and key-handover checks. Existing UAT, provider, data, training and approval gates remain open.
+
 ## 2026-12-09 — Record earlier paper key handovers and email a separate photo request
 
 - **Implementation.** Store-scoped move-in staff can choose **Keys were already handed over** for a signed, paid paper lease after the unit, date, booking and applicable identity checks pass. Staff enter and attest to the actual handover date from the records. One transaction marks the tenancy and occupancy Active, the unit Occupied, and records the actual date alongside the current audit timestamp. It does not assert an in-person ID check, post a receipt or call HikCentral. Facial access remains pending. The later HikCentral grant requires an approved and accepted photo for this handover, while normal live handovers retain the existing photo prerequisite. Facial access provides the separate customer email action. The email explains why the photo is needed, camera and consent steps, staff review, the 24-hour single-use deadline, and the store fallback. The saved email of a named representative of an actively tenanted company is supported at that store.
