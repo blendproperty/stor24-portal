@@ -93,9 +93,10 @@ async function remotePhotoEmail(database: Database, scope: RequestScope, custome
   return email.data;
 }
 
-export async function emailHikCentralFaceHandoff(scope: RequestScope, input: { facilityId: string; customerId: string; version: number }) {
+export async function emailHikCentralFaceHandoff(scope: RequestScope, input: { facilityId: string; customerId: string; version: number; recipientEmail?: string }) {
   await requireFacility(scope, input.facilityId);
   const email = await remotePhotoEmail(db, scope, input.customerId, input.facilityId);
+  if (input.recipientEmail && input.recipientEmail.trim().toLowerCase() !== email) throw Error("REMOTE_PHOTO_EMAIL_CHANGED");
   const { token, expiresAt } = await issueHikCentralFaceHandoff(scope, input, undefined, dlpRecipientHash(email));
   const url = new URL("/access/capture/email", process.env.APP_URL || "https://portal.stor24.co.za");
   url.hash = token;

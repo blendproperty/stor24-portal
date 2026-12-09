@@ -55,6 +55,22 @@ export default async function MoveInPage({ searchParams }: { searchParams: Promi
       </div>
     );
   }
+  const unsignedDraft = linkedReservation && data.tenancies.find(tenancy =>
+    tenancy.id === linkedReservation.convertedTenancyId && tenancy.status === "DRAFT" &&
+    !tenancy.documents.some(document => document.signedAt !== null),
+  );
+  if (linkedReservation && unsignedDraft) {
+    const draft = unsignedDraft.documents[0];
+    return <div className="page-stack">
+      <PageHeader eyebrow="Operations centre" title="Draft move-in"
+        description="This reservation is linked to a draft tenancy. Key handover is still pending." />
+      <section className="panel panel-spacious">
+        <h2>{linkedReservation.facility.name} · Unit {linkedReservation.unit.number}</h2>
+        {draft && <a className="button button-secondary" href={"/operations/lease-signing?document=" + encodeURIComponent(draft.id)}>Review agreement</a>}
+      </section>
+      {canCancel(linkedReservation.facilityId) && <CancelBeforeHandoverForm reservationId={linkedReservation.id} />}
+    </div>;
+  }
   const reservations = await Promise.all(data.reservations.filter(reservation => reservation.status === "ACTIVE" || (reservation.id === initialReservationId && reservation.status === "CONVERTED")).map(async reservation => ({
     progress: reservation.publicLease?.status === "SIGNED" ? await getMoveInProgress(scope, reservation.id) : undefined,
     canReviewPhoto: auth.role === "Organisation owner" || auth.user.roleAssignments.some(a => (!a.facilityId || a.facilityId === reservation.facilityId) && hasPermission(a.role.permissions, "access.view")),

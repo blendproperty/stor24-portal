@@ -280,6 +280,7 @@ export const sendBillingDocumentSchema = z.discriminatedUnion("documentType", [
   z.object({
     documentType: z.literal("INVOICE"),
     ledgerEntryIds: z.array(id).min(1).max(200),
+    recipientEmail: z.email().max(254).optional(),
   }),
   z.object({
     documentType: z.literal("STATEMENT"),

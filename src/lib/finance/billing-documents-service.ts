@@ -134,7 +134,7 @@ async function claimBillingDocument(input: { organisationId: string; tenancyId: 
 
 type SendResult =
   | { ok: true; documentId: string; communicationLogId: string }
-  | { ok: false; code: "ACCOUNT_NOT_FOUND" | "NO_LEDGER_ENTRIES" | "INVALID_INVOICE_ENTRIES" | "INVALID_STATEMENT_PERIOD" | "NO_CUSTOMER_EMAIL" | "INVOICE_BANKING_REVIEW" | "EMAIL_FAILED" | "DOCUMENT_DELIVERY_REVIEW_REQUIRED" | "TEST_PAYMENT_RECONCILIATION_REQUIRED"; message?: string };
+  | { ok: false; code: "ACCOUNT_NOT_FOUND" | "NO_LEDGER_ENTRIES" | "INVALID_INVOICE_ENTRIES" | "INVALID_STATEMENT_PERIOD" | "NO_CUSTOMER_EMAIL" | "CUSTOMER_EMAIL_CHANGED" | "INVOICE_BANKING_REVIEW" | "EMAIL_FAILED" | "DOCUMENT_DELIVERY_REVIEW_REQUIRED" | "TEST_PAYMENT_RECONCILIATION_REQUIRED"; message?: string };
 
 function isUniqueConflict(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
@@ -151,12 +151,15 @@ async function existingDelivery(document: { id: string; idempotencyKey: string |
   return { ok: false, code: "DOCUMENT_DELIVERY_REVIEW_REQUIRED" };
 }
 
-export async function sendInvoiceEmail(input: { accountId: string; organisationId: string; ledgerEntryIds: string[]; actorId: string; payNowUrl?: string }): Promise<SendResult> {
+export async function sendInvoiceEmail(input: { accountId: string; organisationId: string; ledgerEntryIds: string[]; actorId: string; recipientEmail?: string; payNowUrl?: string }): Promise<SendResult> {
   const context = await getAccountBillingContext(input.accountId, input.organisationId);
   if (!context) return { ok: false, code: "ACCOUNT_NOT_FOUND" };
   if (!context.customer.email) return { ok: false, code: "NO_CUSTOMER_EMAIL" };
 
   const entries = await db.ledgerEntry.findMany({ where: { id: { in: input.ledgerEntryIds }, accountId: context.account.id }, orderBy: { effectiveAt: "asc" } });
+  if (input.recipientEmail && input.recipientEmail.trim().toLowerCase() !== context.customer.email.trim().toLowerCase()) {
+    return { ok: false, code: "CUSTOMER_EMAIL_CHANGED" };
+  }
   if (!entries.length) return { ok: false, code: "NO_LEDGER_ENTRIES" };
   // An invoice describes charges, not payments/credits or a silently reduced selection.
   // Reject duplicate IDs too: they must not produce an alternative idempotency key

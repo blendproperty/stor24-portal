@@ -13,13 +13,26 @@ const customer={id:'syn-2',type:'INDIVIDUAL',firstName:'Synthetic',lastName:'Cus
 try {for(const width of [1440,390,320]) {
  const page=await browser.newPage({viewport:{width,height:1000}});const errors=[];let mode='network',reads=0,writes=0;page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/v1/customers/*/history**',route=>route.fulfill({json:{data:{entries:[],nextCursor:null,facilities:[],writableFacilities:[],visibility:{communications:true,collections:true},legacyNotes:null}}}));
- let documentsUnavailable = true;
+ let documentsUnavailable = true, invoiceSent = false;
+ const sends = [];
+ await page.route("**/api/v1/accounts/syn-account/documents", route => {
+   sends.push(route.request().postDataJSON());
+   invoiceSent = true;
+   return route.fulfill({status: 201, json: {data: {ok: true, documentId: "saved-invoice"}}});
+ });
+ await page.route("**/api/v1/access/hikcentral-face", route => {
+   sends.push(route.request().postDataJSON());
+   return route.fulfill({json: {data: {expiresAt: "2026-12-10T12:00:00Z"}}});
+ });
  await page.route('**/api/v1/customers/syn-2/documents', route => {
   if (documentsUnavailable) return route.fulfill({ status: 500 });
   const common = { date: '2026-12-08T13:20:00.000Z', facility: 'Midpoint', account: 'SYN-ACCOUNT', format: 'PDF' };
-  return route.fulfill({ json: { data: [
+  return route.fulfill({ json: {
+   moveInInvoices: invoiceSent ? [] : [{ accountId: "syn-account", account: "SYN-ACCOUNT", facility: "Midpoint", balance: "0.00", lines: [{ id: "move-in-charge", amount: "4500.00", tax: "586.96" }] }],
+   photoStores: [{ id: "store-a", name: "Midpoint", version: 0 }],
+   data: [
    { ...common, id: 'signed-paper', type: 'LEASE_AGREEMENT', reference: null, status: 'SIGNED' },
-   { ...common, id: 'saved-invoice', type: 'INVOICE', reference: 'INV-SYN', status: 'SENT' },
+   ...(invoiceSent ? [{ ...common, id: 'saved-invoice', type: 'INVOICE', reference: 'INV-SYN', status: 'SENT' }] : []),
    { ...common, id: 'saved-statement', type: 'STATEMENT', reference: 'STM-SYN', format: 'HTML', status: 'SENT' },
   ] } });
  });
@@ -52,6 +65,19 @@ try {for(const width of [1440,390,320]) {
  documentsUnavailable = false;
  await savedDocuments.getByRole('button', { name: 'Retry' }).click();
  await expect(savedDocuments.getByRole('link', { name: 'Download signed lease agreement (PDF)' })).toHaveAttribute('href', '/api/v1/documents/signed-paper/signed');
+ const emailInvoice = savedDocuments.getByRole("button", { name: "Email move-in invoice" });
+ page.once("dialog", dialog => dialog.dismiss());
+ await emailInvoice.click();
+ assert.equal(sends.length, 0);
+ page.once("dialog", dialog => dialog.accept());
+ await emailInvoice.click();
+ await expect(savedDocuments.getByRole("status")).toContainText("Invoice emailed and saved");
+ await expect(emailInvoice).toHaveCount(0);
+ assert.deepEqual(sends[0], { documentType: "INVOICE", recipientEmail: "test@example.invalid", ledgerEntryIds: ["move-in-charge"] });
+ page.once("dialog", dialog => dialog.accept());
+ await savedDocuments.getByRole("button", { name: "Email photo link · Midpoint" }).click();
+ await expect(savedDocuments.getByRole("status")).toContainText("Access photo link emailed");
+ assert.deepEqual(sends[1], { action: "email-photo", customerId: "syn-2", facilityId: "store-a", version: 0, recipientEmail: "test@example.invalid" });
  await expect(savedDocuments.getByRole('link', { name: 'Download invoice (PDF)' })).toHaveAttribute('href', '/api/v1/customers/syn-2/documents?download=saved-invoice');
  await expect(savedDocuments.getByRole('link', { name: 'Download statement (HTML)' })).toHaveAttribute('href', '/api/v1/customers/syn-2/documents?download=saved-statement');
  await expect(page.getByRole('heading', { name: 'Signed booking agreements' })).toBeVisible();

@@ -408,6 +408,8 @@ export function ReservationsWorkspace({initialCustomerId="",canReviewPrices=fals
                       </td>
                       <td>
                         {canReviewPrices?<Link href={`/reservations/prices?reference=${encodeURIComponent(item.id)}`} className="reservation-price-review"><Tags size={16} aria-hidden="true"/><span>Price review</span></Link>:null}
+                        {item.status === "CONVERTED" && <Link className="reservation-action reservation-action--move-in"
+                          href={"/operations/move-in?reservation=" + encodeURIComponent(item.id)}>Review move-in</Link>}
                         {item.status === "ACTIVE" ? (
                           <div className="reservation-actions">
                             <Link

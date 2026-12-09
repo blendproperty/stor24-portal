@@ -12,7 +12,7 @@ const source = ts.transpileModule(
 const hash = content => createHash("sha256").update(content).digest("hex");
 
 function fixture(permissions) {
-  const state = { audits: [], protections: [], document: null };
+  const state = { audits: [], protections: [], document: null, accounts: [], photoCustomer: null };
   const populated = {
     id: "paper", type: "LEASE_AGREEMENT", externalId: null, status: "SIGNED", createdAt: new Date("2026-12-08"),
     signedAt: new Date("2026-12-08"), pdf: { documentId: "paper" },
@@ -28,11 +28,15 @@ function fixture(permissions) {
         findMany: async query => { state.list = query; return [populated]; },
       },
       auditEvent: { create: async event => state.audits.push(event.data) },
+      tenancy: { findMany: async query => { state.invoiceOptions = query; return state.accounts; } },
+      customer: { findFirst: async query => { state.photoOptions = query; return state.photoCustomer; } },
     } },
     "@/lib/dlp-transfer-service": { protectDlpResponse: async (response, scope) => {
       state.protections.push(scope);
       return state.blocked ? new Response(null, { status: 403 }) : response;
     } },
+    "@/lib/hikcentral-face-capture": { remoteHikCentralPhotoPolicy: (_organisationId, facilityId) => facilityId === "store-a" },
+    "@/lib/facial-photo-control": { photoControlSnapshot: async () => ({ enabled: true }) },
     "@/lib/scope": {
       requirePermissionScope: async permission => {
         if (!(permission in permissions)) throw new Error("FORBIDDEN");
@@ -77,6 +81,26 @@ test("customer documents require staff operations access and enforce separate fa
   assert.deepEqual(allowed[0].tenancy.facility.id.in, ["store-b"]);
   assert.equal(state.list.select.content, undefined);
   assert.equal(state.list.select.pdf.select.bytes, undefined);
+});
+
+test("tenant send options scope invoices and photos and exclude a reversed move-in charge", async () => {
+  const { state, get } = fixture({
+    "operations.view": ["store-a"], "billing.view": ["store-a"], "billing.documents.send": ["store-a"], "access.manage": ["store-a"],
+  });
+  const money = value => ({ gt: n => value > n, toFixed: digits => value.toFixed(digits) });
+  state.accounts = [{ facility: { name: "Midpoint" }, account: { id: "a", accountNumber: "SYN-ACCOUNT", balance: money(0), ledgerEntries: [
+    { id: "paid-charge", type: "CHARGE", amount: money(4500), taxAmount: money(586.96) },
+    { id: "old-charge", type: "CHARGE", amount: money(100), taxAmount: money(0) },
+    { id: "correction", type: "CREDIT", reversalOfId: "old-charge" },
+  ] } }];
+  state.photoCustomer = { tenancies: [{ facility: { id: "store-a", name: "Midpoint" } }, { facility: { id: "store-b", name: "Other" } }] };
+  const { moveInInvoices, photoStores } = await (await get()).json();
+  assert.deepEqual(moveInInvoices[0].lines, [{ id: "paid-charge", amount: "4500.00", tax: "586.96" }]);
+  assert.deepEqual(photoStores, [{ id: "store-a", name: "Midpoint", version: 0 }]);
+  assert.equal(state.invoiceOptions.where.customerId, "customer-a");
+  assert.equal(state.invoiceOptions.where.documents.none.type, "INVOICE");
+  assert.deepEqual(state.photoOptions.where.select, undefined);
+  assert.deepEqual(state.photoOptions.select.tenancies.where.AND[0].facility.id.in, ["store-a"]);
 });
 
 test("financial download returns the original bytes after verification and protection", async () => {
