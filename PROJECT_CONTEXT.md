@@ -1,3 +1,12 @@
+## 2026-12-09 — Manual move-in instructions and photo email design review
+
+- **Implementation.** Prepared a staff checklist for the earlier-handover paper workflow, including signed PDF upload, recording the actual payment method once, activating the tenancy with the photo due, issuing the existing charge invoice and sending the separate photo request. Prepared a branded HTML redesign with the official STOR24 logo, upload button, camera and consent steps, the single-use 24-hour deadline and a next-visit alternative.
+- **Testing.** The preview used a demo button and no customer token. Delivered the HTML preview to Brett's Outlook mailbox at 07:29 SAST, verified the received copy, and checked the staff checklist against the released controls.
+- **Commit and push.** Documentation-only evidence on `codex/manual-move-in-workflow-review`.
+- **Merge.** The review is recorded separately from the production handover release.
+- **Deployment and configuration.** No application template, settings or sender change. The existing live photo email remains in use pending design review.
+- **Live production verification.** The inbox preview is confirmed. Real handovers and photo-request sends for the six remaining tenants remain with Katlego, along with customer acceptance and access follow-up.
+
 ## 2026-12-09 — Record earlier paper key handovers and email a separate photo request
 
 - **Implementation.** Store-scoped move-in staff can choose **Keys were already handed over** for a signed, paid paper lease after the unit, date, booking and applicable identity checks pass. Staff enter and attest to the actual handover date from the records. One transaction marks the tenancy and occupancy Active, the unit Occupied, and records the actual date alongside the current audit timestamp. It does not assert an in-person ID check, post a receipt or call HikCentral. Facial access remains pending. The later HikCentral grant requires an approved and accepted photo for this handover, while normal live handovers retain the existing photo prerequisite. Facial access provides the separate customer email action. The email explains why the photo is needed, camera and consent steps, staff review, the 24-hour single-use deadline, and the store fallback. The saved email of a named representative of an actively tenanted company is supported at that store.
