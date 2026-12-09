@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Camera, Download, ReceiptText } from "lucide-react";
+import { Camera, Download, ExternalLink, ReceiptText } from "lucide-react";
 import { z } from "zod";
 import { formatSouthAfricaDate } from "@/lib/south-africa-time";
 
@@ -11,16 +11,25 @@ const documentList = z.object({ data: z.array(z.object({
 })), moveInInvoices: z.array(z.object({
   accountId: z.string(), account: z.string(), facility: z.string(), balance: z.string(),
   lines: z.array(z.object({ id: z.string(), amount: z.string(), tax: z.string() })).min(1),
-})).default([]), photoStores: z.array(z.object({ id: z.string(), name: z.string(), version: z.number() })).default([]) });
+})).default([]), welcomeAccountId: z.string().nullable().default(null), photoStores: z.array(z.object({ id: z.string(), name: z.string(), version: z.number() })).default([]) });
 type Document = z.infer<typeof documentList>["data"][number];
 const labels = { LEASE_AGREEMENT: "Signed lease agreement", INVOICE: "Invoice", STATEMENT: "Statement" };
 
+const customerSignInUrl = "https://portal.stor24.co.za/my";
+const welcomeEmailSubject = "Your My STOR24 sign-in link";
+const welcomeEmailBody = `Hello,
+
+You can access your STOR24 account at ${customerSignInUrl}
+
+Enter the email address you gave us for your storage account and request a sign-in code. Once signed in, you can view your account and download available documents.
+
+STOR24`;
 const zar = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" });
 
 export function CustomerSavedDocuments({ customerId, customerEmail }: { customerId: string; customerEmail?: string | null }) {
   const url = `/api/v1/customers/${encodeURIComponent(customerId)}/documents`;
   const [documents, setDocuments] = useState<Document[] | null>(null);
-  const [options, setOptions] = useState<Pick<z.infer<typeof documentList>, "moveInInvoices" | "photoStores"> | null>(null);
+  const [options, setOptions] = useState<Pick<z.infer<typeof documentList>, "moveInInvoices" | "photoStores" | "welcomeAccountId"> | null>(null);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -65,11 +74,34 @@ export function CustomerSavedDocuments({ customerId, customerEmail }: { customer
     }
   }
 
+  const welcomeAccountId = options?.welcomeAccountId;
+
   return <>
-    {customerEmail && options && (options.moveInInvoices.length > 0 || options.photoStores.length > 0) && <section className="tenant-document-actions" aria-label="Email to tenant">
+    {customerEmail && options && <section className="tenant-document-actions" aria-label="Email to tenant">
       <h3>Email to tenant</h3>
       <p className="tenant-document-recipient">{customerEmail}</p>
       <div className="tenant-document-action-grid">
+        <div className="tenant-document-action">
+          <h4><ExternalLink size={20} aria-hidden="true" />My STOR24</h4>
+          <p>Customers sign in with their registered email and an emailed code.</p>
+          <p><a href={customerSignInUrl} target="_blank" rel="noreferrer">{customerSignInUrl}</a></p>
+          <button type="button" className="button button-secondary" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(customerSignInUrl);
+              setNotice("My STOR24 sign-in link copied.");
+            } catch {
+              setNotice("Copy the visible My STOR24 link to share it.");
+            }
+          }}>Copy sign-in link</button>
+          {welcomeAccountId ? <button type="button" className="button tenant-document-send" disabled={sending} onClick={() => {
+            if (!window.confirm("Email the My STOR24 welcome to " + customerEmail + "?")) return;
+            void send("/api/v1/accounts/" + encodeURIComponent(welcomeAccountId) + "/welcome", {},
+              "My STOR24 welcome email sent to the customer's verified email address.");
+          }}>Email My STOR24 welcome</button> : <a className="button tenant-document-send"
+            href={`mailto:${encodeURIComponent(customerEmail)}?subject=${encodeURIComponent(welcomeEmailSubject)}&body=${encodeURIComponent(welcomeEmailBody)}`}>
+            Compose sign-in email
+          </a>}
+        </div>
         {options.moveInInvoices.map(invoice => {
           const total = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100;
           const tax = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.tax) * 100), 0) / 100;

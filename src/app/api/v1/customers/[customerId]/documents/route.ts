@@ -76,7 +76,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
       billing ? optionalScope("billing.documents.send") : null,
       optionalScope("access.manage"),
     ]);
-    const [invoiceAccounts, photoCustomer, photoControl] = await Promise.all([
+    const [invoiceAccounts, photoCustomer, photoControl, welcomeTenancy] = await Promise.all([
       invoiceScope && billing ? db.tenancy.findMany({
         where: { ...tenancy, AND: [{ facility: facilityWhere(invoiceScope) }, { facility: facilityWhere(billing) }],
           status: { in: ["DRAFT", "ACTIVE", "NOTICE_GIVEN"] }, customer: { organisationId: scope.organisationId, email: { not: null } },
@@ -98,6 +98,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
             select: { facility: { select: { id: true, name: true } } } } },
       }) : null,
       photoScope ? photoControlSnapshot(scope.organisationId, scope.userId) : null,
+      invoiceScope ? db.tenancy.findFirst({
+        where: { ...tenancy, AND: [{ facility: facilityWhere(invoiceScope) }],
+          status: { in: ["ACTIVE", "NOTICE_GIVEN"] },
+          customer: { organisationId: scope.organisationId, email: { not: null }, emailVerifiedAt: { not: null } } },
+        select: { account: { select: { id: true } } },
+        orderBy: { id: "asc" },
+      }) : null,
     ]);
     const moveInInvoices = invoiceAccounts.flatMap(({ account, facility }) => {
       const charges = account.ledgerEntries.filter(entry => entry.type === "CHARGE" && entry.amount.gt(0) &&
@@ -115,7 +122,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
       .filter(({ facility }) => remoteHikCentralPhotoPolicy(scope.organisationId, facility.id))
       .map(({ facility }) => [facility.id, { ...facility, version: existingPhoto?.version ?? 0 }])).values()] : [];
 
-    return Response.json({ moveInInvoices, photoStores, data: documents.map(document => ({
+    return Response.json({ moveInInvoices, photoStores, welcomeAccountId: welcomeTenancy?.account?.id ?? null, data: documents.map(document => ({
       id: document.id,
       type: document.type,
       reference: document.type === "LEASE_AGREEMENT" ? null : document.externalId,

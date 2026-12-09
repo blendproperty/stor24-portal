@@ -1,3 +1,12 @@
+## 2026-12-09 — Add the My STOR24 link to the manual tenant handoff
+
+- **Implementation.** Tenant Documents puts My STOR24 in Email to tenant with the public sign-in link and a copy action. For an active or notice-given tenancy with a verified email and permitted account, the card reuses the existing welcome endpoint, confirmation and audit. Otherwise staff can open a prefilled sign-in email to the saved customer address and send it from their mail app. Jullie's A4 walk-in guide now tells staff to share the link once the paper tenancy is active and check the customer can see their signed lease and issued invoices.
+- **Testing.** TypeScript, scoped ESLint and diff validation passed. Seven document and welcome checks passed, covering permission and store scoping, recipient rules and cooldown. Synthetic Chromium at 1440, 390 and 320 px checked link copying, welcome confirmation dismissal and send, the first-time email draft and existing invoice and photo controls. The one-page PDF was rendered and visually checked with all four clickable links verified. PDF SHA-256: `85f48837555cc0064dcf257a43e3e71e1e9e92ecaaf8c3b60fa0850e0cf41c80`.
+- **Commit and push.** Portal candidate and this evidence are tracked on `codex/manual-mystor-handoff`. The personalised PDF is delivered in the working chat.
+- **Merge.** Draft review and hosted checks pending.
+- **Deployment and configuration.** Production deployment pending. The candidate introduces no migration or provider configuration changes.
+- **Live production verification.** The public My STOR24 landing page returned HTTP 200. Signed-in use of the candidate, inbox receipt, first-time sign-in with a real paper tenant, document visibility and physical-access follow-up remain unverified. Jullie's store login and Counter rehearsal, and existing payment, ID, provider and approval gates, remain open.
+
 ## 2026-12-09 — Make tenant invoice and photo email actions easy to find
 
 - **Implementation.** The tenant Documents tab places eligible move-in invoices and access-photo requests in a dedicated Email to tenant section above saved downloads. Separate cards show the recipient, store, invoice amounts or link expiry, with high-contrast buttons that sit side by side when there is room and stack on narrow screens. Sending and delivery feedback are announced. The existing recipient confirmations, permissions and delivery endpoints still apply.
