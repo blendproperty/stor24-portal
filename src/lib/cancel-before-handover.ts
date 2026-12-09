@@ -81,7 +81,7 @@ export async function cancelBeforeHandover(scope: RequestScope, reservationId: s
           !account.balance.equals(entries.reduce((total, entry) => total.add(entry.amount), new Prisma.Decimal(0))) ||
           await tx.payment.count({ where: { accountId } }) ||
           await tx.financialAdjustment.count({ where: { accountId } }) ||
-          await tx.document.count({ where: { tenancyId, type: "INVOICE" } })) throw new Error("CANCEL_HANDOVER_FINANCE");
+          await tx.document.count({ where: { tenancy: { accountId }, type: "INVOICE" } })) throw new Error("CANCEL_HANDOVER_FINANCE");
         provisionalCharges = entries;
       } else if (!account.balance.isZero() || await tx.payment.count({ where: { accountId, status: { in: ["PENDING", "SUCCEEDED", "PARTIALLY_REFUNDED"] } } }) ||
         await tx.financialAdjustment.count({ where: { accountId, status: { in: ["PENDING_APPROVAL", "APPROVED"] } } })) throw new Error("CANCEL_HANDOVER_FINANCE");
