@@ -13,13 +13,25 @@ const customer={id:'syn-2',type:'INDIVIDUAL',firstName:'Synthetic',lastName:'Cus
 try {for(const width of [1440,390,320]) {
  const page=await browser.newPage({viewport:{width,height:1000}});const errors=[];let mode='network',reads=0,writes=0;page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/v1/customers/*/history**',route=>route.fulfill({json:{data:{entries:[],nextCursor:null,facilities:[],writableFacilities:[],visibility:{communications:true,collections:true},legacyNotes:null}}}));
+ let documentsUnavailable = true;
+ await page.route('**/api/v1/customers/syn-2/documents', route => {
+  if (documentsUnavailable) return route.fulfill({ status: 500 });
+  const common = { date: '2026-12-08T13:20:00.000Z', facility: 'Midpoint', account: 'SYN-ACCOUNT', format: 'PDF' };
+  return route.fulfill({ json: { data: [
+   { ...common, id: 'signed-paper', type: 'LEASE_AGREEMENT', reference: null, status: 'SIGNED' },
+   { ...common, id: 'saved-invoice', type: 'INVOICE', reference: 'INV-SYN', status: 'SENT' },
+   { ...common, id: 'saved-statement', type: 'STATEMENT', reference: 'STM-SYN', format: 'HTML', status: 'SENT' },
+  ] } });
+ });
+ await page.route('**/api/v1/customers/syn-1/documents', route => route.fulfill({ json: { data: [] } }));
  await page.route('**/api/v1/leasing/customers',async route=>{
   if(route.request().method()!=='GET'){writes++;mode='500';const raw=route.request().postDataJSON();return route.fulfill({status:200,json:{data:{...(raw.data??raw),id:'syn-2'}}});} reads++;
   if(mode==='network')return route.abort();if(mode==='hold')return;
   if(['401','403','500'].includes(mode))return route.fulfill({status:Number(mode),json:{error:{message:'Fixture'}}});
   if(mode==='malformed')return route.fulfill({json:{data:{}}});
   if(mode==='nested')return route.fulfill({json:{data:[{...customer,tenancies:[{}]}]}});
-  return route.fulfill({json:{data:mode==='empty'?[]:[{...customer,id:'syn-1',firstName:'Another'},customer]}});
+  const activeTenancy = { id: "syn-tenancy", status: "ACTIVE", handedOver: true, startDate: "2026-12-08T00:00:00.000Z", endDate: null, facility: { name: "Midpoint" }, account: { accountNumber: "SYN-1", balance: "0.00" }, occupancies: [] };
+  return route.fulfill({json:{data:mode==='empty'?[]:[{...customer,id:'syn-1',firstName:'Another',tenancies:[activeTenancy]},customer]}});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}`);
  const reload=page.getByRole('button',{name:'Reload customer records',exact:true});
@@ -34,5 +46,21 @@ try {for(const width of [1440,390,320]) {
  mode='success';await reload.click();await expect(page.getByRole('heading',{name:'Synthetic Customer',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Edit details'}).click();await page.getByRole('button',{name:'Save customer',exact:true}).click();await expect(page.getByText('Customer details updated.')).toBeVisible();await expect(page.getByRole('alert')).toContainText('could not be loaded');assert.equal(writes,1);
  mode='success';await reload.click();await expect(page.getByRole('heading',{name:'Synthetic Customer',exact:true})).toBeVisible();assert.equal(writes,1);assert.ok(reads>8);assert.deepEqual(errors,[]);
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'output/customer-read-recovery/'+width+'.png'});await page.close();
+ await page.getByRole('button', { name: 'Documents', exact: true }).click();
+ const savedDocuments = page.getByRole('region', { name: 'Saved tenancy documents' });
+ await expect(savedDocuments.getByRole('alert')).toContainText('Saved documents could not be loaded.');
+ documentsUnavailable = false;
+ await savedDocuments.getByRole('button', { name: 'Retry' }).click();
+ await expect(savedDocuments.getByRole('link', { name: 'Download signed lease agreement (PDF)' })).toHaveAttribute('href', '/api/v1/documents/signed-paper/signed');
+ await expect(savedDocuments.getByRole('link', { name: 'Download invoice (PDF)' })).toHaveAttribute('href', '/api/v1/customers/syn-2/documents?download=saved-invoice');
+ await expect(savedDocuments.getByRole('link', { name: 'Download statement (HTML)' })).toHaveAttribute('href', '/api/v1/customers/syn-2/documents?download=saved-statement');
+ await expect(page.getByRole('heading', { name: 'Signed booking agreements' })).toBeVisible();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ const chooseCustomer = page.getByRole('button', { name: 'Choose customer', exact: true });
+ if (await chooseCustomer.isVisible()) await chooseCustomer.click();
+ await page.getByRole('button', { name: /Another Customer/ }).click();
+ await page.getByRole('button', { name: 'Documents', exact: true }).click();
+ await expect(savedDocuments.getByText('No saved tenancy documents available.')).toBeVisible();
+ await expect(savedDocuments.getByText('INV-SYN')).toHaveCount(0);
+ await page.screenshot({path:'output/customer-read-recovery/'+width+'.png'});await page.close();
 } console.log('PASS: customer read failures, malformed/nested, timeout, empty, deep link, denied data clearing, sign-in and GET-only saved-record recovery at1440/390/320px');}finally{await browser.close();await new Promise(r=>server.close(r));}

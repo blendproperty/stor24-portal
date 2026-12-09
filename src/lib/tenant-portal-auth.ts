@@ -27,6 +27,10 @@ export function tenantEmailHtml(title: string, body: string) {
 const tenantLoginEligibility: Prisma.CustomerWhereInput = { OR: [
   { emailVerifiedAt: { not: null }, OR: [{ accounts: { some: {} } }, { reservations: { some: { publicLease: { status: "SIGNED" } } } }] },
   { tenancies: { some: { documents: { some: { type: "LEASE_AGREEMENT", provider: "BLENDSIGN", status: "SIGNED", signedAt: { not: null }, externalId: { not: null } } } } } },
+  { tenancies: { some: {
+    status: { in: ["ACTIVE", "NOTICE_GIVEN"] },
+    documents: { some: { type: "LEASE_AGREEMENT", provider: "PAPER", status: "SIGNED", signedAt: { not: null }, sha256: { not: null }, pdf: { isNot: null } } },
+  } } },
 ] };
 
 export async function startTenantChallenge(organisationSlug: string, email: string, id = tenantToken()) {
