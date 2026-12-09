@@ -28,7 +28,10 @@ function fixture(permissions) {
         findMany: async query => { state.list = query; return [populated]; },
       },
       auditEvent: { create: async event => state.audits.push(event.data) },
-      tenancy: { findMany: async query => { state.invoiceOptions = query; return state.accounts; } },
+      tenancy: {
+        findMany: async query => { state.invoiceOptions = query; return state.accounts; },
+        findFirst: async query => { state.welcomeOptions = query; return state.welcomeTenancy ?? null; },
+      },
       customer: { findFirst: async query => { state.photoOptions = query; return state.photoCustomer; } },
     } },
     "@/lib/dlp-transfer-service": { protectDlpResponse: async (response, scope) => {
@@ -61,6 +64,7 @@ test("customer documents require staff operations access and enforce separate fa
   assert.equal(operationsOnly.state.list.where.OR.length, 1);
   assert.equal((await operationsOnly.get("?download=inv")).status, 404);
   assert.equal(operationsOnly.state.download, undefined);
+  assert.equal(operationsOnly.state.welcomeOptions, undefined);
 
   const { state, get } = fixture({ "operations.view": ["store-a", "store-b"], "billing.view": ["store-b"] });
   const res = await get();
@@ -94,7 +98,14 @@ test("tenant send options scope invoices and photos and exclude a reversed move-
     { id: "correction", type: "CREDIT", reversalOfId: "old-charge" },
   ] } }];
   state.photoCustomer = { tenancies: [{ facility: { id: "store-a", name: "Midpoint" } }, { facility: { id: "store-b", name: "Other" } }] };
-  const { moveInInvoices, photoStores } = await (await get()).json();
+  assert.equal((await (await get()).json()).welcomeAccountId, null);
+  state.welcomeTenancy = { account: { id: "a" } };
+  const { moveInInvoices, photoStores, welcomeAccountId } = await (await get()).json();
+  assert.equal(welcomeAccountId, "a");
+  assert.equal(state.welcomeOptions.where.customerId, "customer-a");
+  assert.equal(state.welcomeOptions.where.account.customerId, "customer-a");
+  assert.equal(state.welcomeOptions.where.customer.emailVerifiedAt.not, null);
+  assert.deepEqual(state.welcomeOptions.where.AND[0].facility.id.in, ["store-a"]);
   assert.deepEqual(moveInInvoices[0].lines, [{ id: "paid-charge", amount: "4500.00", tax: "586.96" }]);
   assert.deepEqual(photoStores, [{ id: "store-a", name: "Midpoint", version: 0 }]);
   assert.equal(state.invoiceOptions.where.customerId, "customer-a");

@@ -2,10 +2,19 @@
 
 - **Implementation.** The approved STOR24 email explains why the store requests a photo for facial entry, uses an orange Upload my access photo button, shows the three steps and highlights the private single-use 24-hour link. The HTML button and plain-text fallback carry the same existing tokenised upload URL. Existing staff and store permissions, recipient checks, privacy consent, expiry and review rules still apply.
 - **Testing.** TypeScript, scoped ESLint and diff validation passed. Both HikCentral face integration tests passed in disposable PostgreSQL 16 with a simulated email provider, including button and text URL parity, eligible recipients, consent, expiry and single-use capture. Chromium clicked the button from the generated email at 720, 390 and 320 px and reached the upload form with a synthetic handoff. The existing facial-access browser scenarios passed. The first hosted browser run exposed an import of the generated database client in the fixture. The email template now renders independently and the fixture passed locally after the correction.
-- **Commit and push.** Candidate on `codex/stor24-photo-email-design`, based on main `de521277dba18b981008b60dea2f024b5a21df43`.
+- **Commit and push.** Candidate on `codex/stor24-photo-email-design`, updated against main `af7b2382073795ddfc4b4cc23767cd8d5e9ea110`.
 - **Merge.** Pending hosted PR checks.
 - **Deployment and configuration.** Pending deployment. The template requires no migration or provider configuration change.
 - **Live production verification.** Pending production upload-route verification. Customer inbox delivery, genuine photo submission, staff approval, provider/device access and other standing acceptance gates remain open.
+
+## 2026-12-09 — Add the My STOR24 link to the manual tenant handoff
+
+- **Implementation.** Tenant Documents puts My STOR24 in Email to tenant with the public sign-in link and a copy action. For an active or notice-given tenancy with a verified email and permitted account, the card reuses the existing welcome endpoint, confirmation and audit. Otherwise staff can open a prefilled sign-in email to the saved customer address and send it from their mail app. Jullie's A4 walk-in guide now tells staff to share the link once the paper tenancy is active and check the customer can see their signed lease and issued invoices.
+- **Testing.** TypeScript, scoped ESLint and diff validation passed. Seven document and welcome checks passed, covering permission and store scoping, recipient rules and cooldown. Synthetic Chromium at 1440, 390 and 320 px checked link copying, welcome confirmation dismissal and send, the first-time email draft and existing invoice and photo controls. The one-page PDF was rendered and visually checked with all four clickable links verified. PDF SHA-256: `85f48837555cc0064dcf257a43e3e71e1e9e92ecaaf8c3b60fa0850e0cf41c80`.
+- **Commit and push.** Portal candidate and this evidence are tracked on `codex/manual-mystor-handoff`. The personalised PDF is delivered in the working chat.
+- **Merge.** Draft review and hosted checks pending.
+- **Deployment and configuration.** Production deployment pending. The candidate introduces no migration or provider configuration changes.
+- **Live production verification.** The public My STOR24 landing page returned HTTP 200. Signed-in use of the candidate, inbox receipt, first-time sign-in with a real paper tenant, document visibility and physical-access follow-up remain unverified. Jullie's store login and Counter rehearsal, and existing payment, ID, provider and approval gates, remain open.
 
 ## 2026-12-09 — Make tenant invoice and photo email actions easy to find
 

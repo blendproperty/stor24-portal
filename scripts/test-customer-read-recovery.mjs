@@ -13,8 +13,14 @@ const customer={id:'syn-2',type:'INDIVIDUAL',firstName:'Synthetic',lastName:'Cus
 try {for(const width of [1440,390,320]) {
  const page=await browser.newPage({viewport:{width,height:1000}});const errors=[];let mode='network',reads=0,writes=0;page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/v1/customers/*/history**',route=>route.fulfill({json:{data:{entries:[],nextCursor:null,facilities:[],writableFacilities:[],visibility:{communications:true,collections:true},legacyNotes:null}}}));
- let documentsUnavailable = true, invoiceSent = false;
+ let documentsUnavailable = true, invoiceSent = false, welcomeSent = 0;
  const sends = [];
+ await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+ await page.route("**/api/v1/accounts/syn-account/welcome", route => {
+   assert.equal(route.request().method(), "POST");
+   welcomeSent++;
+   return route.fulfill({ json: { message: "Welcome sent." } });
+ });
  await page.route("**/api/v1/accounts/syn-account/documents", route => {
    sends.push(route.request().postDataJSON());
    invoiceSent = true;
@@ -29,6 +35,7 @@ try {for(const width of [1440,390,320]) {
   const common = { date: '2026-12-08T13:20:00.000Z', facility: 'Midpoint', account: 'SYN-ACCOUNT', format: 'PDF' };
   return route.fulfill({ json: {
    moveInInvoices: invoiceSent ? [] : [{ accountId: "syn-account", account: "SYN-ACCOUNT", facility: "Midpoint", balance: "0.00", lines: [{ id: "move-in-charge", amount: "4500.00", tax: "586.96" }] }],
+   welcomeAccountId: "syn-account",
    photoStores: [{ id: "store-a", name: "Midpoint", version: 0 }],
    data: [
    { ...common, id: 'signed-paper', type: 'LEASE_AGREEMENT', reference: null, status: 'SIGNED' },
@@ -66,6 +73,19 @@ try {for(const width of [1440,390,320]) {
  await savedDocuments.getByRole('button', { name: 'Retry' }).click();
  await expect(savedDocuments.getByRole('link', { name: 'Download signed lease agreement (PDF)' })).toHaveAttribute('href', '/api/v1/documents/signed-paper/signed');
  const emailActions = page.getByRole("region", { name: "Email to tenant" });
+ const signIn = "https://portal.stor24.co.za/my";
+ await expect(emailActions.getByRole("link", { name: signIn })).toHaveAttribute("href", signIn);
+ await emailActions.getByRole("button", { name: "Copy sign-in link" }).click();
+ await expect(page.locator(".tenant-document-status")).toHaveText("My STOR24 sign-in link copied.");
+ assert.equal(await page.evaluate(() => navigator.clipboard.readText()), signIn);
+ const welcome = emailActions.getByRole("button", { name: "Email My STOR24 welcome" });
+ page.once("dialog", dialog => dialog.dismiss());
+ await welcome.click();
+ assert.equal(welcomeSent, 0);
+ page.once("dialog", dialog => dialog.accept());
+ await welcome.click();
+ await expect(page.locator(".tenant-document-status")).toContainText("My STOR24 welcome email sent");
+ assert.equal(welcomeSent, 1);
  const emailInvoice = emailActions.getByRole("button", { name: "Email move-in invoice for Midpoint, account SYN-ACCOUNT", exact: true });
  const emailPhoto = emailActions.getByRole("button", { name: "Email photo link for Midpoint", exact: true });
  await expect(emailInvoice).toBeVisible();
@@ -98,7 +118,13 @@ try {for(const width of [1440,390,320]) {
  await page.getByRole('button', { name: /Another Customer/ }).click();
  await page.getByRole('button', { name: 'Documents', exact: true }).click();
  await expect(savedDocuments.getByText('No saved tenancy documents available.')).toBeVisible();
- await expect(emailActions).toHaveCount(0);
+ await expect(welcome).toHaveCount(0);
+ await expect(emailInvoice).toHaveCount(0);
+ await expect(emailPhoto).toHaveCount(0);
+ const compose = emailActions.getByRole("link", { name: "Compose sign-in email" });
+ const composeHref = decodeURIComponent(await compose.getAttribute("href"));
+ assert.ok(composeHref.startsWith("mailto:test@example.invalid?subject="));
+ assert.ok(composeHref.includes(signIn));
  await expect(savedDocuments.getByText('INV-SYN')).toHaveCount(0);
  await page.screenshot({path:'output/customer-read-recovery/'+width+'.png'});await page.close();
 } console.log('PASS: customer read failures, malformed/nested, timeout, empty, deep link, denied data clearing, sign-in and GET-only saved-record recovery at1440/390/320px');}finally{await browser.close();await new Promise(r=>server.close(r));}
