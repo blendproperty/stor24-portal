@@ -23,7 +23,8 @@ function Fixture() {
       facilities={[{ id: "fixture-store", name: "Training store" }]}
       units={params.has("inventory") ? Array.from({length:530}, (_,i) => ({id:`unit-${i+1}`,facilityId:"fixture-store",number:String(i+1),floor:i<200?"Ground":"First floor",zone:"",status:"AVAILABLE",monthlyRate:1200,typeName:"B2",width:2,length:3,area:6,features:[]})) : [{ id: "fixture-unit", facilityId: "fixture-store", number: "T01", floor: "Ground", zone: "A", status: "RESERVED", monthlyRate: 1200, typeName: "Training unit", width: 3, length: 3, area: 9, features: [] }]}
       customers={[{ id: "fixture-customer", name: "Example Customer", email: "fixture@example.invalid" }]}
-      reservations={[{ id: "fixture-reservation", facilityId: "fixture-store", customerId: "fixture-customer", unitId: "fixture-unit", label: "T01 · Example Customer", paymentMethod: "CARD", intendedMoveIn: "2026-09-30", quotedRate: 1200, readiness: params.has("unsigned") ? null : readiness, canRecordPayment: true }]}
+      signedHandoverLinks={params.has("paper") ? { "fixture-unit": "/operations/move-in?reservation=paper-handover" } : undefined}
+      reservations={params.has("paper") ? [] : [{ id: "fixture-reservation", facilityId: "fixture-store", customerId: "fixture-customer", unitId: "fixture-unit", label: "T01 · Example Customer", paymentMethod: "CARD", intendedMoveIn: "2026-09-30", quotedRate: 1200, readiness: params.has("unsigned") ? null : readiness, canRecordPayment: true }]}
     /> : <div className="page-stack">
       <header className="page-header"><div><p className="eyebrow">Operations centre · Isolated preview</p><h1>Stor24 operational overview</h1><p>Invented data for browser verification. No customer records are connected.</p></div></header>
       <PortfolioOverview access={{owner:true,permissions:["*"]}} occupiedUnits={128} totalUnits={200} occupancyPct={64} receivables={12400} overdueAccounts={3} activeLeads={8} newLeadsThisWeek={2}/>
