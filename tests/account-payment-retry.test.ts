@@ -10,7 +10,12 @@ async function fixture() {
   const account = { id: "account-1", accountNumber: "TEST", customer: { id: "customer", phone: "synthetic", firstName: "Test" }, tenancy: { facilityId: "facility" } };
   const db: Row = {
     account: { findFirst: async () => account, findUniqueOrThrow: async () => ({ ...account, balance }), update: async ({ data }: Row) => ({ balance: balance -= data.balance.decrement }) },
-    payment: { findUnique: async ({ where }: Row) => payments.find(p => p.idempotencyKey === where.idempotencyKey) ?? null, create: async ({ data }: Row) => { const p = { id: `payment-${payments.length}`, ...data }; payments.push(p); return p; } },
+    payment: {
+      findUnique: async ({ where }: Row) => payments.find(p => p.idempotencyKey === where.idempotencyKey) ?? null,
+      findFirst: async ({ where }: Row) => payments.find(p => p.accountId === where.accountId && p.providerRef === where.providerRef &&
+        p.status === where.status && p.idempotencyKey.startsWith(where.idempotencyKey.startsWith)) ?? null,
+      create: async ({ data }: Row) => { const p = { id: `payment-${payments.length}`, ...data }; payments.push(p); return p; },
+    },
     ledgerEntry: { create: async ({ data }: Row) => { const row = { id: `ledger-${ledger.length}`, ...data }; ledger.push(row); return row; } },
     auditEvent: { create: async ({ data }: Row) => { if (auditFailure) throw new Error("SYNTHETIC_AUDIT_FAILURE"); audits.push(data); return data; } },
     $queryRaw: async () => [{ id: account.id }],

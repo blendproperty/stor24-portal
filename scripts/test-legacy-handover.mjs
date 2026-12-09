@@ -4,7 +4,7 @@ import {createServer} from "node:http";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
-const bundle=await build({entryPoints:["tests/browser/legacy-handover-fixture.jsx"],bundle:true,write:false,format:"esm",jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"actions",setup(b){b.onResolve({filter:/^@\/app\/actions\/leasing$/},()=>({path:"actions",namespace:"test"}));b.onLoad({filter:/^actions$/,namespace:"test"},()=>({contents:"export async function confirmLegacyHandoverAction() { return {error:'Synthetic only'}; }",loader:"js"}));b.onResolve({filter:/^next\/image$/},()=>({path:"image",namespace:"test"}));b.onLoad({filter:/^image$/,namespace:"test"},()=>({contents:"import React from 'react'; export default function Image({unoptimized,...props}) { return React.createElement('img',props); }",loader:"js",resolveDir:process.cwd()}));}}]});
+const bundle=await build({entryPoints:["tests/browser/legacy-handover-fixture.jsx"],bundle:true,write:false,format:"esm",jsx:"automatic",loader:{".css":"empty"},plugins:[{name:"actions",setup(b){b.onResolve({filter:/^@\/app\/actions\/(leasing|reservation-payment)$/},()=>({path:"actions",namespace:"test"}));b.onLoad({filter:/^actions$/,namespace:"test"},()=>({contents:"export async function confirmLegacyHandoverAction() { return {error:'Synthetic only'}; } export const recordReservationPaymentAction = confirmLegacyHandoverAction;",loader:"js"}));b.onResolve({filter:/^next\/image$/},()=>({path:"image",namespace:"test"}));b.onLoad({filter:/^image$/,namespace:"test"},()=>({contents:"import React from 'react'; export default function Image({unoptimized,...props}) { return React.createElement('img',props); }",loader:"js",resolveDir:process.cwd()}));}}]});
 const css=readFileSync("src/styles/legacy-handover.css","utf8");
 const server=createServer((req,res)=>{if(req.url==="/fixture.js"){res.setHeader("content-type","text/javascript");return res.end(bundle.outputFiles[0].text);}if(req.url==="/legacy.css"){res.setHeader("content-type","text/css");return res.end(css);}res.setHeader("content-type","text/html");res.end('<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/legacy.css"></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>');});
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -30,5 +30,38 @@ try{
   await page.goto(base + "?staff-paper-completed");
   await expect(page.getByText("Photo due", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Facial access", exact: true })).toHaveAttribute("href", "/access#face-capture");
-  console.log("Legacy handover: staff-only controls, Counter QR, identity check and private review passed; no production writes.");
+  await page.goto(base + "?staff-receipt-read-only");
+  await expect(page.getByText(/ask staff with payment-recording permission/i)).toBeVisible();
+  await expect(page.getByText("Record a payment already received")).toHaveCount(0);
+  await page.goto(base + "?staff-receipt-missing");
+  await expect(page.getByText("Initial charge needs Finance review")).toBeVisible();
+  await expect(page.getByText("Record a payment already received")).toHaveCount(0);
+
+  const receipts = [];
+  await page.route("**/api/v1/accounts", async route => {
+    receipts.push(route.request().postDataJSON());
+    if (receipts.length === 1) return route.fulfill({ status: 409, json: { error: { message: "Synthetic retry" } } });
+    return route.fulfill({ status: 201, json: { data: {} } });
+  });
+  await page.goto(base + "?staff-receipt");
+  await expect(page.getByText("R 25.00 of R 100.00")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm move-in and key handover" })).toBeDisabled();
+  await page.getByText("Record a payment already received").click();
+  await page.getByLabel("Amount received (R)").fill("75");
+  await page.getByLabel("Bank, terminal or cash receipt reference").fill("EFT-TEST");
+  await page.getByLabel("Date received").fill("2026-01-02");
+  await page.getByRole("button", { name: "Record verified payment" }).click();
+  assert.equal(receipts.length, 0);
+  await page.getByLabel(/I have verified that these real funds/).check();
+  await page.getByRole("button", { name: "Record verified payment" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Synthetic retry");
+  const reloaded = page.waitForEvent("load");
+  await page.getByRole("button", { name: "Record verified payment" }).click();
+  await reloaded;
+  assert.equal(receipts.length, 2);
+  assert.deepEqual(receipts[0], receipts[1]);
+  assert.deepEqual(receipts[0], { accountId: "ci-account", moveInTenancyId: "ci-lease", amount: "75", method: "EFT",
+    reference: "EFT-TEST", receivedAt: "2026-01-02T00:00:00+02:00", realPaymentConfirmed: true, requestId: receipts[0].requestId });
+  assert.match(page.url(), /staff-receipt$/);
+  console.log("Legacy handover: staff permissions, verified receipt retry, Counter QR, identity and photo checks passed.");
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
