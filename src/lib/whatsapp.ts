@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
-import { normalizeTwilioRecipient, TwilioWhatsAppProvider } from "@/lib/integrations/twilio-provider";
+import { TwilioWhatsAppProvider } from "@/lib/integrations/twilio-provider";
 import { privacyHash } from "@/lib/request-security";
 import { decryptIntegrationSecret, encryptIntegrationSecret, integrationEncryptionConfigured } from "@/lib/integrations/integration-secret-vault";
 import { getWhatsAppAutomationState, whatsAppServerGateEnabled } from "@/lib/integrations/whatsapp-automation";
@@ -29,16 +29,6 @@ export function hasWhatsAppConsent(value: unknown): value is Consent {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const consent = value as Record<string, unknown>;
   return consent.whatsapp === true && !consent.optedOutAt;
-}
-
-export function tenantInvitationWhatsAppBlock(phone: string | null, consent: unknown) {
-  if (!phone || !normalizeTwilioRecipient(phone)) return "A valid saved mobile number is required.";
-  if (!hasWhatsAppConsent(consent)) return "This tenant has not opted in to WhatsApp.";
-  if (!process.env[WHATSAPP_TEMPLATE_ENV.TENANT_PORTAL_INVITATION] ||
-    !process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN || !process.env.TWILIO_WHATSAPP_FROM) {
-    return "The approved My STOR24 WhatsApp template or sender is not configured.";
-  }
-  return null;
 }
 
 function templateVariablesHash(variables: Record<string, string>) {

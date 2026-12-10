@@ -38,8 +38,10 @@ function fixture() {
       return "sent";
     } },
     "@/lib/tenant-welcome-source": { invitedTenancy: { status: { in: ["ACTIVE", "NOTICE_GIVEN"] } } },
-    "@/lib/whatsapp": {
+    "@/lib/tenant-invitation-whatsapp": {
       tenantInvitationWhatsAppBlock: () => state.blocked ? "No WhatsApp consent or approved template." : null,
+    },
+    "@/lib/whatsapp": {
       sendWhatsAppTemplate: async input => { state.calls.push(["whatsapp", input]); return { ok: true }; },
     },
   };

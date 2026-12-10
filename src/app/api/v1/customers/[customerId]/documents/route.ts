@@ -7,7 +7,7 @@ import { photoControlSnapshot } from "@/lib/facial-photo-control";
 import { protectDlpResponse } from "@/lib/dlp-transfer-service";
 import { facilityWhere, requirePermissionScope } from "@/lib/scope";
 import { invitedTenancy } from "@/lib/tenant-welcome-source";
-import { tenantInvitationWhatsAppBlock } from "@/lib/whatsapp";
+import { tenantInvitationWhatsAppBlock } from "@/lib/tenant-invitation-whatsapp";
 
 const privateHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 

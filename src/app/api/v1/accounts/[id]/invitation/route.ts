@@ -7,7 +7,8 @@ import { facilityWhere, requirePermissionScope } from "@/lib/scope";
 import { tenantPrivateHeaders } from "@/lib/tenant-portal-response";
 import { sendTenantWelcome } from "@/lib/tenant-welcome-email";
 import { invitedTenancy } from "@/lib/tenant-welcome-source";
-import { sendWhatsAppTemplate, tenantInvitationWhatsAppBlock } from "@/lib/whatsapp";
+import { tenantInvitationWhatsAppBlock } from "@/lib/tenant-invitation-whatsapp";
+import { sendWhatsAppTemplate } from "@/lib/whatsapp";
 
 const schema = z.object({
   customerId: z.string().min(1).max(80),

@@ -44,7 +44,7 @@ function fixture(permissions) {
       { customer: { emailVerifiedAt: { not: null } } },
       { documents: { some: { type: "LEASE_AGREEMENT", provider: "PAPER", status: "SIGNED" } } },
     ] } },
-    "@/lib/whatsapp": { tenantInvitationWhatsAppBlock: (_phone, consent) => consent?.whatsapp ? null : "Consent required" },
+    "@/lib/tenant-invitation-whatsapp": { tenantInvitationWhatsAppBlock: (_phone, consent) => consent?.whatsapp ? null : "Consent required" },
     "@/lib/scope": {
       requirePermissionScope: async permission => {
         if (!(permission in permissions)) throw new Error("FORBIDDEN");
