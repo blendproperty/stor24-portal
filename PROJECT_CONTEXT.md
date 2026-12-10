@@ -1,3 +1,12 @@
+## 2026-12-10 — Katlego’s STOR24-only HikCentral verification pilot
+
+- **Implementation.** Configuration-only HikCentral pilot for Katlego Makhubele. The custom role `STOR24 Person Verification` selects the STOR24 department, with sub-departments excluded, and the Person View permission. The pilot target is name and profile-picture verification in STOR24, with credential details, other departments, editing, imports, exports and device controls unavailable.
+- **Testing.** Admin-side readback confirmed the sole role on the pilot user and the saved work email for password recovery. The separate test browser rejected the portal certificate, so there was no pilot-user sign-in or negative permission test. The owner explicitly approved Katlego as the first tester.
+- **Commit and push.** This evidence is recorded on `codex/stor24-hikcentral-verification-pilot`. No application code changed.
+- **Merge.** Documentation review pending.
+- **Deployment and configuration.** No application deployment or schema change. The live HikCentral pilot account was activated after the owner's first-tester approval. Its initial password was not shared. The invitation instructs Katlego to set his password through HikCentral's email-code recovery.
+- **Live production verification.** HikCentral readback showed the pilot user Active with only the custom role. Outlook recorded the sign-in and checklist email as sent at 14:17 SAST on 10 December. Password-reset delivery, first sign-in, field visibility and all negative permission checks remain open. If the pilot reveals any additional information or controls, disable the account and review the role. Wider staff access remains gated on the pilot result. Existing provider, training, billing, data and approval gates remain open.
+
 ## 2026-12-10 — Complimentary staff use before handover
 
 - **Implementation.** Staff can request a R0 monthly rent exception from the signed booking's Move in screen. A different authorised reviewer at the same facility can approve or decline it. This first release covers active storage bookings with a verified EFT, an existing signed agreement, and no package or mandate. The decision is audited against the exact booking. Pending or stale approvals hold handover. Once approved, handover creates the occupancy at R0 without posting initial rent, reissuing the agreement, or changing the EFT or balance. Identity, photo, availability and key-handover checks still apply.
