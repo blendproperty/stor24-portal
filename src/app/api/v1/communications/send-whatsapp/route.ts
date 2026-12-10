@@ -14,6 +14,7 @@ export async function POST(request: Request) {
     const actor = await requirePermissionScope("operations.manage");
     const parsed = schema.safeParse(await request.json());
     if (!parsed.success) return Response.json({ error: "Check the WhatsApp message details." }, { status: 422 });
+    if (parsed.data.messageType === "TENANT_PORTAL_INVITATION") return Response.json({ error: "Send My STOR24 invitations from the tenant record." }, { status: 422 });
     await requireFacility(actor, parsed.data.facilityId);
     const customer = await requireLeasingCustomer(actor, parsed.data.customerId);
     if (!customer?.phone) return Response.json({ error: "Customer phone number not found." }, { status: 404 });

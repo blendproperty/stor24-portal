@@ -18,6 +18,11 @@ test("welcome uses approved branding and a non-authenticating portal link, escap
     assert.match(message.html, /Prepare for move-in/);
     assert.match(message.text, /agreement and payment are verified and photo collection is open/);
     assert.doesNotMatch(message.html, /token=|account=|Netcash|onerror="bad"/);
+    const invitation = tenantWelcomeMessage("Tenant", "stor24", "tenant@example.invalid", true);
+    assert.match(invitation.html, /background:#ff6b22/);
+    assert.match(invitation.text, /signed lease agreements, issued invoices and available payment receipts/);
+    assert.match(invitation.text, /six-digit code/);
+    assert.doesNotMatch(invitation.html, /Prepare for move-in|step=access-photo/);
   } finally { if (previous === undefined) delete process.env.APP_URL; else process.env.APP_URL = previous; }
 });
 

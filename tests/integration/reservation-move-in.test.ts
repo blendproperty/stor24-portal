@@ -13,6 +13,7 @@ import { recordReservationReceipt } from "../../src/lib/reservation-payment";
 import { settleVerifiedBookingPayment } from "../../src/lib/payments/booking-payment-settlement";
 import { testPaymentReviewAccounts } from "../../src/lib/payments/test-payment-review";
 import { encryptIntegrationSecret } from "../../src/lib/integrations/integration-secret-vault";
+import { userRemovalDependencies } from "../../src/lib/staff-user-removal";
 import { BLOCK24_FACE_DOORS, MIDPOINT_NON_TENANT_DOORS, STOR24_FACE_DOORS } from "../../src/lib/integrations/hikcentral-door-scope";
 
 test("isolated PostgreSQL signed reservation handover", async t => {
@@ -57,6 +58,12 @@ test("isolated PostgreSQL signed reservation handover", async t => {
       const originalLease = await db.publicReservationLease.findUniqueOrThrow({ where: { reservationId: f.reservation.id } });
       const request = { action: "request" as const, reason: "Approved employee storage at this unit" };
       await assert.rejects(saveStaffUseException({ ...f.scope, facilityIds: [] }, f.reservation.id, request), /STAFF_USE_UNAVAILABLE/);
+      const deletedUserId = randomUUID();
+      await db.$transaction(async tx => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(143, 2441)::text`;
+        await tx.deletedStaffIdentity.create({ data: { id: deletedUserId } });
+      });
+      await assert.rejects(saveStaffUseException({ ...f.scope, userId: deletedUserId }, f.reservation.id, request), /A deleted staff identity/);
       const results = await Promise.allSettled([
         saveStaffUseException(f.scope, f.reservation.id, request),
         saveStaffUseException(f.scope, f.reservation.id, request),
@@ -72,6 +79,7 @@ test("isolated PostgreSQL signed reservation handover", async t => {
       await assert.rejects(saveStaffUseException(reviewerScope, f.reservation.id, approve), /STAFF_USE_CHANGED/);
       await db.reservation.update({ where, data: { quotedRate: 100, initialRentSnapshot: newPublicInitialRent(100, date) } });
       await saveStaffUseException(reviewerScope, f.reservation.id, approve);
+      assert.ok((await userRemovalDependencies(db, reviewer.id)).includes("Reservation data"));
       await assert.rejects(saveStaffUseException(reviewerScope, f.reservation.id, approve), /STAFF_USE_CHANGED/);
       await unchanged(f);
       const { tenancyId } = await confirmReservationMoveIn(f.scope, f.reservation.id);

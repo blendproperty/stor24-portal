@@ -147,6 +147,8 @@ export async function saveStaffUseException(
       select: { facilityId: true },
     });
     if (!target) throw new Error("STAFF_USE_UNAVAILABLE");
+    // Take the staff-deletion fence before locking the reservation written by this request.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(143, 2441)::text`;
     await tx.$queryRaw`SELECT "id" FROM "Reservation" WHERE "id" = ${reservationId} FOR UPDATE`;
     await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "accountNumber" = ${`ST24-T-${reservationId}`} FOR UPDATE`;
     const state = await reservationReadiness(tx, scope, reservationId);
