@@ -3,6 +3,10 @@ import { chromium, expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { require as requireTypeScript } from "tsx/cjs/api";
+
+const { stor24AccessPhotoEmail } = requireTypeScript("../src/lib/email-templates.ts", import.meta.url);
+const emailToken = "s".repeat(43);
 const bundle = await build({ entryPoints:["tests/browser/facial-photos-fixture.jsx"], bundle:true, write:false, format:"esm", jsx:"automatic", loader:{".css":"empty"}, plugins:[{name:"image-fixture",setup(build){
   build.onResolve({filter:/^next\/image$/},()=>({path:"image",namespace:"photo-fixture"}));
   build.onLoad({filter:/^image$/,namespace:"photo-fixture"},()=>({contents:"import React from 'react'; export default function Image({unoptimized,...props}) { return React.createElement('img',props); }",loader:"js",resolveDir:process.cwd()}));
@@ -12,6 +16,15 @@ const server=createServer(async(req,res)=>{
   if (/^\/brand\/Satoshi-Handover-(400|500|700)\.woff2$/.test(req.url)) { res.setHeader("Content-Type","font/woff2"); return res.end(await readFile(`public${req.url}`)); }
   if(req.url==="/fixture.js"){res.setHeader("Content-Type","text/javascript");return res.end(bundle.outputFiles[0].text);}
   if(req.url==="/fixture.css"){res.setHeader("Content-Type","text/css");return res.end(css);}
+  if (req.url === "/brand/stor24-logo-official-email-20260909.png") {
+    res.setHeader("Content-Type", "image/png");
+    return res.end(await readFile("public/brand/stor24-logo-official-email-20260909.png"));
+  }
+  if (req.url === "/sample-photo-email") {
+    const url = new URL(`/access/capture/email#${emailToken}`, `http://127.0.0.1:${server.address().port}`);
+    res.setHeader("Content-Type", "text/html");
+    return res.end(stor24AccessPhotoEmail(url).html);
+  }
   res.setHeader("Content-Type","text/html");res.end('<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>');
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -22,6 +35,26 @@ const tenantWrites=[];
 try {
   const page=await browser.newPage();
   page.on("pageerror",error=>errors.push(error.message));
+  await page.route("**/api/access/capture", route => {
+    assert.equal(route.request().method(), "POST");
+    assert.equal(route.request().postData(), emailToken);
+    return route.fulfill({ json: { data: {
+      name: "Sample Tenant", policyHash: "fixture", retentionHours: 72,
+      notice: "You can review your photo before submitting.", consentLabel: "I consent to the use of my photo",
+    } } });
+  });
+  for (const width of [720, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(base + "/sample-photo-email");
+    const upload = page.getByRole("link", { name: "Upload my access photo", exact: true });
+    const bounds = await upload.boundingBox();
+    assert.ok(bounds && bounds.height >= 46 && bounds.x + bounds.width <= width);
+    await expect(upload).toHaveCSS("background-color", "rgb(255, 107, 34)");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await upload.click();
+    await expect(page.getByRole("heading", { name: "Photograph for Sample Tenant" })).toBeVisible();
+    await expect(page).toHaveURL(base + "/access/capture/email");
+  }
   await page.route("**/api/v1/access/photo-control",route=>route.fulfill({json:{data:{enabled:false,version:0,canToggle:true,storageReady:true,maintenanceReady:true,reviewStatus:"Interim  -  awaiting review"}}}));
   await page.goto(base);await expect(page.getByText("Photo collection disabled",{exact:true})).toBeVisible();
   await expect(page.getByText("Automatic activation from this photo queue is not connected to Hikvision yet. An approved photo does not grant gate access.",{exact:true})).toBeVisible();
@@ -123,5 +156,5 @@ try {
   await page.getByRole("button",{name:"Email photo link"}).click();
   await expect(page.getByText("Photo link sent to the customer’s saved email.",{exact:false})).toBeVisible();
   assert.deepEqual(emailRequests,[{action:"email-photo",customerId:"ci-prospect",facilityId:"ci-midpoint",version:0}]);
-  assert.deepEqual(errors,[]);console.log("Facial access: desktop/mobile, empty queue, scoped controls, private preview, stale review, policy hold and individual photo requests passed.");
+  assert.deepEqual(errors,[]);console.log("Facial access: orange email button opens the upload form at desktop and phone widths; queue, policy and photo requests passed.");
 } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}

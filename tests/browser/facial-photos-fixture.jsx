@@ -4,9 +4,10 @@ import { FacialPhotoQueue } from "../../src/components/facial-photo-queue";
 import { TenantFacePhoto } from "../../src/components/tenant-face-photo";
 import { HikCentralFaceCaptureWorkspace } from "../../src/components/hikcentral-face-capture-workspace";
 import { PhotoCollectionControl } from "../../src/components/photo-collection-control";
+import { EmailedAccessPhoto } from "../../src/components/emailed-access-photo";
 const params = new URLSearchParams(location.search);
 const photo = { id:"ci-photo", version:1, status:"WAITING_REVIEW", expiresAt:"2099-10-01T12:00:00Z", customerName:"Training Customer", facilityId:"ci-store", facilityName:"Midpoint · Training", unitNumber:"101" };
-createRoot(document.getElementById("root")).render(params.has("requests") ? <main className="face-page" style={{padding:20,maxWidth:1200,margin:"auto"}}>
+createRoot(document.getElementById("root")).render(location.pathname === "/access/capture/email" ? <EmailedAccessPhoto /> : params.has("requests") ? <main className="face-page" style={{padding:20,maxWidth:1200,margin:"auto"}}>
   <HikCentralFaceCaptureWorkspace
     people={[{ customerId:"ci-prospect", customerName:"Taylor Prospect", hasEmail:true, personId:null, linkStatus:null, photo:null },{ customerId:"ci-no-email", customerName:"Jordan Customer", hasEmail:false, personId:"S24EXAMPLE", linkStatus:"ACTIVE", photo:null }]}
     facilities={[{id:"ci-midpoint",name:"Midpoint",emailPhotoEnabled:params.has("policy")},{id:"ci-second",name:"Second store"}]}

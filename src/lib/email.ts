@@ -1,8 +1,9 @@
+import { escapeEmailHtml } from "@/lib/email-templates";
 import { HostingerEmailProvider } from "@/lib/hostinger-email";
 import { guardDlpTransfer, type DlpContext } from "@/lib/dlp-transfer-service";
 export type EmailMessage = { to: string; subject: string; text: string; html: string; pdfAttachment?: { filename: string; bytes: Uint8Array }; dlp?: DlpContext };
 export interface EmailProvider { send(message: EmailMessage): Promise<void> }
-export function escapeEmailHtml(value: string) { return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character]!); }
+export { escapeEmailHtml };
 
 export function stor24EmailVerificationHtml(code: string) {
   const safeCode = escapeEmailHtml(code);
