@@ -67,10 +67,11 @@ export async function reservationReadiness(database: Database, scope: RequestSco
   // Photo collection eligibility must not depend on approval of the photo being collected.
   const counterPhoto = !forPhoto && usesWalkInPhoto(reservation);
   const hikCentralPhoto = counterPhoto ? await walkInHandoverPhoto(database, scope.organisationId, reservation) : null;
+  let photoBlocker: string | undefined;
   if (counterPhoto) {
-    if (hikCentralPhoto?.status !== "PROVIDER_ACCEPTED") blockers.push("The access photo from this tablet visit must be reviewed and accepted by HikCentral before key handover.");
+    if (hikCentralPhoto?.status !== "PROVIDER_ACCEPTED") photoBlocker = "The access photo from this tablet visit must be reviewed and accepted by HikCentral before key handover.";
   } else if (!forPhoto && !(await approvedPhotoForHandover(await database.facialPhotoSubmission.findUnique({ where: { reservationId } }), scope.organisationId, database))) {
-    blockers.push("A current, staff-approved access photo is required before key handover.");
+    photoBlocker = "A current, staff-approved access photo is required before key handover.";
   }
   const handedOver = forPhoto && reservation.status === "CONVERTED" && reservation.convertedTenancyId &&
     ["ACTIVE", "NOTICE_GIVEN"].includes(reservation.convertedTenancy?.status ?? "") && reservation.convertedTenancy?.occupancies.some(occupancy => occupancy.unitId === reservation.unitId) &&
@@ -107,7 +108,9 @@ export async function reservationReadiness(database: Database, scope: RequestSco
       blockers.push("The complimentary staff-use exception needs review before key handover.");
     }
   }
-  return { reservation, account, receipts, hikCentralPhoto, staffUse, eligible, bookingHash, approvedStaffUse, view: {
+  const pastHandoverReady = !forPhoto && Boolean(approvedStaffUse) && blockers.length === 0;
+  if (photoBlocker) blockers.push(photoBlocker);
+  return { reservation, account, receipts, hikCentralPhoto, staffUse, eligible, bookingHash, approvedStaffUse, pastHandoverReady, view: {
     mandateStatus: reservation.publicLease?.paymentMethod === "DEBIT_ORDER" ? reservation.publicLease.mandate?.status ?? "NOT_STARTED" : null,
     signed, leaseId: reservation.publicLease?.id ?? null, signedAt: reservation.publicLease?.signedAt?.toISOString() ?? null,
     ...(pricing.needsReview ? { amountReviewRequired: true } : {}),
@@ -117,7 +120,7 @@ export async function reservationReadiness(database: Database, scope: RequestSco
   } };
 }
 
-export type ReservationMoveInReadiness = Awaited<ReturnType<typeof reservationReadiness>>["view"];
+export type ReservationMoveInReadiness = Awaited<ReturnType<typeof reservationReadiness>>["view"] & { pastHandoverReady?: boolean };
 
 export async function getReservationMoveInReadiness(scope: RequestScope, reservationId: string) {
   return (await reservationReadiness(db, scope, reservationId)).view;
@@ -126,7 +129,7 @@ export async function getReservationMoveInReadiness(scope: RequestScope, reserva
 export async function getStaffReservationMoveIn(scope: RequestScope, reservationId: string) {
   const state = await reservationReadiness(db, scope, reservationId);
   const exception = state.staffUse;
-  return { readiness: state.view, staffUse: {
+  return { readiness: { ...state.view, pastHandoverReady: state.pastHandoverReady }, staffUse: {
     eligible: state.eligible, id: exception?.id, status: exception?.status, reason: exception?.reason,
     needsReview: state.reservation.status === "ACTIVE" && exception?.status === "APPROVED" && !state.approvedStaffUse,
     quotedMonthlyRent: Number(state.reservation.quotedRate),
@@ -180,7 +183,10 @@ export async function saveStaffUseException(
 }
 
 /** Caller authorises move_in.create for this facility. Provider access is reconciled only after handover commits. */
-export async function confirmReservationMoveIn(scope: RequestScope, reservationId: string) {
+export async function confirmReservationMoveIn(scope: RequestScope, reservationId: string, handedOverOn?: string) {
+  if (handedOverOn !== undefined && (!z.iso.date().safeParse(handedOverOn).success || handedOverOn > southAfricaDateKey(new Date()))) {
+    throw new Error("MOVE_IN_HANDOVER_DATE");
+  }
   const completed = await db.$transaction(async tx => {
     const target = await tx.reservation.findFirst({ where: { id: reservationId, facility: facilityWhere(scope), customer: { organisationId: scope.organisationId } }, select: { unitId: true, facilityId: true } });
     if (!target) throw new Error("NOT_FOUND");
@@ -197,7 +203,8 @@ export async function confirmReservationMoveIn(scope: RequestScope, reservationI
     await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "accountNumber" = ${accountNumber} FOR UPDATE`;
     if (usesWalkInPhoto(existing)) await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${existing.customerId} FOR UPDATE`;
     const state = await reservationReadiness(tx, scope, reservationId);
-    if (!state.view.ready || !state.account || !state.reservation.intendedMoveIn) throw new Error("MOVE_IN_NOT_READY");
+    const ready = handedOverOn ? state.pastHandoverReady : state.view.ready;
+    if (!ready || !state.account || !state.reservation.intendedMoveIn) throw new Error("MOVE_IN_NOT_READY");
     const unit = await tx.unit.findUniqueOrThrow({ where: { id: target.unitId } });
     const occupied = await tx.occupancy.count({ where: { unitId: unit.id, status: { in: ["PENDING", "ACTIVE", "NOTICE_GIVEN", "TRANSFERRING"] } } });
     const otherReservation = await tx.reservation.count({ where: { unitId: unit.id, status: "ACTIVE", id: { not: reservationId } } });
@@ -220,8 +227,10 @@ export async function confirmReservationMoveIn(scope: RequestScope, reservationI
       if(goods>0)await tx.ledgerEntry.create({data:{accountId:state.account.id,type:"CHARGE",amount:goods,description:"Booking goods",effectiveAt:state.reservation.intendedMoveIn,externalRef:`BOOKING-GOODS-${reservationId}`,createdById:scope.userId}});
       await tx.account.update({where:{id:state.account.id},data:{balance:{increment:publicCheckoutTotal(state.reservation)}}});
     }
-    const occupancy = await tx.occupancy.findFirstOrThrow({ where: { tenancyId: tenancy.id, unitId: unit.id } });
-    if (!state.hikCentralPhoto) await requestPhotoActivation(tx, scope, reservationId, occupancy.id);
+    if (!handedOverOn && !state.hikCentralPhoto) {
+      const occupancy = await tx.occupancy.findFirstOrThrow({ where: { tenancyId: tenancy.id, unitId: unit.id } });
+      await requestPhotoActivation(tx, scope, reservationId, occupancy.id);
+    }
     const claimed = await tx.reservation.updateMany({ where: { id: reservationId, status: "ACTIVE", convertedTenancyId: null }, data: { status: "CONVERTED", convertedTenancyId: tenancy.id } });
     if (claimed.count !== 1) throw new Error("CONFLICT");
     await tx.unit.update({ where: { id: unit.id }, data: { status: "OCCUPIED" } });
@@ -233,10 +242,16 @@ export async function confirmReservationMoveIn(scope: RequestScope, reservationI
           action: "lead.stage_changed", entityType: "Lead", entityId: lead.id, before: { stage: lead.stage }, after: { stage: "WON", reservationId, tenancyId: tenancy.id } } });
       }
     }
-    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: existing.facilityId, actorId: scope.userId, action: "tenancy.key_handover_confirmed", entityType: "Tenancy", entityId: tenancy.id, after: { reservationId, accountId: state.account.id, leaseId: lease.id, paymentIds: state.receipts.map(payment => payment.id), requiredAmount: state.view.requiredAmount, paidAmount: state.view.paidAmount, accessState: "PENDING", ...(state.approvedStaffUse ? { staffUseExceptionId: state.approvedStaffUse.id, monthlyRent: 0 } : {}), ...(state.hikCentralPhoto ? { hikCentralPhotoId: state.hikCentralPhoto.id, hikCentralPhotoVersion: state.hikCentralPhoto.version } : {}) } } });
+    await tx.auditEvent.create({ data: { organisationId: scope.organisationId, facilityId: existing.facilityId, actorId: scope.userId, action: "tenancy.key_handover_confirmed", entityType: "Tenancy", entityId: tenancy.id, after: {
+      reservationId, accountId: state.account.id, leaseId: lease.id, paymentIds: state.receipts.map(payment => payment.id),
+      requiredAmount: state.view.requiredAmount, paidAmount: state.view.paidAmount, accessState: "PENDING",
+      ...(state.approvedStaffUse ? { staffUseExceptionId: state.approvedStaffUse.id, monthlyRent: 0 } : {}),
+      ...(handedOverOn ? { handedOverOn, identityCheckedInPerson: false, existingAccessConfirmed: true }
+        : state.hikCentralPhoto ? { hikCentralPhotoId: state.hikCentralPhoto.id, hikCentralPhotoVersion: state.hikCentralPhoto.version } : {}),
+    } } });
     return { tenancyId: tenancy.id, idempotent: false };
   });
-  if (!completed.idempotent) {
+  if (!completed.idempotent && !handedOverOn) {
     const tenancy = await db.tenancy.findUniqueOrThrow({ where: { id: completed.tenancyId }, select: { customerId: true, facilityId: true } });
     const photo = await db.hikCentralFaceCapture.findFirst({ where: { customerId: tenancy.customerId, status: "PROVIDER_ACCEPTED" } });
     const companyPhoto = await db.hikCentralFaceCapture.findFirst({ where: { customer: { accessCompanyId: tenancy.customerId }, status: "PROVIDER_ACCEPTED" } });

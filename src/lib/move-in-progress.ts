@@ -9,6 +9,7 @@ export type MoveInProgress = {
   photoStatus: string; photoReviewed: boolean; photoCollectionEnabled: boolean;
   counterPhoto?: boolean;
   handedOver: boolean; handedOverAt: string | null; publicReference: string | null;
+  handedOverOn?: string;
 };
 
 /** Metadata only, scoped to the same booking as the handover. Never returns private images. */
@@ -31,13 +32,15 @@ export async function getMoveInProgress(scope: RequestScope, reservationId: stri
   const photoStored = photoCurrent && await db.facialPhotoSubmission.count({ where: { reservationId, encryptedImage: { not: null } } }) > 0;
   const handover = booking.status === "CONVERTED" && booking.convertedTenancyId ? await db.auditEvent.findFirst({
     where: { organisationId: scope.organisationId, entityType: "Tenancy", entityId: booking.convertedTenancyId, action: "tenancy.key_handover_confirmed" },
-    select: { occurredAt: true }, orderBy: { occurredAt: "desc" },
+    select: { occurredAt: true, after: true }, orderBy: { occurredAt: "desc" },
   }) : null;
+  const handedOverOn = (handover?.after as { handedOverOn?: string } | null)?.handedOverOn;
   return {
     identityStatus: booking.identityDocument?.status ?? "NOT_UPLOADED", identityAccepted, identityRequired: Boolean(idPolicy),
     ...(counterPhoto ? { counterPhoto } : {}),
     photoStatus: counterPhoto ? hikCentralPhoto?.status ?? "NOT_CAPTURED" : photo ? photoCurrent ? photo.status : ["WITHDRAWN", "REJECTED"].includes(photo.status) ? photo.status : "EXPIRED" : "NOT_CAPTURED",
     photoReviewed: counterPhoto ? hikCentralPhoto?.status === "PROVIDER_ACCEPTED" : Boolean(photo?.reviewedAt && photo?.reviewedById) && photoStored && ["APPROVED", "PENDING_PROVIDER"].includes(photo!.status), photoCollectionEnabled: Boolean(photoPolicy?.enabled),
     handedOver: Boolean(handover), handedOverAt: handover?.occurredAt.toISOString() ?? null, publicReference: booking.publicReference,
+    ...(handedOverOn ? { handedOverOn } : {}),
   };
 }

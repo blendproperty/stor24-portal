@@ -45,7 +45,9 @@ async function checks(database:Database,scope:RequestScope,id:string) {
 export async function legacyHandoverReadiness(scope:RequestScope,id:string) {
   const state=await checks(db,scope,id);
   const trial=await primaryTrialPolicy(db,scope.organisationId,id), policy=trial??await resolvedPhotoPolicy(db,scope.organisationId);
-  const pastHandover = (state.handover?.after as { handedOverOn?: string } | null)?.handedOverOn ?? null;
+  const pastHandover = state.document?.provider === "PAPER"
+    ? (state.handover?.after as { handedOverOn?: string } | null)?.handedOverOn ?? null
+    : null;
   const capture = pastHandover && state.handover ? await db.hikCentralFaceCapture.findFirst({
     where: {
       organisationId: scope.organisationId, facilityId: state.tenancy.facilityId,
