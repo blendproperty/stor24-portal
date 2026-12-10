@@ -113,17 +113,16 @@ export function TenantPortal({ organisation, initialAccount, initialFrom, initia
   const hasSignedAgreement = unitAgreements.length > 0 || unitDocuments.some(item => item.type === "LEASE_AGREEMENT");
   const unitPayments = data?.payments.filter(item => item.accountId === effectiveAccountId) ?? [];
   const moveInDate = data?.onboarding?.find(item => selectedUnit?.reservations.some(reservation => reservation.id === item.reservationId))?.startDate;
-  return <main className={`tenant-portal${data ? " is-signed-in" : ""}`}>
+  return <main className={`tenant-portal mystor${data ? " is-signed-in" : ""}`}>
     <header className="tenant-header"><Image src="/brand/stor24-logo-official-email-20260909.svg" width={183} height={48} alt="STOR24" priority unoptimized /><span>MY STOR24</span>{data && <button onClick={() => void act(async () => { await request("/api/tenant/auth/logout", {}); setData(null); setStatement(null); setCodeSent(false); setUnitKey(""); setCode(""); })} disabled={busy}><LogOut size={16} /> Sign out</button>}</header>
     <div className="tenant-body">
       {checking ? <p role="status">Opening your secure space…</p> : !data ? <div className="tenant-entry">
         <section className="tenant-entry-story" aria-label="Welcome to My STOR24">
-          <div className="tenant-entry-copy"><span className="tenant-eyebrow">LIFE HAPPENS. WE’VE GOT ROOM.</span><h1>Your space.<br /><span>Less admin.</span><br />More living.</h1><p>Everything for your STOR24 account, neatly packed into one place.</p></div>
+          <div className="tenant-entry-copy"><h1>Your storage, <span>sorted.</span></h1><p>Manage your unit, check your balance and find your documents.</p></div>
           <Image className="tenant-entry-art" src="/brand/stor24-storage-unit-hero.png" width={1536} height={1024} alt="STOR24 storage unit with an orange door and neatly packed moving boxes" priority />
-          <div className="tenant-entry-caption"><span>SPACE FOR LIFE IN MOTION.</span><span>MY STOR24 ↗</span></div>
         </section>
         <section className="tenant-login tenant-card">
-        <span className="tenant-eyebrow">YOUR PERSONAL STOR24 SPACE</span><h2>{codeSent ? "Check your inbox." : prepareForMoveIn ? "Let’s get you move-in ready." : "Welcome back."}</h2><p>{codeSent ? "Pop in your six-digit code and you’re in." : prepareForMoveIn ? "Use the email from your booking to see your move-in steps and access photograph. Signing in does not activate entry." : "Let’s get you sorted. Sign in to find your statements, receipts and agreements."}</p>
+        <h2>{codeSent ? "Check your inbox." : prepareForMoveIn ? "Let’s get you move-in ready." : "Welcome back."}</h2><p>{codeSent ? "Pop in your six-digit code and you’re in." : prepareForMoveIn ? "Use the email from your booking to see your move-in steps and access photograph. Signing in does not activate entry." : "Enter the email address on your STOR24 account. We’ll send you a six-digit code."}</p>
         {!organisation ? <p role="alert">Please use the My STOR24 link supplied by your store. It identifies the organisation your account belongs to.</p> : <form onSubmit={event => { event.preventDefault(); void act(async () => {
           if (!codeSent) { const result = await request("/api/tenant/auth/start", { organisation, email }); setNotice(result.message); setCodeSent(true); }
           else { await request("/api/tenant/auth/verify", { code }); const result = await request("/api/tenant/accounts"); setData(result.data); setAccountId(preferredTenantAccount(result.data.accounts, initialAccount)); setCode(""); }
@@ -135,11 +134,10 @@ export function TenantPortal({ organisation, initialAccount, initialFrom, initia
           {codeSent && <button type="button" disabled={busy} onClick={() => { setCodeSent(false); setCode(""); setNotice(""); }}>Use another email / request a new code</button>}
         </form>}
         <p className="tenant-security"><ShieldCheck size={17} /> Your code expires in 10 minutes. Never share it.</p>
-        <div className="tenant-entry-benefits"><span><FileText size={18} /> Statements, without the paperwork.</span><span><Download size={18} /> Your documents, ready when you are.</span><span><ShieldCheck size={18} /> Your account. Your eyes only.</span></div>
       </section></div> : <>
-        <div className="tenant-overview-heading"><div className="tenant-welcome"><span className="tenant-eyebrow">Welcome to your space</span><h1>Your space. Sorted.</h1><p>Everything for your storage, in one place.</p></div>
-        {missingBooking && <p className="tenant-message" role="status">We couldn’t match this booking to your signed-in account. Choose the correct unit below, or sign in with the email used for your booking.</p>}
+        <div className="tenant-overview-heading"><div className="tenant-welcome"><h1>Your storage</h1><p>Manage your unit, statements and documents.</p></div>
         <section className="tenant-unit-picker"><label className="tenant-account-switch">My units<select value={selectedUnit?.key ?? "other"} onChange={event => { const key = event.target.value; setUnitKey(key); const unit = data.units.find(item => item.key === key); setAccountId(unit?.accountId ?? (key === "other" ? data.accounts.find(account => !data.units.some(item => item.accountId === account.id))?.id ?? data.accounts[0]?.id ?? "" : "")); clearStatement(); setNotice(""); setError(""); }} disabled={busy}>{(data.units ?? []).map(unit => <option key={unit.key} value={unit.key}>Unit {unit.number} · {unit.facilityName} · {unit.status.replaceAll("_", " ")}</option>)}<option value="other">Other account records</option></select></label></section></div>
+        {missingBooking && <p className="tenant-message" role="status">We couldn’t match this booking to your signed-in account. Choose the correct unit below, or sign in with the email used for your booking.</p>}
         {selectedAccount && <section className="tenant-account-summary" aria-label="Selected account">
           <div className="tenant-account-main"><span className="tenant-eyebrow">YOUR STOR24 SPACE</span><h2>{selectedUnit ? `${selectedUnit.facilityName} · Unit ${selectedUnit.number}` : tenantAccountLabel(selectedAccount)}</h2><div className="tenant-overview-facts">
               <span><KeyRound size={18} aria-hidden="true" /><span><small>Record status</small>{selectedUnit?.key.startsWith("reservation:") ? `Booking · ${selectedUnit.status.toLowerCase().replaceAll("_", " ")}` : selectedAccount.tenancy?.status.toLowerCase().replaceAll("_", " ") ?? "Account only"}</span></span>
@@ -150,7 +148,7 @@ export function TenantPortal({ organisation, initialAccount, initialFrom, initia
           </div>
           <div className="tenant-balance-panel"><span>{Number(selectedAccount.balance) < 0 ? "Account credit" : Number(selectedAccount.balance) > 0 ? "Recorded balance due" : "Account balance"}</span><strong>{balanceUnavailable ? "Under review" : currency(String(Math.abs(Number(selectedAccount.balance))), selectedAccount.currency)}</strong><p>{balanceUnavailable ? "The store must complete reconciliation before a balance can be shown." : Number(selectedAccount.balance) < 0 ? "Credit recorded on this account." : "Your current recorded account balance."}</p>{hasTestPayment && <p>Test payments are excluded from this balance. R0 does not confirm that your booking is paid.</p>}<a href="#tenant-statements">View statements <ArrowRight size={16} /></a></div>
         </section>}
-        {!data.accounts.length && <p>No billing account is available yet. Your signed agreements, if available, are below.</p>}
+        {!data.accounts.length && <p className="tenant-message">No billing account is available yet. Your signed agreements, if available, are below.</p>}
         <nav className="tenant-section-nav" aria-label="Your account sections">
           {selectedUnit && <a href="#tenant-move-in"><KeyRound size={18} aria-hidden="true" />Move-in</a>}
           {!!effectiveAccountId && <a href="#tenant-statements"><Wallet size={18} aria-hidden="true" />Statements</a>}

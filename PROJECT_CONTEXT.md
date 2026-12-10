@@ -1,3 +1,12 @@
+## 2026-12-10 — Refresh the My STOR24 customer portal design
+
+- **Implementation.** The customer sign-in page uses the existing STOR24 storage image, cream, deep green and orange, with a clearer sign-in form and fewer decorative labels. The signed-in dashboard uses a green unit-selection header, a warm balance panel and colour accents for navigation. The styling is scoped to the customer portal and the changes do not touch authentication, payments, documents or access logic.
+- **Testing.** TypeScript, scoped ESLint and diff validation passed. The My STOR24 Chromium fixture passed email prefill and code-entry transitions, selected-unit switching, statement rendering, the move-in and photo states, package and identity states, and narrow-screen overflow and touch-target checks. Dashboard coverage was 1440, 1024, 768, 390 and 320 px. Sign-in and dashboard screenshots were visually inspected on desktop and mobile using synthetic data. The first hosted CI run found that the production-build browser fixture still expected the previous dashboard heading. Its assertion now checks the new heading.
+- **Commit and push.** Candidate and this evidence are tracked on `codex/mystor-visual-refresh`.
+- **Merge.** Draft review and hosted checks pending.
+- **Deployment and configuration.** Candidate pending deployment. The change requires no migration or provider configuration changes.
+- **Live production verification.** This design has only been verified locally. Signed-in production layout and customer acceptance remain pending. Existing paper-tenant, training, billing, identity, access and provider gates remain open.
+
 ## 2026-12-09–10 — Redesign and release the access-photo request email
 
 - **Implementation.** The approved STOR24 email explains why the store requests a photo for facial entry, uses an orange Upload my access photo button, shows the three steps and highlights the private single-use 24-hour link. The HTML button and plain-text fallback carry the same existing tokenised upload URL. Existing staff and store permissions, recipient checks, privacy consent, expiry and review rules still apply.
