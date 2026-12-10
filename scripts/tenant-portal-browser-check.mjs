@@ -47,7 +47,7 @@ try {
     await page.screenshot({ path: `output/tenant-ui/code-${width}.png`, fullPage: true });
     await page.getByLabel("Your six-digit code").fill("123456");
     await page.getByRole("button", { name: "Open my account" }).click();
-    await page.getByRole("heading", { name: "Your space. Sorted." }).waitFor();
+    await page.getByRole("heading", { name: "Your storage", exact: true }).waitFor();
     const bank = page.getByRole('region',{name:'Debit-order bank mandate'});
     await bank.getByText('Signed mandate confirmed and attached.').waitFor();
     assert.equal(await bank.getByRole('link',{name:'Download signed debit-order mandate PDF'}).getAttribute('href'),'/api/tenant/documents/mandate/signed-bank');
