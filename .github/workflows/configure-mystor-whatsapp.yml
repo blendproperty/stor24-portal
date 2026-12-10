@@ -57,7 +57,7 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/stor24_crm
           chmod 600 ~/.ssh/known_hosts ~/.ssh/stor24_crm
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -i ~/.ssh/stor24_crm \
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectionAttempts=3 -o ConnectTimeout=20 -i ~/.ssh/stor24_crm \
             "$VPS_USER@$VPS_HOST" "bash -s -- $CONTENT_SID $APP_RELEASE" <<'VPS'
           set -eu
           umask 077
@@ -75,7 +75,7 @@ jobs:
           export IMAGE_TAG="${image#stor24-crm:}"
           test "$(docker inspect --format '{{.State.Health.Status}}' "$container")" = healthy
           runtime_matches() {
-            "${compose[@]}" exec -T app node -e 'process.exit(process.env[process.argv[1]] === process.argv[2] ? 0 : 1)' "$key" "$sid"
+            "${compose[@]}" exec -T app node -e 'process.exit(process.env[process.argv[1]] === process.argv[2] ? 0 : 1)' "$key" "$sid" </dev/null
           }
           if grep -Fxq "$key=$sid" .env && runtime_matches; then
             echo "Approved My STOR24 template already active for $release."
@@ -88,9 +88,9 @@ jobs:
           awk -v key="$key" 'index($0, key "=") != 1' .env > "$proposed"
           printf '%s=%s\n' "$key" "$sid" >> "$proposed"
           mv -- "$proposed" .env
-          if ! "${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 120 app || ! runtime_matches; then
+          if ! "${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 120 app </dev/null || ! runtime_matches; then
             mv -- "$backup" .env
-            "${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 120 app
+            "${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 120 app </dev/null
             echo "Template activation failed and the previous configuration was restored." >&2
             exit 1
           fi
