@@ -1,12 +1,3 @@
-## 2026-12-10 — Owner-only My STOR24 delivery test
-
-- **Implementation.** Communications includes an owner-only Send both test. The signed-in owner is the only email recipient. The service finds a unique saved mobile against that address, checks the last four digits and explicit one-test consent, and respects a recorded WhatsApp opt-out. It uses the same branded staff invitation and approved Utility WhatsApp template. A server-side cooldown limits repeats. The two test delivery records and owner audit are independent of customer accounts, leases, charges, move-in and handover.
-- **Testing.** Four provider-mocked checks and scoped ESLint passed. These cover the owner test, recipient and consent guards, partial channel outcomes and the normal tenant send. Hosted checks and live delivery evidence are pending.
-- **Commit and push.** Candidate tracked on `codex/mystor-owner-delivery-test`.
-- **Merge.** Pending hosted checks.
-- **Deployment and configuration.** Pending deployment. No new migration or provider configuration is required.
-- **Live production verification.** The owner’s email matched three CRM contact records with a single saved mobile number. The live test has yet to be sent. Existing first-time customer, live channel delivery, staff UAT, billing and access acceptance gates remain open.
-
 ## 2026-12-10 — Complimentary staff use before handover
 
 - **Implementation.** Staff can request a R0 monthly rent exception from the signed booking's Move in screen. A different authorised reviewer at the same facility can approve or decline it. This first release covers active storage bookings with a verified EFT, an existing signed agreement, and no package or mandate. The decision is audited against the exact booking. Pending or stale approvals hold handover. Once approved, handover creates the occupancy at R0 without posting initial rent, reissuing the agreement, or changing the EFT or balance. Identity, photo, availability and key-handover checks still apply.
@@ -16,6 +7,15 @@
 - **Merge.** Pending protected review and checks.
 - **Deployment and configuration.** Pending the normal portal release and application of the additive reservation migration. No provider configuration is required.
 - **Live production verification.** Before the change, the live Midpoint booking for Unit 079 showed a signed agreement, verified EFT and outstanding handover. This candidate has only been verified with synthetic records. Staff permission and approval, production R0 readback and actual handover remain open. Preserve the signed record, the EFT, the billing production hold and existing approval, UAT, training, provider and data gates.
+
+## 2026-12-10 — Owner-only My STOR24 delivery test
+
+- **Implementation.** Communications includes an owner-only Send both test. The signed-in owner is the only email recipient. The service finds a unique saved mobile against that address, checks the last four digits and explicit one-test consent, and respects a recorded WhatsApp opt-out. It uses the same branded staff invitation and approved Utility WhatsApp template. A server-side cooldown limits repeats. The two test delivery records and owner audit are independent of customer accounts, leases, charges, move-in and handover.
+- **Testing.** Four provider-mocked checks and scoped ESLint passed. These cover the owner test, recipient and consent guards, partial channel outcomes and the normal tenant send. Hosted checks and live delivery evidence are pending.
+- **Commit and push.** Candidate tracked on `codex/mystor-owner-delivery-test`.
+- **Merge.** Pending hosted checks.
+- **Deployment and configuration.** Pending deployment. No new migration or provider configuration is required.
+- **Live production verification.** The owner’s email matched three CRM contact records with a single saved mobile number. The live test has yet to be sent. Existing first-time customer, live channel delivery, staff UAT, billing and access acceptance gates remain open.
 
 ## 2026-12-10 — Send My STOR24 invitations from the tenant record
 
@@ -30,10 +30,10 @@
 
 - **Implementation.** The customer sign-in page uses the existing STOR24 storage image, cream, deep green and orange, with a clearer sign-in form and fewer decorative labels. The signed-in dashboard uses a green unit-selection header, a warm balance panel and colour accents for navigation. The styling is scoped to the customer portal and the changes do not touch authentication, payments, documents or access logic.
 - **Testing.** TypeScript, scoped ESLint and diff validation passed. The My STOR24 Chromium fixture passed email prefill and code-entry transitions, selected-unit switching, statement rendering, the move-in and photo states, package and identity states, and narrow-screen overflow and touch-target checks. Dashboard coverage was 1440, 1024, 768, 390 and 320 px. Sign-in and dashboard screenshots were visually inspected on desktop and mobile using synthetic data. The first hosted CI run found that the production-build browser fixture still expected the previous dashboard heading. Its assertion now checks the new heading.
-- **Commit and push.** Candidate and this evidence are tracked on `codex/mystor-visual-refresh`.
-- **Merge.** Draft review and hosted checks pending.
-- **Deployment and configuration.** Candidate pending deployment. The change requires no migration or provider configuration changes.
-- **Live production verification.** This design has only been verified locally. Signed-in production layout and customer acceptance remain pending. Existing paper-tenant, training, billing, identity, access and provider gates remain open.
+- **Commit and push.** Candidate `caeba7830889dd3216744b1144922334c70048a0` was pushed to `codex/mystor-visual-refresh` for [PR #1026](https://github.com/blendproperty/stor24-portal/pull/1026). The [corrected hosted CI](https://github.com/blendproperty/stor24-portal/actions/runs/48462506128), [Security](https://github.com/blendproperty/stor24-portal/actions/runs/48462505784), [Restricted runtime](https://github.com/blendproperty/stor24-portal/actions/runs/48462505699) and [Merchandise transactions](https://github.com/blendproperty/stor24-portal/actions/runs/48462506030) workflows passed.
+- **Merge.** PR #1026 was squash-merged on 10 December at `51f9ecda4cc5b1b9cc374f2bc7d938aeeeecebe0`. The tested and merged trees matched. Exact-main [CI](https://github.com/blendproperty/stor24-portal/actions/runs/48464588996), [Security](https://github.com/blendproperty/stor24-portal/actions/runs/48464588921), [Restricted runtime](https://github.com/blendproperty/stor24-portal/actions/runs/48464588916) and [Merchandise transactions](https://github.com/blendproperty/stor24-portal/actions/runs/48464588945) workflows passed.
+- **Deployment and configuration.** The [production VPS deployment](https://github.com/blendproperty/stor24-portal/actions/runs/48466729473) reported the exact merged SHA healthy at 05:48 SAST on 10 December. The release required no new migration or provider configuration.
+- **Live production verification.** At 05:48–05:50 SAST on 10 December, public health reported application and database OK. In Edge at 1440 and 390 CSS pixels, live My STOR24 showed the new storage image, two-column desktop sign-in and stacked phone sign-in, with no horizontal overflow. A code requested at phone width reached Brett's authorised test inbox and opened the live dashboard. The new dashboard header, unit picker and Documents were present at both widths, and the Documents shortcut reached its section on mobile. The test account had no billing account, so its live balance and statement panels were unavailable. Those panels passed the hosted synthetic checks. Mobile verification used browser viewport emulation. Existing paper-tenant, training, billing, identity, access and provider gates remain open.
 
 ## 2026-12-09–10 — Redesign and release the access-photo request email
 
