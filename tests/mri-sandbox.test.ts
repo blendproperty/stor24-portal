@@ -20,7 +20,7 @@ test("sandbox endpoint denies scope, origin, live-target injection and unbounded
       fixture: 'export const state={auth:true,manage:true,org:true,limited:false,calls:[]};',
       "@/lib/scope": 'import{state}from"fixture";export async function requirePermissionScope(p){if(!state.auth)throw Error("UNAUTHENTICATED");if(p==="mri.manage"&&!state.manage)throw Error("FORBIDDEN");return{organisationId:"ci",userId:"ci",unrestrictedFacilities:state.org,facilityIds:[]};}',
       "@/lib/request-security": 'import{state}from"fixture";export const sameOrigin=r=>r.headers.get("origin")===new URL(r.url).origin;export const rateLimit=async()=>state.limited;',
-      "@/lib/mri-service": 'import{state}from"fixture";export async function mriSandboxWorkspace(s){if(!s.unrestrictedFacilities)throw Error("MRI_ORG_PERMISSION");return{target:"BlendTest",postingEnabled:false};}export const prepareStoredMriSandbox=async(s,c)=>{state.calls.push(c);return{target:"BlendTest"};};export const checkMriConnection=async(s,r,f,l)=>{state.calls.push({revision:r,lane:l});};',
+      "@/lib/mri-service": 'import{state}from"fixture";export async function mriSandboxWorkspace(s){if(!s.unrestrictedFacilities)throw Error("MRI_ORG_PERMISSION");return{target:"BlendTest",postingEnabled:false};}export const prepareStoredMriSandbox=async(s,c)=>{state.calls.push(c);return{target:"BlendTest"};};export const checkMriConnection=async(s,r,f,l)=>{state.calls.push({revision:r,lane:l});};export const checkMriPropertyReceipt=async(s,r)=>{state.calls.push({revision:r,receipt:true});return{property:"found"};};',
     };
     b.onResolve({filter:/^(fixture|@\/lib\/(scope|request-security|mri-service))$/},args=>({path:args.path,namespace:"mock"}));
     b.onLoad({filter:/.*/,namespace:"mock"},args=>({contents:mocks[args.path]}));
@@ -33,8 +33,15 @@ test("sandbox endpoint denies scope, origin, live-target injection and unbounded
   endpoint.state.auth = true; endpoint.state.org = false; assert.equal((await endpoint.GET()).status, 403); assert.equal((await post({action:"check",revision})).status,403);
   endpoint.state.org = true; endpoint.state.manage = false; assert.equal((await endpoint.GET()).status, 200); assert.equal((await post({action:"check",revision})).status,403);
   endpoint.state.manage = true;
-  for (const injection of [{action:"save",environment:"live"},{action:"check",revision,databaseIdentifier:"live-id"},{action:"prepare",revision:null,sourceRevision:revision,endpoint:"https://other.invalid"},"x".repeat(3001)]) assert.equal((await post(injection)).status,400);
+  for (const injection of [{action:"save",environment:"live"},{action:"check",revision,databaseIdentifier:"live-id"},{action:"check-property-receipt",revision,propertyCode:"999"},{action:"prepare",revision:null,sourceRevision:revision,endpoint:"https://other.invalid"},"x".repeat(3001)]) assert.equal((await post(injection)).status,400);
   assert.equal(endpoint.state.calls.length, 0);
   endpoint.state.limited = true; assert.equal((await post({action:"check",revision})).status,429); endpoint.state.limited = false;
-  const result = await post({action:"check",revision}); assert.equal(result.status,200); assert.deepEqual(endpoint.state.calls,[{revision,lane:"sandbox"}]); assert.match(result.headers.get("cache-control")!,/private, no-store/);
+  const receipt = { action: "check-property-receipt", revision };
+  assert.equal((await post(receipt, "https://other.invalid")).status, 403);
+  endpoint.state.manage = false; assert.equal((await post(receipt)).status, 403);
+  endpoint.state.manage = true;
+  const receiptResponse = await post(receipt);
+  assert.equal(receiptResponse.status, 200);
+  assert.deepEqual(await receiptResponse.json(), { property: "found" });
+  const result = await post({action:"check",revision}); assert.equal(result.status,200); assert.deepEqual(endpoint.state.calls,[{revision,receipt:true},{revision,lane:"sandbox"}]); assert.match(result.headers.get("cache-control")!,/private, no-store/);
 });

@@ -20,6 +20,10 @@ try {
     const command = route.request().postDataJSON();
     if (command) {
       commands.push(command);
+      if (command.action === "check-property-receipt") {
+        if (fail) return route.fulfill({ json: { property: "unavailable", cashBookReady: false, transactionCodeFound: false, taxCodeFound: false } });
+        return route.fulfill({ json: { property: "found", cashBookReady: true, transactionCodeFound: true, taxCodeFound: true } });
+      }
       if (command.action === "prepare") workspace.configuration = { ...workspace.configuration, revision: "2026-10-13T07:01:00.000Z", credentialsStored: true };
       if (command.action === "check") workspace.configuration = { ...workspace.configuration, revision: "2026-10-13T07:02:00.000Z", authenticated: !fail, databaseReadable: !fail, checkedAt: "2026-10-13T07:02:00.000Z", propertyCount: fail ? null : 0, failureCode: fail ? "MRI_SANDBOX_TARGET" : "MRI_JOURNAL_NOT_ENABLED" };
     }
@@ -34,6 +38,19 @@ try {
   await expect(page.getByText("Sandbox read access verified", { exact: true })).toBeVisible();
   await expect(page.getByText("MRI returned no accessible properties", { exact: false })).toBeVisible();
   await expect(page.getByText("Journal submission is not available yet.", { exact: true })).toBeVisible();
+  const receiptTest = page.getByRole("heading", { name: "Storage rent receipt test" });
+  await expect(receiptTest).toBeVisible();
+  await expect(page.getByText("i015 (Storage Rent)", { exact: true })).toBeVisible();
+  await expect(page.getByText("22 (Property - Receipt)", { exact: true })).toBeVisible();
+  await expect(page.getByText("STOR24-TEST-001 Storage Rent", { exact: true })).toBeVisible();
+  const receiptCheck = page.getByRole("button", { name: "Check receipt setup in BlendTest" });
+  await receiptCheck.click();
+  await expect(page.getByText("Property 474 found in BlendTest.")).toBeVisible();
+  fail = true;
+  await receiptCheck.click();
+  await expect(page.getByText("MRI did not return property 474", { exact: false })).toBeVisible();
+  await expect(page.getByText("Property 474 found in BlendTest.")).toHaveCount(0);
+  fail = false;
   await mkdir("output/mri-sandbox", { recursive: true });
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow at ${width}`);
@@ -44,6 +61,7 @@ try {
   await expect(page.getByText("Current MRI discovery did not verify", { exact: false })).toBeVisible();
   canManage = false; await page.reload();
   await expect(page.getByRole("button", { name: "Run sandbox check" })).toHaveCount(0);
-  assert.deepEqual(commands.map(c => c.action), ["prepare", "check", "check"]); assert.deepEqual(errors, []);
+  await expect(receiptCheck).toHaveCount(0);
+  assert.deepEqual(commands.map(c => c.action), ["prepare", "check", "check-property-receipt", "check-property-receipt", "check"]); assert.deepEqual(errors, []);
   console.log("MRI sandbox browser checks passed: separate preparation/check, zero-property blocker, stale-proof clearing, read-only and 1440/390/320 layouts. Provider responses are fixtures.");
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

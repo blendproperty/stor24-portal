@@ -2,6 +2,16 @@
 
 ## Current boundary
 
+## Storage rent receipt test — 10 December 2026
+
+Use **Billing → MRI accounting → MRI sandbox testing → Storage rent receipt test**. The test uses property **474**, transaction code **i015** (Storage Rent), transaction type **22** (Property - Receipt), and tax code **1**. The fictional R115.00 receipt uses bank reference **STOR24-MRI-TEST-001** and remark **STOR24-TEST-001 Storage Rent**. The account number in the remark lets Finance trace a future reconciled receipt back to the STOR24 account. The sample amount is illustrative and carries no assumption about VAT calculation or settlement.
+
+An organisation-wide MRI manager can run the BlendTest lookup using the saved sandbox connection. The check verifies fresh database discovery and looks for property 474, an owner entity and default cashbook with accounting open, the exact transaction code for capture of property receipts, and the exact tax code. MRI's documented transaction-source filter for that lookup is **110**. The transaction type remains **22**. A positive lookup establishes that the codes are visible. Finance still needs to verify the cashbook against the bank account and confirm the tax treatment for the receipt date.
+
+Before testing an automated receipt, get MRI's supported operations and API-account permissions for receipt-line creation, posting and readback, including unique external references, duplicate detection and handling of ambiguous responses. The [v2 API specification](https://api.mdapropsys.com/api/swagger/docs/v1) documents batch-header creation without receipt lines and the separate supplier expense posting operation. The published [v1 help](https://api.mdapropsys.com/api/Help) documents special journals. Neither reference supplied the property receipt lifecycle needed for the automated push.
+
+Separately, a licensed Finance user can rehearse the sample using MRI's native property receipting workflow in BlendTest once the property and cashbook are available and Finance approves the test period and tax treatment. Confirm the same amount and reference in the intended cashbook and bank reconciliation, confirm the classification in the tax report, and trace the remark back to the sample account. Record the MRI receipt/batch reference and have Finance confirm the handling of settlement aggregation, corrections and reversals before enabling any monthly submission. The native rehearsal would verify MRI behaviour only. The STOR24 screen provides a preview and lookup.
+
 ### Sandbox journal batch preparation — 13 October 2026
 
 `/billing/mri/sandbox/mapping` stores independent test mappings, separate from primary finance rules. Taxable categories require explicit tax GL/code and journal side. `/billing/mri/sandbox/batches` saves bounded manual ZAR test sources and source-bound mapping snapshots while property and mapping setup is still pending. Fictional sample loading is an explicit staff action. Production tenant/ledger sources cannot be imported through this preparation contract.
