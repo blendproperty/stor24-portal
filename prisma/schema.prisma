@@ -530,6 +530,7 @@ model Reservation {
   journey            ReservationJourney @default(RENTAL)
   quotedRate         Decimal           @db.Decimal(12, 2)
   initialRentSnapshot Json?
+  staffUseException Json?
   rentalPlan          Json?
   holdExpiresAt      DateTime?
   intendedMoveIn     DateTime?

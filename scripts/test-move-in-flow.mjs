@@ -5,7 +5,15 @@ import { readFile, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 const bundle = await build({ entryPoints: ["tests/browser/move-in-flow-fixture.jsx"], bundle: true, write: false, format: "esm", jsx: "automatic", plugins: [{ name: "actions", setup(b) {
   b.onResolve({ filter: /^@\/app\/actions\// }, args => ({path: args.path, namespace: "actions"}));
-  b.onLoad({ filter: /.*/, namespace: "actions" }, () => ({contents: "export async function confirmReservationMoveInAction(){throw new Error('Unexpected handover')} export async function recordReservationPaymentAction(){throw new Error('Unexpected payment')} export async function cancelBeforeHandoverAction(){throw new Error('Unexpected cancellation')}"}));
+  b.onLoad({ filter: /.*/, namespace: "actions" }, () => ({contents: `
+    export async function confirmReservationMoveInAction(){throw new Error('Unexpected handover')}
+    export async function recordReservationPaymentAction(){throw new Error('Unexpected payment')}
+    export async function cancelBeforeHandoverAction(){throw new Error('Unexpected cancellation')}
+    export async function saveStaffUseExceptionAction(data){
+      window.staffUseSubmission = Object.fromEntries(data);
+      return {error:'Synthetic action response'};
+    }
+  `}));
 } }] });
 const css = (await Promise.all(["src/app/globals.css", "src/styles/stor24-brand.css", "src/styles/staff-workspace.css"].map(p => readFile(p,"utf8")))).join("\n").replace('@import "tailwindcss";', "");
 const server=createServer(async(req,res)=>{ if(/^\/brand\/Satoshi-Handover-(400|500|700)\.woff2$/.test(req.url)){res.setHeader("content-type","font/woff2");return res.end(await readFile(`public${req.url}`));} if(req.url==="/fixture.js"){res.setHeader("content-type","text/javascript");return res.end(bundle.outputFiles[0].text);}res.setHeader("content-type","text/html");res.end(`<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}body{margin:0;padding:16px}.app-shell{display:block}main{max-width:1400px;margin:auto}</style></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>`);});
@@ -51,7 +59,25 @@ try {
   await expect(page.getByRole("button",{name:"Confirm move-in / key handover",exact:true})).toHaveCount(0);
   await expect(page.getByText("Cancel before key handover",{exact:true})).toHaveCount(0);
   await expect(page.getByText("Photo capture and review do not confirm that Hikvision access is active.")).toBeVisible();
+  await page.goto(base+"?mode=staff-request");
+  const staffUse=page.getByRole("region",{name:"Complimentary staff use"});
+  await staffUse.getByRole("textbox",{name:"Staff-use reason"}).fill("Eligible employee storage");
+  await staffUse.getByRole("checkbox").check();
+  await staffUse.getByRole("button",{name:"Request staff-use exception"}).click();
+  await expect(staffUse.getByRole("alert")).toHaveText("Synthetic action response");
+  assert.deepEqual(await page.evaluate(()=>window.staffUseSubmission), {
+    reservationId:"booking-55", reason:"Eligible employee storage", staffUseConfirmed:"on", decision:"request",
+  });
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.goto(base+"?mode=staff-review");
+  await staffUse.getByRole("checkbox").check();
+  await staffUse.getByRole("button",{name:"Approve R0 monthly rent"}).click();
+  await expect(staffUse.getByRole("alert")).toHaveText("Synthetic action response");
+  assert.deepEqual(await page.evaluate(()=>window.staffUseSubmission), {
+    reservationId:"booking-55", requestId:"staff-use-request", staffUseConfirmed:"on", decision:"approve",
+  });
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);await page.close();
  }
- console.log("PASS six stages, saved completion evidence, keyboard links, ID/photo booking scope, policy hold, future-date guard, read-only handover confirmation, no writes/errors and 1440/768/390/320px bounds");
+ console.log("PASS six stages, signed handover, staff-use request and approval forms, no network writes/errors and 1440/768/390/320px bounds");
 } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
