@@ -12,7 +12,7 @@ function load(path, mocks) {
 }
 test('server action modules expose the active guarded workflow actions', () => {
   const inertImports = new Proxy({}, {has:()=>true,get:()=>({})});
-  assert.deepEqual(Object.keys(load('src/app/actions/leasing.ts',inertImports)).sort(), ['cancelBeforeHandoverAction','confirmLegacyHandoverAction','confirmReservationMoveInAction','moveInAction']);
+  assert.deepEqual(Object.keys(load('src/app/actions/leasing.ts',inertImports)).sort(), ['cancelBeforeHandoverAction','confirmLegacyHandoverAction','confirmReservationMoveInAction','moveInAction','saveStaffUseExceptionAction']);
   assert.deepEqual(Object.keys(load('src/app/actions/reservation-payment.ts',inertImports)), ['recordReservationPaymentAction']);
 });
 

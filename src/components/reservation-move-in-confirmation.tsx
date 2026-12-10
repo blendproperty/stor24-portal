@@ -8,12 +8,14 @@ import { BookingTestPayment } from "./booking-test-payment";
 import { ReservationPaymentForm } from "./reservation-payment-form";
 import { useState } from "react";
 import { FileCheck2, Wallet, CalendarDays, ArrowUpRight, CircleAlert, KeyRound, Check, ShieldCheck, Camera, Warehouse } from "lucide-react";
-import type { ReservationMoveInReadiness } from "@/lib/reservation-move-in";
+import type { ReservationMoveInReadiness, StaffUseView } from "@/lib/reservation-move-in";
 import { confirmReservationMoveInAction } from "@/app/actions/leasing";
 import { CancelBeforeHandoverForm } from "./cancel-before-handover-form";
+import { StaffUseExceptionForm } from "./staff-use-exception-form";
 
-export function ReservationMoveInConfirmation({ reservationId, customerName, unitNumber, readiness, canRecordPayment = false, canReviewIdentity = false, canReviewPhoto = false, canCancel = false, progress, onBack }: {
+export function ReservationMoveInConfirmation({ reservationId, customerName, unitNumber, readiness, canRecordPayment = false, canReviewIdentity = false, canReviewPhoto = false, canCancel = false, progress, onBack, staffUse, canRequestStaffUse = false, canApproveStaffUse = false }: {
   progress?: MoveInProgress; canReviewPhoto?: boolean; canReviewIdentity?: boolean; canRecordPayment?: boolean; canCancel?: boolean; reservationId: string; customerName: string; unitNumber: string; readiness: ReservationMoveInReadiness; onBack: () => void;
+  staffUse?: StaffUseView; canRequestStaffUse?: boolean; canApproveStaffUse?: boolean;
 }) {
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
@@ -46,6 +48,9 @@ export function ReservationMoveInConfirmation({ reservationId, customerName, uni
       <section id="move-in-payment" tabIndex={-1} className="handover-check"><div className="handover-check-label"><Wallet size={19} aria-hidden="true" /><span>03 · Payment</span></div><h3>{readiness.paymentVerified ? "Payment verified" : "Payment confirmation needed"}</h3><details className="guide-inline-tip"><summary>What counts as payment?</summary><p>Use confirmed eligible funds. A test payment or debit-order mandate does not pay for a real booking. Ask finance when payment is unclear.</p></details><p className="handover-amount">{money(readiness.paidAmount)} <span>verified</span></p><p>{readiness.amountReviewRequired ? "Saved booking amount needs review" : <>of {money(readiness.requiredAmount)} required for this booking</>}</p>{readiness.testPayment && <span className="handover-test-label">Sandbox payment on file</span>}{canRecordPayment && !readiness.amountReviewRequired && !readiness.paymentVerified && !handedOver && <ReservationPaymentForm reservationId={reservationId} />}{!handedOver && !readiness.amountReviewRequired && <BookingTestPayment key={reservationId} reservationId={reservationId} requiredAmount={readiness.requiredAmount} />}</section>
       <section className="handover-check"><div className="handover-check-label"><CalendarDays size={19} aria-hidden="true" /><span>Move-in date</span></div><h3>{moveInDate}</h3><p>Key collection is available from the agreed start date, once all checks are complete.</p></section>
     </div>
+    {staffUse && (staffUse.status || (!handedOver && staffUse.eligible && canRequestStaffUse)) &&
+      <StaffUseExceptionForm reservationId={reservationId} staffUse={staffUse}
+        canRequest={!handedOver && canRequestStaffUse} canApprove={!handedOver && canApproveStaffUse} />}
     {!handedOver && readiness.blockers.length > 0 && <aside className="handover-notice" role="status"><CircleAlert size={20} aria-hidden="true" /><div><h3>Before keys can be released</h3><ul>{readiness.blockers.map(blocker => <li key={blocker}>{blocker.replace(/\b\d{4}-\d{2}-\d{2}\b/g, value => new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" }).format(new Date(`${value}T12:00:00+02:00`)))}</li>)}</ul></div></aside>}
     {readiness.mandateStatus && <div className="handover-mandate"><h3>Debit-order mandate <span>{readiness.mandateStatus.replaceAll("_", " ")}</span></h3><p>A mandate is not a payment. Collections are not enabled; verify the first payment separately.</p></div>}
     <div className="move-in-review-grid">
