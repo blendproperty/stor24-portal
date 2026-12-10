@@ -1,3 +1,12 @@
+## 2026-12-10 — Owner-only My STOR24 delivery test
+
+- **Implementation.** Communications includes an owner-only Send both test. The signed-in owner is the only email recipient. The service finds a unique saved mobile against that address, checks the last four digits and explicit one-test consent, and respects a recorded WhatsApp opt-out. It uses the same branded staff invitation and approved Utility WhatsApp template. A server-side cooldown limits repeats. The two test delivery records and owner audit are independent of customer accounts, leases, charges, move-in and handover.
+- **Testing.** Four provider-mocked checks and scoped ESLint passed. These cover the owner test, recipient and consent guards, partial channel outcomes and the normal tenant send. Hosted checks and live delivery evidence are pending.
+- **Commit and push.** Candidate tracked on `codex/mystor-owner-delivery-test`.
+- **Merge.** Pending hosted checks.
+- **Deployment and configuration.** Pending deployment. No new migration or provider configuration is required.
+- **Live production verification.** The owner’s email matched three CRM contact records with a single saved mobile number. The live test has yet to be sent. Existing first-time customer, live channel delivery, staff UAT, billing and access acceptance gates remain open.
+
 ## 2026-12-10 — Send My STOR24 invitations from the tenant record
 
 - **Implementation.** Tenants → Documents uses Send to tenant with direct email, WhatsApp and both-channel actions. Staff see the saved email and, when scoped and available, the saved WhatsApp number. The branded email explains that My STOR24 is the tenant’s online storage account and shows where to find balances, signed leases, issued invoices, receipts and statements. Tenants still sign in with a one-time emailed code. Eligible active paper-lease tenants can receive the public invitation before first-time email verification. The account and store are checked on send, contact changes block the request, and each selected channel reports its own result. Existing automatic welcome eligibility, cooldown and provider audit remain in use.
