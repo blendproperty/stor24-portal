@@ -87,17 +87,25 @@ export async function moveInAction(data: FormData) {
 
 export async function confirmReservationMoveInAction(data: FormData): Promise<{ error: string } | undefined> {
   const reservationId = text(data, "reservationId");
-  if (!reservationId || data.get("handoverConfirmed") !== "on") return { error: "Confirm the customer's identity and key handover before continuing." };
+  const pastHandover = data.get("pastHandover") === "on";
+  const handedOverOn = pastHandover ? text(data, "handedOverOn") : undefined;
+  if (pastHandover && !handedOverOn) return { error: "Enter the actual move-in date." };
+  if (!reservationId || data.get("handoverConfirmed") !== "on") return {
+    error: pastHandover ? "Confirm the customer has already moved in and has access." : "Confirm the customer's identity and key handover before continuing.",
+  };
   const visible = await requireScope();
   const reservation = await db.reservation.findFirst({ where: { id: reservationId, facility: facilityWhere(visible) }, select: { facilityId: true } });
   if (!reservation) return { error: "This booking is unavailable. Refresh and select it again." };
   const scope = await requirePermissionScope("move_in.create", reservation.facilityId);
   try {
-    await confirmReservationMoveIn(scope, reservationId);
+    await confirmReservationMoveIn(scope, reservationId, handedOverOn);
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
+    if (code === "MOVE_IN_HANDOVER_DATE") return { error: "Enter a valid move-in date on or before today." };
     if (["FLOOR_NOT_OPERATIONAL", "MOVE_IN_NOT_READY", "MOVE_IN_REVIEW_REQUIRED", "MOVE_IN_DOCUMENT_REVIEW", "CONFLICT"].includes(code)) {
-      return { error: "The booking cannot be moved in yet. Refresh to check the signed agreement, cleared payment, accepted ID, approved access photo, move-in date and unit availability. No handover was recorded." };
+      return { error: pastHandover
+        ? "The earlier move-in could not be recorded. Refresh and check the staff-use approval, agreement, payment, identity and unit availability."
+        : "The booking cannot be moved in yet. Refresh to check the signed agreement, cleared payment, accepted ID, approved access photo, move-in date and unit availability. No handover was recorded." };
     }
     throw error;
   }

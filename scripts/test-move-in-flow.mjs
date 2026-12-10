@@ -6,7 +6,11 @@ import assert from "node:assert/strict";
 const bundle = await build({ entryPoints: ["tests/browser/move-in-flow-fixture.jsx"], bundle: true, write: false, format: "esm", jsx: "automatic", plugins: [{ name: "actions", setup(b) {
   b.onResolve({ filter: /^@\/app\/actions\// }, args => ({path: args.path, namespace: "actions"}));
   b.onLoad({ filter: /.*/, namespace: "actions" }, () => ({contents: `
-    export async function confirmReservationMoveInAction(){throw new Error('Unexpected handover')}
+    export async function confirmReservationMoveInAction(data){
+      if(data.get('pastHandover')!=='on')throw new Error('Unexpected handover');
+      window.earlierSubmission=Object.fromEntries(data);
+      return {error:'Synthetic earlier move-in response'};
+    }
     export async function recordReservationPaymentAction(){throw new Error('Unexpected payment')}
     export async function cancelBeforeHandoverAction(){throw new Error('Unexpected cancellation')}
     export async function saveStaffUseExceptionAction(data){
@@ -77,6 +81,21 @@ try {
     reservationId:"booking-55", requestId:"staff-use-request", staffUseConfirmed:"on", decision:"approve",
   });
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.goto(base+"?mode=earlier");
+  await expect(page.getByRole("button",{name:"Confirm move-in / key handover",exact:true})).toBeDisabled();
+  await page.getByText("Record an earlier move-in",{exact:true}).click();
+  await page.getByLabel("Actual move-in date",{exact:true}).fill("2026-09-22");
+  await page.getByRole("checkbox",{name:"I confirm the customer has already moved in and has access."}).check();
+  await page.getByRole("button",{name:"Record earlier move-in",exact:true}).click();
+  await expect(page.getByRole("alert").filter({hasText:"Synthetic earlier move-in response"})).toBeVisible();
+  assert.deepEqual(await page.evaluate(()=>window.earlierSubmission), {
+    reservationId:"booking-55", pastHandover:"on", handedOverOn:"2026-09-22", handoverConfirmed:"on",
+  });
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.goto(base+"?mode=earlier-recorded");
+  await expect(page.getByRole("heading",{name:"Earlier move-in recorded",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Existing access recorded",exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Open customer photo capture"})).toHaveCount(0);
   assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);await page.close();
  }
  console.log("PASS six stages, signed handover, staff-use request and approval forms, no network writes/errors and 1440/768/390/320px bounds");

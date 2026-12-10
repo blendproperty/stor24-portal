@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash, randomUUID } from "node:crypto";
 import { db } from "../../src/lib/db";
-import { confirmReservationMoveIn, getReservationMoveInReadiness, saveStaffUseException } from "../../src/lib/reservation-move-in";
+import { confirmReservationMoveIn, getReservationMoveInReadiness, getStaffReservationMoveIn, saveStaffUseException } from "../../src/lib/reservation-move-in";
+import { getMoveInProgress } from "../../src/lib/move-in-progress";
 import { marketingWorkspace } from "../../src/lib/marketing-service";
 import { marketingReport } from "../../src/lib/marketing-reporting";
 import { moveIn } from "../../src/lib/leasing-service";
@@ -46,7 +47,7 @@ test("isolated PostgreSQL signed reservation handover", async t => {
     assert.equal((await db.unit.findUniqueOrThrow({ where: { id: f.unit.id } })).status, "RESERVED");
   }
   try {
-    await t.test("independent staff-use approval waives rent and preserves the exact signed record and EFT", async () => {
+    await t.test("approved staff-use move-in records the earlier date at R0 without a photo or financial changes", async () => {
       const f = await fixture();
       const reviewer = await db.user.create({ data: {
         organisationId: f.org.id, email: `${randomUUID()}@example.invalid`, name: "CI reviewer",
@@ -71,6 +72,7 @@ test("isolated PostgreSQL signed reservation handover", async t => {
       assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
       const pending = (await db.reservation.findUniqueOrThrow({ where })).staffUseException as { id: string };
       await assert.rejects(confirmReservationMoveIn(f.scope, f.reservation.id), /MOVE_IN_NOT_READY/);
+      await assert.rejects(confirmReservationMoveIn(f.scope, f.reservation.id, "2026-01-08"), /MOVE_IN_NOT_READY/);
       await unchanged(f);
       const approve = { action: "approve" as const, requestId: pending.id };
       await assert.rejects(saveStaffUseException(f.scope, f.reservation.id, approve), /STAFF_USE_SELF_APPROVAL/);
@@ -81,10 +83,27 @@ test("isolated PostgreSQL signed reservation handover", async t => {
       await saveStaffUseException(reviewerScope, f.reservation.id, approve);
       assert.ok((await userRemovalDependencies(db, reviewer.id)).includes("Reservation data"));
       await assert.rejects(saveStaffUseException(reviewerScope, f.reservation.id, approve), /STAFF_USE_CHANGED/);
+      await db.facialPhotoSubmission.deleteMany({ where: { reservationId: f.reservation.id } });
+      const { readiness } = await getStaffReservationMoveIn(f.scope, f.reservation.id);
+      assert.equal(readiness.ready, false);
+      assert.equal(readiness.pastHandoverReady, true);
+      await assert.rejects(confirmReservationMoveIn(f.scope, f.reservation.id), /MOVE_IN_NOT_READY/);
+      await assert.rejects(confirmReservationMoveIn(f.scope, f.reservation.id, "9999-01-01"), /MOVE_IN_HANDOVER_DATE/);
+      await assert.rejects(confirmReservationMoveIn({ ...f.scope, facilityIds: [] }, f.reservation.id, "2026-01-08"), /NOT_FOUND/);
       await unchanged(f);
-      const { tenancyId } = await confirmReservationMoveIn(f.scope, f.reservation.id);
+      const { tenancyId } = await confirmReservationMoveIn(f.scope, f.reservation.id, "2026-01-08");
       const occupancy = await db.occupancy.findFirstOrThrow({ where: { tenancyId } });
       assert.equal(Number(occupancy.monthlyRate), 0);
+      assert.equal(occupancy.status, "ACTIVE");
+      assert.equal(occupancy.accessState, "PENDING");
+      assert.deepEqual(occupancy.startDate, date);
+      assert.equal((await db.unit.findUniqueOrThrow({ where: { id: f.unit.id } })).status, "OCCUPIED");
+      const handover = await db.auditEvent.findFirstOrThrow({ where: { entityId: tenancyId, action: "tenancy.key_handover_confirmed" } });
+      assert.equal((handover.after as { handedOverOn: string }).handedOverOn, "2026-01-08");
+      assert.equal((handover.after as { existingAccessConfirmed: boolean }).existingAccessConfirmed, true);
+      assert.equal((await getMoveInProgress(f.scope, f.reservation.id)).handedOverOn, "2026-01-08");
+      assert.equal(await db.facialPhotoSubmission.count({ where: { reservationId: f.reservation.id } }), 0);
+      assert.equal(await db.hikCentralAccessGrant.count({ where: { customerId: f.customer.id } }), 0);
       assert.equal(Number((await db.reservation.findUniqueOrThrow({ where })).quotedRate), 100);
       assert.equal(Number((await db.account.findUniqueOrThrow({ where: { id: f.account.id } })).balance), -100);
       assert.deepEqual(await db.ledgerEntry.findMany({ where: { accountId: f.account.id } }), [f.receipt]);
@@ -92,10 +111,12 @@ test("isolated PostgreSQL signed reservation handover", async t => {
       assert.deepEqual(await db.publicReservationLease.findUniqueOrThrow({ where: { reservationId: f.reservation.id } }), originalLease);
       assert.equal(await db.auditEvent.count({ where: { entityId: f.reservation.id, action: "reservation.staff_use_approved", actorId: reviewer.id } }), 1);
       assert.equal((await confirmReservationMoveIn(f.scope, f.reservation.id)).idempotent, true);
+      assert.equal((await confirmReservationMoveIn(f.scope, f.reservation.id, "2026-01-08")).idempotent, true);
     });
 
     await t.test("an accepted customer face receives both narrow levels when keys are handed over", async () => {
       const f = await fixture();
+      await assert.rejects(confirmReservationMoveIn(f.scope, f.reservation.id, "2026-01-08"), /MOVE_IN_NOT_READY/);
       const previousFetch = globalThis.fetch, previousKey = process.env.INTEGRATION_CONFIG_ENCRYPTION_KEY;
       process.env.INTEGRATION_CONFIG_ENCRYPTION_KEY = "isolated-hikcentral-handover-test-key";
       const members = new Set<string>(), writes: string[] = [];
