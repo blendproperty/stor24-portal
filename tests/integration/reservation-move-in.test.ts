@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { db } from "../../src/lib/db";
 import { confirmReservationMoveIn, getReservationMoveInReadiness, getStaffReservationMoveIn, saveStaffUseException } from "../../src/lib/reservation-move-in";
 import { getMoveInProgress } from "../../src/lib/move-in-progress";
+import { legacyHandoverReadiness } from "../../src/lib/legacy-handover";
 import { marketingWorkspace } from "../../src/lib/marketing-service";
 import { marketingReport } from "../../src/lib/marketing-reporting";
 import { moveIn } from "../../src/lib/leasing-service";
@@ -102,6 +103,7 @@ test("isolated PostgreSQL signed reservation handover", async t => {
       assert.equal((handover.after as { handedOverOn: string }).handedOverOn, "2026-01-08");
       assert.equal((handover.after as { existingAccessConfirmed: boolean }).existingAccessConfirmed, true);
       assert.equal((await getMoveInProgress(f.scope, f.reservation.id)).handedOverOn, "2026-01-08");
+      assert.equal((await legacyHandoverReadiness(f.scope, tenancyId)).pastHandover, null);
       assert.equal(await db.facialPhotoSubmission.count({ where: { reservationId: f.reservation.id } }), 0);
       assert.equal(await db.hikCentralAccessGrant.count({ where: { customerId: f.customer.id } }), 0);
       assert.equal(Number((await db.reservation.findUniqueOrThrow({ where })).quotedRate), 100);
