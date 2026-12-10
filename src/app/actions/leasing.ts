@@ -6,7 +6,7 @@ import { moveIn } from "@/lib/leasing-service";
 import { dispatchBlendSignLease } from "@/lib/blendsign-lease-service";
 import { requireScope } from "@/lib/scope";
 import { moveInSchema } from "@/lib/validators";
-import { confirmReservationMoveIn } from "@/lib/reservation-move-in";
+import { confirmReservationMoveIn, saveStaffUseException } from "@/lib/reservation-move-in";
 import { db } from "@/lib/db";
 import { facilityWhere, requirePermissionScope } from "@/lib/scope";
 import { confirmLegacyHandover } from "@/lib/legacy-handover";
@@ -14,6 +14,36 @@ import { cancellationMessages, cancelBeforeHandover } from "@/lib/cancel-before-
 
 const text = (data: FormData, key: string) => String(data.get(key) ?? "").trim() || undefined;
 const number = (data: FormData, key: string) => text(data, key) ? Number(text(data, key)) : undefined;
+
+export async function saveStaffUseExceptionAction(data: FormData): Promise<{ error: string }> {
+  const reservationId = text(data, "reservationId");
+  const decision = text(data, "decision");
+  const reason = text(data, "reason");
+  const requestId = text(data, "requestId");
+  if (!reservationId || reservationId.length > 100 || data.get("staffUseConfirmed") !== "on") {
+    return { error: "Confirm the staff-use decision for this booking." };
+  }
+  const input: Parameters<typeof saveStaffUseException>[2] | null = decision === "request" && reason && reason.length >= 10 && reason.length <= 500
+    ? { action: "request" as const, reason }
+    : (decision === "approve" || decision === "decline" || decision === "withdraw") && requestId && requestId.length === 36
+      ? { action: decision, requestId }
+      : null;
+  if (!input) return { error: "Enter a staff-use reason or select the current request to review." };
+  const scope = await requirePermissionScope(input.action === "request" ? "adjustments.request" : "adjustments.approve");
+  try {
+    await saveStaffUseException(scope, reservationId, input);
+  } catch (error) {
+    const messages: Record<string, string> = {
+      STAFF_USE_UNAVAILABLE: "This booking no longer meets the requirements for a staff-use exception.",
+      STAFF_USE_CHANGED: "The booking or request changed. Refresh and review the current details.",
+      STAFF_USE_SELF_APPROVAL: "A different authorised staff member must review the request.",
+    };
+    if (error instanceof Error && Object.hasOwn(messages, error.message)) return { error: messages[error.message] };
+    throw error;
+  }
+  revalidatePath("/operations/move-in");
+  redirect(`/operations/move-in?reservation=${encodeURIComponent(reservationId)}#staff-use-exception`);
+}
 
 export async function cancelBeforeHandoverAction(data: FormData): Promise<{ error: string } | undefined> {
   const reservationId = text(data, "reservationId");

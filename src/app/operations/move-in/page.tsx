@@ -9,7 +9,7 @@ import { MoveInWorkspace } from "@/components/move-in-workspace";
 import { listLeasing } from "@/lib/leasing-service";
 import { requirePermissionScope } from "@/lib/scope";
 import { southAfricaDateKey } from "@/lib/south-africa-time";
-import { getReservationMoveInReadiness } from "@/lib/reservation-move-in";
+import { getStaffReservationMoveIn } from "@/lib/reservation-move-in";
 import { legacyHandoverReadiness } from "@/lib/legacy-handover";
 import { LegacyHandoverList } from "@/components/legacy-handover-list";
 import { CancelBeforeHandoverForm } from "@/components/cancel-before-handover-form";
@@ -83,7 +83,9 @@ export default async function MoveInPage({ searchParams }: { searchParams: Promi
     quotedRate: Number(reservation.quotedRate),
     legacyHandover: reservation.status === "CONVERTED" && reservation.publicLease?.status !== "SIGNED",
     legacyAccountId: data.tenancies.find(t=>t.id===reservation.convertedTenancyId)?.accountId ?? null,
-    readiness: reservation.publicLease?.status === "SIGNED" ? await getReservationMoveInReadiness(scope, reservation.id) : null,
+    canRequestStaffUse: auth.role === "Organisation owner" || auth.user.roleAssignments.some(a => (!a.facilityId || a.facilityId === reservation.facilityId) && hasPermission(a.role.permissions, "adjustments.request")),
+    canApproveStaffUse: auth.role === "Organisation owner" || auth.user.roleAssignments.some(a => (!a.facilityId || a.facilityId === reservation.facilityId) && hasPermission(a.role.permissions, "adjustments.approve")),
+    ...(reservation.publicLease?.status === "SIGNED" ? await getStaffReservationMoveIn(scope, reservation.id) : { readiness: null }),
   })));
   return (
     <div className="page-stack">

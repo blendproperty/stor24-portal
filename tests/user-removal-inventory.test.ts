@@ -10,6 +10,7 @@ test("permanent deletion inventory covers staff references and structured record
     "20261118100000_hikcentral_customer_face_capture",
     "20261119120000_hikcentral_customer_access_approval",
     "20261201070000_merchandise_pos_sales",
+    "20261210113000_reservation_staff_use_exception",
   ];
   const [schema, source, ...sql] = await Promise.all([
     "prisma/schema.prisma",
