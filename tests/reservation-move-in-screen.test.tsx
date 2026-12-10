@@ -36,3 +36,21 @@ test("blocked handover links an authorised reviewer to this exact booking", () =
   assert.match(html, /disabled="">Confirm move-in/);
   assert.doesNotMatch(renderToStaticMarkup(<ReservationMoveInConfirmation {...props} />), /href="\/identity/);
 });
+
+test("a pending staff-use exception offers approval only to an independent authorised reviewer", () => {
+  const props = {
+    reservationId: "booking", customerName: "CI customer", unitNumber: "107", onBack: () => {},
+    readiness: { mandateStatus: null, signed: true, leaseId: "original", signedAt: "2026-09-18",
+      requiredAmount: 1200, paidAmount: 1650, paymentVerified: true, testPayment: false, startDate: "2026-09-18",
+      ready: false, blockers: ["Staff-use approval is pending."] },
+    staffUse: { eligible: true, id: "request", status: "PENDING" as const, reason: "Eligible employee storage",
+      requestedByViewer: false, needsReview: false, quotedMonthlyRent: 1650 },
+  };
+  const reviewer = renderToStaticMarkup(<ReservationMoveInConfirmation {...props} canApproveStaffUse />);
+  assert.match(reviewer, /Approve R0 monthly rent/);
+  assert.match(reviewer, /View signed agreement/);
+  assert.match(reviewer, /disabled="">Confirm move-in/);
+  assert.doesNotMatch(renderToStaticMarkup(<ReservationMoveInConfirmation {...props} />), /Approve R0 monthly rent/);
+  assert.doesNotMatch(renderToStaticMarkup(<ReservationMoveInConfirmation {...props} canApproveStaffUse
+    staffUse={{ ...props.staffUse, requestedByViewer: true }} />), /Approve R0 monthly rent/);
+});

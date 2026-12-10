@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash, randomUUID } from "node:crypto";
 import { db } from "../../src/lib/db";
-import { confirmReservationMoveIn, getReservationMoveInReadiness } from "../../src/lib/reservation-move-in";
+import { confirmReservationMoveIn, getReservationMoveInReadiness, saveStaffUseException } from "../../src/lib/reservation-move-in";
 import { marketingWorkspace } from "../../src/lib/marketing-service";
 import { marketingReport } from "../../src/lib/marketing-reporting";
 import { moveIn } from "../../src/lib/leasing-service";
@@ -45,6 +45,47 @@ test("isolated PostgreSQL signed reservation handover", async t => {
     assert.equal((await db.unit.findUniqueOrThrow({ where: { id: f.unit.id } })).status, "RESERVED");
   }
   try {
+    await t.test("independent staff-use approval waives rent and preserves the exact signed record and EFT", async () => {
+      const f = await fixture();
+      const reviewer = await db.user.create({ data: {
+        organisationId: f.org.id, email: `${randomUUID()}@example.invalid`, name: "CI reviewer",
+      } });
+      const reviewerScope = { ...f.scope, userId: reviewer.id };
+      const where = { id: f.reservation.id };
+      const date = new Date("2026-01-09T00:00:00+02:00");
+      await db.reservation.update({ where, data: { intendedMoveIn: date, initialRentSnapshot: newPublicInitialRent(100, date) } });
+      const originalLease = await db.publicReservationLease.findUniqueOrThrow({ where: { reservationId: f.reservation.id } });
+      const request = { action: "request" as const, reason: "Approved employee storage at this unit" };
+      await assert.rejects(saveStaffUseException({ ...f.scope, facilityIds: [] }, f.reservation.id, request), /STAFF_USE_UNAVAILABLE/);
+      const results = await Promise.allSettled([
+        saveStaffUseException(f.scope, f.reservation.id, request),
+        saveStaffUseException(f.scope, f.reservation.id, request),
+      ]);
+      assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+      const pending = (await db.reservation.findUniqueOrThrow({ where })).staffUseException as { id: string };
+      await assert.rejects(confirmReservationMoveIn(f.scope, f.reservation.id), /MOVE_IN_NOT_READY/);
+      await unchanged(f);
+      const approve = { action: "approve" as const, requestId: pending.id };
+      await assert.rejects(saveStaffUseException(f.scope, f.reservation.id, approve), /STAFF_USE_SELF_APPROVAL/);
+      await assert.rejects(saveStaffUseException(reviewerScope, f.reservation.id, { ...approve, requestId: randomUUID() }), /STAFF_USE_CHANGED/);
+      await db.reservation.update({ where, data: { quotedRate: 101, initialRentSnapshot: newPublicInitialRent(101, date) } });
+      await assert.rejects(saveStaffUseException(reviewerScope, f.reservation.id, approve), /STAFF_USE_CHANGED/);
+      await db.reservation.update({ where, data: { quotedRate: 100, initialRentSnapshot: newPublicInitialRent(100, date) } });
+      await saveStaffUseException(reviewerScope, f.reservation.id, approve);
+      await assert.rejects(saveStaffUseException(reviewerScope, f.reservation.id, approve), /STAFF_USE_CHANGED/);
+      await unchanged(f);
+      const { tenancyId } = await confirmReservationMoveIn(f.scope, f.reservation.id);
+      const occupancy = await db.occupancy.findFirstOrThrow({ where: { tenancyId } });
+      assert.equal(Number(occupancy.monthlyRate), 0);
+      assert.equal(Number((await db.reservation.findUniqueOrThrow({ where })).quotedRate), 100);
+      assert.equal(Number((await db.account.findUniqueOrThrow({ where: { id: f.account.id } })).balance), -100);
+      assert.deepEqual(await db.ledgerEntry.findMany({ where: { accountId: f.account.id } }), [f.receipt]);
+      assert.deepEqual(await db.payment.findUniqueOrThrow({ where: { id: f.payment.id } }), f.payment);
+      assert.deepEqual(await db.publicReservationLease.findUniqueOrThrow({ where: { reservationId: f.reservation.id } }), originalLease);
+      assert.equal(await db.auditEvent.count({ where: { entityId: f.reservation.id, action: "reservation.staff_use_approved", actorId: reviewer.id } }), 1);
+      assert.equal((await confirmReservationMoveIn(f.scope, f.reservation.id)).idempotent, true);
+    });
+
     await t.test("an accepted customer face receives both narrow levels when keys are handed over", async () => {
       const f = await fixture();
       const previousFetch = globalThis.fetch, previousKey = process.env.INTEGRATION_CONFIG_ENCRYPTION_KEY;

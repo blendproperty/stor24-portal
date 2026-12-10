@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowRight, Plus, Search, X, Warehouse, FileCheck2, Wallet, 
 import { PageHeader } from "@/components/page-header";
 import { StatusPill } from "@/components/status-pill";
 import { southAfricaDateKey } from "@/lib/south-africa-time";
-import type { ReservationMoveInReadiness } from "@/lib/reservation-move-in";
+import type { ReservationMoveInReadiness, StaffUseView } from "@/lib/reservation-move-in";
 import { ReservationMoveInConfirmation } from "@/components/reservation-move-in-confirmation";
 
 type Unit = {
@@ -31,6 +31,9 @@ type Reservation = {
   leadId?: string | null;
   canRecordPayment?: boolean;
   canCancel?: boolean;
+  canRequestStaffUse?: boolean;
+  canApproveStaffUse?: boolean;
+  staffUse?: StaffUseView;
   canReviewPhoto?: boolean;
   progress?: MoveInProgress;
   canReviewIdentity?: boolean;
@@ -461,7 +464,8 @@ export function MoveInWorkspace({
       ) : selectedReservation?.readiness ? (
         <ReservationMoveInConfirmation key={selectedReservation.id} reservationId={selectedReservation.id}
           customerName={selectedCustomer?.name ?? selectedReservation.label} unitNumber={selected?.number ?? ""}
-          progress={selectedReservation.progress} canReviewPhoto={selectedReservation.canReviewPhoto} canReviewIdentity={selectedReservation.canReviewIdentity} canRecordPayment={selectedReservation.canRecordPayment} canCancel={selectedReservation.canCancel} readiness={selectedReservation.readiness} onBack={() => setStep(1)} />
+          progress={selectedReservation.progress} canReviewPhoto={selectedReservation.canReviewPhoto} canReviewIdentity={selectedReservation.canReviewIdentity} canRecordPayment={selectedReservation.canRecordPayment} canCancel={selectedReservation.canCancel} readiness={selectedReservation.readiness} onBack={() => setStep(1)}
+          staffUse={selectedReservation.staffUse} canRequestStaffUse={selectedReservation.canRequestStaffUse} canApproveStaffUse={selectedReservation.canApproveStaffUse} />
       ) : (
         <section className="panel panel-spacious">
           <form key={`${selectedId}:${reservationId}`} action={action} className="move-in-form">
