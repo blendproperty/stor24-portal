@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { mriPropertyReceipt, mriPropertyReceiptSample, type MriPropertyReceiptCheck } from "@/lib/mri-property-receipt";
 import type { mriSandboxWorkspace } from "@/lib/mri-service";
 type Workspace = Awaited<ReturnType<typeof mriSandboxWorkspace>>;
 const endpoint = "/api/v1/billing/mri/sandbox";
@@ -15,16 +16,22 @@ const failures: Record<string, string> = {
 export function MriSandboxWorkspace() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null), [canManage, setCanManage] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [receiptCheck, setReceiptCheck] = useState<MriPropertyReceiptCheck | null>(null);
   useEffect(() => {
     const abort = new AbortController();
     fetch(endpoint, { cache: "no-store", signal: abort.signal }).then(async r => { const data = await r.json(); if (!r.ok) throw new Error(data.error); setWorkspace(data); setCanManage(data.canManage); }).catch(e => { if (!abort.signal.aborted) setError(e instanceof Error ? e.message : "Unable to load sandbox."); });
     return () => abort.abort();
   }, []);
-  async function act(action: "prepare" | "check") {
-    if (!workspace) return; setBusy(true); setError(""); setNotice("");
+  async function act(action: "prepare" | "check" | "check-property-receipt") {
+    if (!workspace) return; setBusy(true); setError(""); setNotice(""); setReceiptCheck(null);
     try {
       const r = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, revision: workspace.configuration.revision, ...(action === "prepare" ? { sourceRevision: workspace.sourceRevision } : {}) }) });
-      const data = await r.json(); if (!r.ok) throw new Error(data.error); setWorkspace(data);
+      const data = await r.json(); if (!r.ok) throw new Error(data.error);
+      if (action === "check-property-receipt") {
+        setReceiptCheck(data);
+        return;
+      }
+      setWorkspace(data);
       setNotice(action === "prepare" ? "Separate sandbox settings saved. Run the sandbox check next." : data.configuration.databaseReadable ? "BlendTest sign-in, exact target discovery and property read succeeded." : "Sandbox access was not verified. Review the result below.");
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to complete sandbox action."); } finally { setBusy(false); }
   }
@@ -41,6 +48,32 @@ export function MriSandboxWorkspace() {
         {canManage ? <div className="mapping-actions"><button disabled={busy || !workspace.storedTestAvailable || !workspace.sourceRevision} onClick={() => act("prepare")}>{config.credentialsStored ? "Refresh from stored test connection" : "Use stored test connection"}</button><button disabled={busy || !config.credentialsStored || !config.revision} onClick={() => act("check")}>Run sandbox check</button></div> : <p>You have read-only access. An organisation-wide MRI manager can prepare and check this connection.</p>}
         {!workspace.storedTestAvailable && <p>The stored MRI account must discover BlendTest. Run a connection check in MRI accounting to refresh the database list.</p>}
         <p>The check authenticates, verifies the exact test database against current MRI discovery and reads one page of property metadata. Tokens and database identifiers stay private.</p>
+      </section>
+      <section className="mapping-panel">
+        <h2>Storage rent receipt test</h2>
+        <p>Use this fictional receipt to review the mapping and trace the receipt back to a STOR24 account. The BlendTest check reads the property and codes from MRI.</p>
+        <dl>
+          <dt>Property code</dt><dd>{mriPropertyReceipt.propertyCode}</dd>
+          <dt>Transaction code (GL)</dt><dd>{mriPropertyReceipt.transactionCode} (Storage Rent)</dd>
+          <dt>Transaction type</dt><dd>{mriPropertyReceipt.transactionType} (Property - Receipt)</dd>
+          <dt>Tax code</dt><dd>{mriPropertyReceipt.taxCode}</dd>
+          <dt>Sample receipt amount</dt><dd>{mriPropertyReceiptSample.amount}</dd>
+          <dt>Sample bank reference</dt><dd>{mriPropertyReceiptSample.bankReference}</dd>
+          <dt>Sample remark</dt><dd>{mriPropertyReceiptSample.remark}</dd>
+        </dl>
+        {canManage && <div className="mapping-actions"><button disabled={busy || !config.credentialsStored || !config.revision} onClick={() => act("check-property-receipt")}>Check receipt setup in BlendTest</button></div>}
+        {receiptCheck && <div role="status">
+          {receiptCheck.property === "unavailable"
+            ? <p>MRI did not return property 474 in BlendTest. Confirm the property is set up there and assigned to the API account.</p>
+            : <ul>
+              <li>Property 474 found in BlendTest.</li>
+              <li>{receiptCheck.propertyOwnerAndOpen ? "MRI lists the property and its owner entity as open." : "Verify the property and owner accounting status in MRI."}</li>
+              <li>Confirm the default cashbook in MRI Finance.</li>
+              <li>{receiptCheck.transactionCodeFound ? "Storage rent code i015 found for property receipt capture." : "Storage rent code i015 could not be verified for property receipt capture."}</li>
+              <li>{receiptCheck.taxCodeFound ? "Tax code 1 found." : "Tax code 1 could not be verified."}</li>
+            </ul>}
+        </div>}
+        <p>Receipt submission requires supported MRI receipt-line creation, posting and readback operations.</p>
       </section>
       <section className="mapping-panel"><h2>Journal testing readiness</h2>
         {verified && config.propertyCount === 0 && <p className="mapping-error">MRI returned no accessible properties in BlendTest. Create or assign the dedicated test property and entity before testing journals.</p>}

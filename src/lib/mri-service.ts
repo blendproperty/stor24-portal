@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import type { RequestScope } from "@/lib/scope";
 import { decryptIntegrationSecret, encryptIntegrationSecret, integrationEncryptionConfigured } from "@/lib/integrations/integration-secret-vault";
-import { verifyMriAccess } from "@/lib/integrations/mri-provider";
+import { verifyMriAccess, verifyMriPropertyReceiptSetup } from "@/lib/integrations/mri-provider";
 import { isTestPayment } from "@/lib/payments/payment-evidence";
 import { mriMonthRange, mriSettingsSchema, summariseMriSource } from "@/lib/mri-policy";
 
@@ -119,6 +119,42 @@ export async function checkMriConnection(scope: RequestScope, revision: string, 
     } });
   }, { isolationLevel: "Serializable" });
   return mriConfiguration(scope, lane);
+}
+
+export async function checkMriPropertyReceipt(scope: RequestScope, revision: string, fetcher: typeof fetch = fetch) {
+  orgScope(scope);
+  const [sandbox, primary] = await Promise.all([
+    connection(db, scope.organisationId, "sandbox"),
+    connection(db, scope.organisationId),
+  ]);
+  if (!sandbox || sandbox.updatedAt.toISOString() !== revision) throw new Error("MRI_CHANGED");
+  const config = stored(sandbox.config);
+  const primaryIdentifier = primary ? stored(primary.config).databaseIdentifierEncrypted : undefined;
+  if (config.environment !== "test" || config.databaseLabel !== MRI_SANDBOX_DATABASE || !config.databaseIdentifierEncrypted) throw new Error("MRI_SANDBOX_TARGET");
+  if (!config.loginEncrypted || !config.passwordEncrypted) throw new Error("MRI_CREDENTIALS");
+  const databaseIdentifier = decryptIntegrationSecret(config.databaseIdentifierEncrypted);
+  if (primaryIdentifier && decryptIntegrationSecret(primaryIdentifier) === databaseIdentifier) throw new Error("MRI_SANDBOX_SHARED_TARGET");
+  const result = await verifyMriPropertyReceiptSetup({
+    databaseIdentifier,
+    login: decryptIntegrationSecret(config.loginEncrypted),
+    password: decryptIntegrationSecret(config.passwordEncrypted),
+  }, fetcher);
+
+  await db.$transaction(async tx => {
+    const currentSandbox = await connection(tx, scope.organisationId, "sandbox");
+    const currentPrimary = await connection(tx, scope.organisationId);
+    if (currentSandbox?.updatedAt.toISOString() !== revision
+      || currentPrimary?.updatedAt.toISOString() !== primary?.updatedAt.toISOString()) throw new Error("MRI_CHANGED");
+    await tx.auditEvent.create({ data: {
+      organisationId: scope.organisationId,
+      actorId: scope.userId,
+      action: "integration.mri.sandbox.property_receipt.checked",
+      entityType: "IntegrationConnection",
+      entityId: sandbox.id,
+      after: { ...result, target: MRI_SANDBOX_DATABASE, postingEnabled: false },
+    } });
+  }, { isolationLevel: "Serializable" });
+  return result;
 }
 
 export async function mriSandboxWorkspace(scope: RequestScope) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { db } from "../../src/lib/db";
-import { checkMriConnection, mriConfiguration, mriSandboxWorkspace, saveMriConfiguration, prepareStoredMriSandbox } from "../../src/lib/mri-service";
+import { checkMriConnection, checkMriPropertyReceipt, mriConfiguration, mriSandboxWorkspace, saveMriConfiguration, prepareStoredMriSandbox } from "../../src/lib/mri-service";
 
 test("isolated MRI sandbox targets, preserved primary settings and real-adapter checks", async t => {
   assert.equal(process.env.MERCHANDISE_DB_TEST, "isolated-ci"); assert.equal(new URL(process.env.DATABASE_URL!).hostname, "localhost");
@@ -38,6 +38,36 @@ test("isolated MRI sandbox targets, preserved primary settings and real-adapter 
       for (const secret of ["ci-access-token-only", "ci-sandbox-only", "ci-login-only", "ci-password-only"]) assert.ok(!JSON.stringify([audits, before, after]).includes(secret));
       assert.equal(await db.webhookOutbox.count({ where: { organisationId: scope.organisationId } }), 0);
       assert.equal(await db.ledgerEntry.count({ where: { account: { customer: { organisationId: scope.organisationId } } } }), 0);
+    });
+    await t.test("property receipt lookup audits the result and rejects stale or shared targets", async () => {
+      const scope = await fixture(), workspace = await mriSandboxWorkspace(scope);
+      const prepared = await prepareStoredMriSandbox(scope, { sourceRevision: workspace.sourceRevision, revision: null });
+      const revision = prepared.configuration.revision!;
+      const lookup: typeof fetch = async (url, init) => {
+        const path = String(url);
+        if (path.endsWith("SearchProperties")) return Response.json({ ResultCount: 1, ResultSet: [{ PropertyId: 74, PropertyCode: "474", OwnerEntityId: 3, PropertyClosed: false, OwnerClosed: false }] });
+        if (path.endsWith("SearchTransactionCodes")) return Response.json({ ResultCount: 1, ResultSet: [{ TransactionCode: "i015" }] });
+        if (path.endsWith("SearchTaxTypes")) return Response.json({ ResultCount: 1, ResultSet: [{ TaxTypeCode: "1" }] });
+        return fake(url, init);
+      };
+      const before = await db.integrationConnection.findMany({ where: { organisationId: scope.organisationId }, orderBy: { id: "asc" } });
+      const result = await checkMriPropertyReceipt(scope, revision, lookup);
+      assert.deepEqual(result, { property: "found", propertyOwnerAndOpen: true, transactionCodeFound: true, taxCodeFound: true });
+      const audit = await db.auditEvent.findFirstOrThrow({ where: { organisationId: scope.organisationId, action: "integration.mri.sandbox.property_receipt.checked" } });
+      assert.deepEqual(audit.after, { ...result, target: "BlendTest", postingEnabled: false });
+      assert.deepEqual(await db.integrationConnection.findMany({ where: { organisationId: scope.organisationId }, orderBy: { id: "asc" } }), before);
+
+      await assert.rejects(checkMriPropertyReceipt(scope, revision, async (url, init) => {
+        if (String(url).endsWith("SearchProperties")) {
+          const primary = await mriConfiguration(scope);
+          await saveMriConfiguration(scope, { revision: primary.revision, databaseLabel: "Blend", environment: "live", databaseIdentifier: "ci-sandbox-only" });
+        }
+        return lookup(url, init);
+      }), /MRI_CHANGED/);
+      let calls = 0;
+      await assert.rejects(checkMriPropertyReceipt(scope, revision, async () => { calls++; throw Error("unexpected"); }), /MRI_SANDBOX_SHARED_TARGET/);
+      assert.equal(calls, 0);
+      assert.equal(await db.auditEvent.count({ where: { organisationId: scope.organisationId, action: "integration.mri.sandbox.property_receipt.checked" } }), 1);
     });
     await t.test("provider discovery must match the test identifier before property reads; failure clears proof", async () => {
       const scope = await fixture(), workspace = await mriSandboxWorkspace(scope);
