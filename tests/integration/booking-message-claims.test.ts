@@ -181,6 +181,30 @@ test("welcome history retains actual scoped attempts and holds automatic uncerta
     await db.tenantPortalWelcome.create({ data: { id: createHash("sha256").update(`${org.id}\0${legacy.customer.email}`).digest("hex"), organisationId: org.id, email: legacy.customer.email!, attempts: 1, nextAttemptAt: new Date(0), failed: true } });
     assert.equal(await sendTenantWelcome(legacy.customer.id, org.id, { source: legacySource }, db, send), "delivery_review_required"); assert.equal((await logs(legacy.customer.id)).length, 0);
     assert.equal(await sendTenantWelcome(legacy.customer.id, org.id, { source: legacySource, resend: true }, db, send), "sent"); assert.equal((await logs(legacy.customer.id)).length, 1);
+
+    const paper = await make();
+    await db.customer.update({ where: { id: paper.customer.id }, data: { emailVerifiedAt: null } });
+    await db.tenancy.update({ where: { id: paper.tenancy.id }, data: { status: "ACTIVE" } });
+    const paperOptions = { actorId: staff.id, staffInviteEmail: paper.customer.email!, resend: true,
+      source: { kind: "ACCOUNT" as const, id: paper.account.id, facilityId: a.id } };
+    const invitationBefore = sends;
+    assert.equal(await sendTenantWelcome(paper.customer.id, org.id, paperOptions, db, send), "ineligible");
+    const bytes = Buffer.from("%PDF-1.7 synthetic agreement");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    await db.document.create({ data: { tenancyId: paper.tenancy.id, type: "LEASE_AGREEMENT", provider: "PAPER",
+      status: "SIGNED", storageKey: "test-paper:" + paper.tenancy.id, signedAt: new Date(), sha256, pdf: { create: { bytes, sha256 } } } });
+    assert.equal(await sendTenantWelcome(paper.customer.id, org.id, { ...paperOptions, staffInviteEmail: "other@example.invalid" }, db, send), "ineligible");
+    assert.equal(sends, invitationBefore);
+    const acceptInvite = async (message: { to: string; html: string }) => {
+      assert.equal(message.to, paper.customer.email);
+      assert.match(message.html, /What you can find/);
+      sends++;
+    };
+    assert.equal(await sendTenantWelcome(paper.customer.id, org.id, paperOptions, db, acceptInvite), "sent");
+    assert.equal(await sendTenantWelcome(paper.customer.id, org.id, paperOptions, db, acceptInvite), "already_sent_or_cooling_down");
+    assert.equal(sends, invitationBefore + 1);
+    assert.equal((await logs(paper.customer.id))[0].status, "SUCCEEDED");
+    assert.equal((await db.customer.findUniqueOrThrow({ where: { id: paper.customer.id } })).emailVerifiedAt, null);
   } finally {
     if (previousAppUrl === undefined) delete process.env.APP_URL; else process.env.APP_URL = previousAppUrl;
     await db.$disconnect();
