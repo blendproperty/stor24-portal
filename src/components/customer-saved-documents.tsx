@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Camera, Download, ExternalLink, ReceiptText } from "lucide-react";
+import { Camera, Download, ExternalLink, Mail, MessageCircle, ReceiptText } from "lucide-react";
 import { z } from "zod";
 import { formatSouthAfricaDate } from "@/lib/south-africa-time";
 
@@ -11,25 +11,19 @@ const documentList = z.object({ data: z.array(z.object({
 })), moveInInvoices: z.array(z.object({
   accountId: z.string(), account: z.string(), facility: z.string(), balance: z.string(),
   lines: z.array(z.object({ id: z.string(), amount: z.string(), tax: z.string() })).min(1),
-})).default([]), welcomeAccountId: z.string().nullable().default(null), photoStores: z.array(z.object({ id: z.string(), name: z.string(), version: z.number() })).default([]) });
+})).default([]), welcomeAccountId: z.string().nullable().default(null),
+  welcomeWhatsApp: z.object({ phone: z.string().nullable(), blockedReason: z.string().nullable() }).nullable().default(null),
+  photoStores: z.array(z.object({ id: z.string(), name: z.string(), version: z.number() })).default([]) });
 type Document = z.infer<typeof documentList>["data"][number];
 const labels = { LEASE_AGREEMENT: "Signed lease agreement", INVOICE: "Invoice", STATEMENT: "Statement" };
 
 const customerSignInUrl = "https://portal.stor24.co.za/my";
-const welcomeEmailSubject = "Your My STOR24 sign-in link";
-const welcomeEmailBody = `Hello,
-
-You can access your STOR24 account at ${customerSignInUrl}
-
-Enter the email address you gave us for your storage account and request a sign-in code. Once signed in, you can view your account and download available documents.
-
-STOR24`;
 const zar = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" });
 
 export function CustomerSavedDocuments({ customerId, customerEmail }: { customerId: string; customerEmail?: string | null }) {
   const url = `/api/v1/customers/${encodeURIComponent(customerId)}/documents`;
   const [documents, setDocuments] = useState<Document[] | null>(null);
-  const [options, setOptions] = useState<Pick<z.infer<typeof documentList>, "moveInInvoices" | "photoStores" | "welcomeAccountId"> | null>(null);
+  const [options, setOptions] = useState<Pick<z.infer<typeof documentList>, "moveInInvoices" | "photoStores" | "welcomeAccountId" | "welcomeWhatsApp"> | null>(null);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -55,7 +49,7 @@ export function CustomerSavedDocuments({ customerId, customerEmail }: { customer
     return () => controller.abort();
   }, [url, attempt]);
 
-  async function send(url: string, payload: unknown, success: string) {
+  async function send(url: string, payload: unknown, success?: string) {
     setSending(true);
     setNotice("");
     try {
@@ -64,7 +58,7 @@ export function CustomerSavedDocuments({ customerId, customerEmail }: { customer
       });
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : result.error?.message ?? "Check staff permissions before sending.");
-      setNotice(success);
+      setNotice(success ?? result.message ?? "Delivery could not be confirmed.");
     } catch (error) {
       setNotice(error instanceof TypeError ? "Delivery could not be confirmed. Review the saved record before retrying."
         : error instanceof Error ? error.message : "Delivery could not be confirmed.");
@@ -75,32 +69,43 @@ export function CustomerSavedDocuments({ customerId, customerEmail }: { customer
   }
 
   const welcomeAccountId = options?.welcomeAccountId;
+  const welcomeWhatsApp = options?.welcomeWhatsApp;
+  const whatsappReady = Boolean(welcomeWhatsApp?.phone && !welcomeWhatsApp.blockedReason);
+  const invitationUnavailable = "My STOR24 invitations require an active tenancy with an eligible sign-in email and staff permission.";
+
+  function invite(channel: "email" | "whatsapp" | "both") {
+    if (!welcomeAccountId || !customerEmail || (channel !== "email" && !whatsappReady)) return;
+    void send(`/api/v1/accounts/${encodeURIComponent(welcomeAccountId)}/invitation`, {
+      customerId, channel, email: customerEmail, phone: channel === "email" ? null : welcomeWhatsApp?.phone, attemptId: crypto.randomUUID(),
+    });
+  }
 
   return <>
-    {customerEmail && options && <section className="tenant-document-actions" aria-label="Email to tenant">
-      <h3>Email to tenant</h3>
+    {customerEmail && options && <section className="tenant-document-actions" aria-label="Send to tenant">
+      <h3>Send to tenant</h3>
       <p className="tenant-document-recipient">{customerEmail}</p>
       <div className="tenant-document-action-grid">
         <div className="tenant-document-action">
           <h4><ExternalLink size={20} aria-hidden="true" />My STOR24</h4>
-          <p>Customers sign in with their registered email and an emailed code.</p>
-          <p><a href={customerSignInUrl} target="_blank" rel="noreferrer">{customerSignInUrl}</a></p>
+          <p>The tenant’s online storage account. They can check their balance and find signed leases, issued invoices, receipts and statements.</p>
+          <p>Tenants sign in with the email on their account and a one-time code.</p>
+          {welcomeAccountId ? <>
+            {welcomeWhatsApp?.phone && <p>WhatsApp to {welcomeWhatsApp.phone}</p>}
+            <div className="tenant-invitation-buttons">
+              <button type="button" className="button tenant-document-send" disabled={sending} onClick={() => invite("email")}><Mail size={16} aria-hidden="true" />Send email</button>
+              <button type="button" className="button button-secondary" disabled={sending || !whatsappReady} onClick={() => invite("whatsapp")}><MessageCircle size={16} aria-hidden="true" />Send WhatsApp</button>
+              <button type="button" className="button button-secondary" disabled={sending || !whatsappReady} onClick={() => invite("both")}>Send both</button>
+            </div>
+            {!whatsappReady && <p>{welcomeWhatsApp?.blockedReason ?? "WhatsApp sending is unavailable for this account."}</p>}
+          </> : <p>{invitationUnavailable}</p>}
           <button type="button" className="button button-secondary" onClick={async () => {
             try {
               await navigator.clipboard.writeText(customerSignInUrl);
               setNotice("My STOR24 sign-in link copied.");
             } catch {
-              setNotice("Copy the visible My STOR24 link to share it.");
+              setNotice("The My STOR24 link could not be copied.");
             }
           }}>Copy sign-in link</button>
-          {welcomeAccountId ? <button type="button" className="button tenant-document-send" disabled={sending} onClick={() => {
-            if (!window.confirm("Email the My STOR24 welcome to " + customerEmail + "?")) return;
-            void send("/api/v1/accounts/" + encodeURIComponent(welcomeAccountId) + "/welcome", {},
-              "My STOR24 welcome email sent to the customer's verified email address.");
-          }}>Email My STOR24 welcome</button> : <a className="button tenant-document-send"
-            href={`mailto:${encodeURIComponent(customerEmail)}?subject=${encodeURIComponent(welcomeEmailSubject)}&body=${encodeURIComponent(welcomeEmailBody)}`}>
-            Compose sign-in email
-          </a>}
         </div>
         {options.moveInInvoices.map(invoice => {
           const total = invoice.lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100;
@@ -132,7 +137,7 @@ export function CustomerSavedDocuments({ customerId, customerEmail }: { customer
         </div>)}
       </div>
     </section>}
-    <div className="tenant-document-status" role="status">{sending ? "Sending email…" : notice}</div>
+    <div className="tenant-document-status" role="status">{sending ? "Sending…" : notice}</div>
     <section className="tenant-saved-documents" aria-label="Saved tenancy documents">
       <h3>Saved tenancy documents</h3>
       {error ? <div role="alert"><p>{error}</p><button type="button" className="button button-secondary"
