@@ -6,6 +6,8 @@ import { remoteHikCentralPhotoPolicy } from "@/lib/hikcentral-face-capture";
 import { photoControlSnapshot } from "@/lib/facial-photo-control";
 import { protectDlpResponse } from "@/lib/dlp-transfer-service";
 import { facilityWhere, requirePermissionScope } from "@/lib/scope";
+import { invitedTenancy } from "@/lib/tenant-welcome-source";
+import { tenantInvitationWhatsAppBlock } from "@/lib/tenant-invitation-whatsapp";
 
 const privateHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 
@@ -72,9 +74,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
         tenancy: { select: { facility: { select: { name: true } }, account: { select: { accountNumber: true } } } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    const [invoiceScope, photoScope] = await Promise.all([
+    const [invoiceScope, photoScope, whatsappScope] = await Promise.all([
       billing ? optionalScope("billing.documents.send") : null,
       optionalScope("access.manage"),
+      billing ? optionalScope("operations.manage") : null,
     ]);
     const [invoiceAccounts, photoCustomer, photoControl, welcomeTenancy] = await Promise.all([
       invoiceScope && billing ? db.tenancy.findMany({
@@ -99,10 +102,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
       }) : null,
       photoScope ? photoControlSnapshot(scope.organisationId, scope.userId) : null,
       invoiceScope ? db.tenancy.findFirst({
-        where: { ...tenancy, AND: [{ facility: facilityWhere(invoiceScope) }],
-          status: { in: ["ACTIVE", "NOTICE_GIVEN"] },
-          customer: { organisationId: scope.organisationId, email: { not: null }, emailVerifiedAt: { not: null } } },
-        select: { account: { select: { id: true } } },
+        where: { ...invitedTenancy, ...tenancy, AND: [{ facility: facilityWhere(invoiceScope) }],
+          customer: { organisationId: scope.organisationId, email: { not: null } } },
+        select: { account: { select: { id: true } }, facilityId: true, customer: { select: { phone: true, communicationConsent: true } } },
         orderBy: { id: "asc" },
       }) : null,
     ]);
@@ -122,7 +124,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ cust
       .filter(({ facility }) => remoteHikCentralPhotoPolicy(scope.organisationId, facility.id))
       .map(({ facility }) => [facility.id, { ...facility, version: existingPhoto?.version ?? 0 }])).values()] : [];
 
-    return Response.json({ moveInInvoices, photoStores, welcomeAccountId: welcomeTenancy?.account?.id ?? null, data: documents.map(document => ({
+    const canInviteByWhatsApp = welcomeTenancy && whatsappScope &&
+      (whatsappScope.unrestrictedFacilities || whatsappScope.facilityIds.includes(welcomeTenancy.facilityId));
+    const welcomeWhatsApp = canInviteByWhatsApp && welcomeTenancy.customer ? {
+      phone: welcomeTenancy.customer.phone,
+      blockedReason: tenantInvitationWhatsAppBlock(welcomeTenancy.customer.phone, welcomeTenancy.customer.communicationConsent),
+    } : null;
+
+    return Response.json({ moveInInvoices, photoStores, welcomeAccountId: welcomeTenancy?.account?.id ?? null, welcomeWhatsApp, data: documents.map(document => ({
       id: document.id,
       type: document.type,
       reference: document.type === "LEASE_AGREEMENT" ? null : document.externalId,

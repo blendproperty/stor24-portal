@@ -40,6 +40,11 @@ function fixture(permissions) {
     } },
     "@/lib/hikcentral-face-capture": { remoteHikCentralPhotoPolicy: (_organisationId, facilityId) => facilityId === "store-a" },
     "@/lib/facial-photo-control": { photoControlSnapshot: async () => ({ enabled: true }) },
+    "@/lib/tenant-welcome-source": { invitedTenancy: { status: { in: ["ACTIVE", "NOTICE_GIVEN"] }, OR: [
+      { customer: { emailVerifiedAt: { not: null } } },
+      { documents: { some: { type: "LEASE_AGREEMENT", provider: "PAPER", status: "SIGNED" } } },
+    ] } },
+    "@/lib/tenant-invitation-whatsapp": { tenantInvitationWhatsAppBlock: (_phone, consent) => consent?.whatsapp ? null : "Consent required" },
     "@/lib/scope": {
       requirePermissionScope: async permission => {
         if (!(permission in permissions)) throw new Error("FORBIDDEN");
@@ -89,7 +94,7 @@ test("customer documents require staff operations access and enforce separate fa
 
 test("tenant send options scope invoices and photos and exclude a reversed move-in charge", async () => {
   const { state, get } = fixture({
-    "operations.view": ["store-a"], "billing.view": ["store-a"], "billing.documents.send": ["store-a"], "access.manage": ["store-a"],
+    "operations.view": ["store-a"], "billing.view": ["store-a"], "billing.documents.send": ["store-a"], "access.manage": ["store-a"], "operations.manage": ["store-a"],
   });
   const money = value => ({ gt: n => value > n, toFixed: digits => value.toFixed(digits) });
   state.accounts = [{ facility: { name: "Midpoint" }, account: { id: "a", accountNumber: "SYN-ACCOUNT", balance: money(0), ledgerEntries: [
@@ -99,12 +104,14 @@ test("tenant send options scope invoices and photos and exclude a reversed move-
   ] } }];
   state.photoCustomer = { tenancies: [{ facility: { id: "store-a", name: "Midpoint" } }, { facility: { id: "store-b", name: "Other" } }] };
   assert.equal((await (await get()).json()).welcomeAccountId, null);
-  state.welcomeTenancy = { account: { id: "a" } };
-  const { moveInInvoices, photoStores, welcomeAccountId } = await (await get()).json();
+  state.welcomeTenancy = { account: { id: "a" }, facilityId: "store-a", customer: { phone: "+27000000000", communicationConsent: { whatsapp: true } } };
+  const { moveInInvoices, photoStores, welcomeAccountId, welcomeWhatsApp } = await (await get()).json();
   assert.equal(welcomeAccountId, "a");
+  assert.deepEqual(welcomeWhatsApp, { phone: "+27000000000", blockedReason: null });
   assert.equal(state.welcomeOptions.where.customerId, "customer-a");
   assert.equal(state.welcomeOptions.where.account.customerId, "customer-a");
-  assert.equal(state.welcomeOptions.where.customer.emailVerifiedAt.not, null);
+  assert.equal(state.welcomeOptions.where.OR[0].customer.emailVerifiedAt.not, null);
+  assert.equal(state.welcomeOptions.where.OR[1].documents.some.provider, "PAPER");
   assert.deepEqual(state.welcomeOptions.where.AND[0].facility.id.in, ["store-a"]);
   assert.deepEqual(moveInInvoices[0].lines, [{ id: "paid-charge", amount: "4500.00", tax: "586.96" }]);
   assert.deepEqual(photoStores, [{ id: "store-a", name: "Midpoint", version: 0 }]);
