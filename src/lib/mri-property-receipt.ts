@@ -17,7 +17,7 @@ export const mriPropertyReceiptSample = {
 
 export type MriPropertyReceiptCheck = {
   property: "found" | "unavailable";
-  cashBookReady: boolean;
+  propertyOwnerAndOpen: boolean;
   transactionCodeFound: boolean;
   taxCodeFound: boolean;
 };

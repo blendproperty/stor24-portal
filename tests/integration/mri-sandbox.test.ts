@@ -45,20 +45,20 @@ test("isolated MRI sandbox targets, preserved primary settings and real-adapter 
       const revision = prepared.configuration.revision!;
       const lookup: typeof fetch = async (url, init) => {
         const path = String(url);
-        if (path.endsWith("/474")) return Response.json({ PropertyId: 74, PropertyCode: "474", OwnerEntityId: 3, CashBookId: 4, CloseAllAccounting: false });
+        if (path.endsWith("SearchProperties")) return Response.json({ ResultCount: 1, ResultSet: [{ PropertyId: 74, PropertyCode: "474", OwnerEntityId: 3, PropertyClosed: false, OwnerClosed: false }] });
         if (path.endsWith("SearchTransactionCodes")) return Response.json({ ResultCount: 1, ResultSet: [{ TransactionCode: "i015" }] });
         if (path.endsWith("SearchTaxTypes")) return Response.json({ ResultCount: 1, ResultSet: [{ TaxTypeCode: "1" }] });
         return fake(url, init);
       };
       const before = await db.integrationConnection.findMany({ where: { organisationId: scope.organisationId }, orderBy: { id: "asc" } });
       const result = await checkMriPropertyReceipt(scope, revision, lookup);
-      assert.deepEqual(result, { property: "found", cashBookReady: true, transactionCodeFound: true, taxCodeFound: true });
+      assert.deepEqual(result, { property: "found", propertyOwnerAndOpen: true, transactionCodeFound: true, taxCodeFound: true });
       const audit = await db.auditEvent.findFirstOrThrow({ where: { organisationId: scope.organisationId, action: "integration.mri.sandbox.property_receipt.checked" } });
       assert.deepEqual(audit.after, { ...result, target: "BlendTest", postingEnabled: false });
       assert.deepEqual(await db.integrationConnection.findMany({ where: { organisationId: scope.organisationId }, orderBy: { id: "asc" } }), before);
 
       await assert.rejects(checkMriPropertyReceipt(scope, revision, async (url, init) => {
-        if (String(url).endsWith("/474")) {
+        if (String(url).endsWith("SearchProperties")) {
           const primary = await mriConfiguration(scope);
           await saveMriConfiguration(scope, { revision: primary.revision, databaseLabel: "Blend", environment: "live", databaseIdentifier: "ci-sandbox-only" });
         }

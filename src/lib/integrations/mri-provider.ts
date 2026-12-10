@@ -12,14 +12,13 @@ async function json(response: Response) {
   try { return JSON.parse((await boundedBody(response, 128000)).toString()); }
   catch { throw new Error("MRI_RESPONSE_INVALID"); }
 }
-async function request(path: string, init: RequestInit, fetcher: typeof fetch, notFoundIsNull = false) {
+async function request(path: string, init: RequestInit, fetcher: typeof fetch) {
   let response: Response;
   try { response = await fetcher(`${MRI_API_BASE}${path}`, { ...init, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15000) }); }
   catch { throw new Error("MRI_NETWORK"); }
   if (!response.ok) {
     // Never echo token bodies, passwords, headers or provider diagnostics.
     await response.body?.cancel();
-    if (notFoundIsNull && response.status === 404) return null;
     throw new Error(response.status === 401 || response.status === 403 || (path === "/v2/Token" && response.status === 400) ? "MRI_AUTH_REJECTED" : "MRI_PROVIDER_UNAVAILABLE");
   }
   return json(response);
@@ -65,10 +64,10 @@ export async function verifyMriAccess(credentials: MriCredentials, fetcher: type
 
 const receiptProperty = z.object({
   PropertyId: z.number().int().positive(),
-  PropertyCode: z.literal(mriPropertyReceipt.propertyCode),
-  OwnerEntityId: z.number().int(),
-  CashBookId: z.number().int(),
-  CloseAllAccounting: z.boolean(),
+  PropertyCode: z.string(),
+  OwnerEntityId: z.number().int().nullish(),
+  PropertyClosed: z.boolean().nullish(),
+  OwnerClosed: z.boolean().nullish(),
 });
 
 const codePage = <T extends z.ZodType>(row: T) => z.object({
@@ -76,22 +75,36 @@ const codePage = <T extends z.ZodType>(row: T) => z.object({
   ResultSet: z.array(row).max(20),
 });
 
+const propertyPage = codePage(receiptProperty);
+
+async function findMriReceiptProperty(search: (path: string, filters: Record<string, string | number>) => Promise<unknown>) {
+  const rows: z.infer<typeof receiptProperty>[] = [];
+  let total: number | undefined;
+  for (let pageIndex = 0; pageIndex < 5; pageIndex++) {
+    const parsed = propertyPage.safeParse(await search("/v2/Properties/SearchProperties", { PageIndex: pageIndex }));
+    if (!parsed.success) throw new Error("MRI_RESPONSE_INVALID");
+    const { ResultCount, ResultSet } = parsed.data;
+    total ??= ResultCount;
+    if (ResultCount !== total) throw new Error("MRI_RESPONSE_INVALID");
+    if (total > 100) throw new Error("MRI_PROPERTY_LIST_LIMIT");
+    rows.push(...ResultSet);
+    if (rows.length > total || new Set(rows.map(row => row.PropertyId)).size !== rows.length) throw new Error("MRI_RESPONSE_INVALID");
+    if (rows.length === total) {
+      const matches = rows.filter(row => row.PropertyCode === mriPropertyReceipt.propertyCode);
+      if (matches.length > 1) throw new Error("MRI_PROPERTY_AMBIGUOUS");
+      return matches[0] ?? null;
+    }
+    if (ResultSet.length !== 20) throw new Error("MRI_RESPONSE_INVALID");
+  }
+  throw new Error("MRI_RESPONSE_INVALID");
+}
+
 export async function verifyMriPropertyReceiptSetup(
   credentials: MriCredentials & { databaseIdentifier: string },
   fetcher: typeof fetch = fetch,
 ): Promise<MriPropertyReceiptCheck> {
   const { headers } = await discoverMriDatabase({ ...credentials, expectedDatabaseLabel: "BlendTest" }, fetcher);
   const databaseHeaders = { ...headers, DatabaseIdentifier: credentials.databaseIdentifier };
-  const raw = await request(
-    "/v2/Properties/PropertyDetailsByCode/" + mriPropertyReceipt.propertyCode,
-    { method: "GET", headers: databaseHeaders },
-    fetcher,
-    true,
-  );
-  if (raw === null) return { property: "unavailable", cashBookReady: false, transactionCodeFound: false, taxCodeFound: false };
-  const property = receiptProperty.safeParse(raw);
-  if (!property.success) throw new Error("MRI_RESPONSE_INVALID");
-
   function search(path: string, filters: Record<string, string | number>) {
     return request(path, {
       method: "POST",
@@ -99,9 +112,11 @@ export async function verifyMriPropertyReceiptSetup(
       body: JSON.stringify({ PageIndex: 0, PageSize: 20, ...filters }),
     }, fetcher);
   }
+  const property = await findMriReceiptProperty(search);
+  if (!property) return { property: "unavailable", propertyOwnerAndOpen: false, transactionCodeFound: false, taxCodeFound: false };
   const [codes, taxes] = await Promise.all([
     search("/v2/TransactionCodes/SearchTransactionCodes", {
-      PropertyId: property.data.PropertyId,
+      PropertyId: property.PropertyId,
       TransactionSource: mriPropertyReceipt.transactionSource,
       SearchTerm: mriPropertyReceipt.transactionCode,
     }),
@@ -112,7 +127,7 @@ export async function verifyMriPropertyReceiptSetup(
   if (!transactionCodes.success || !taxTypes.success) throw new Error("MRI_RESPONSE_INVALID");
   return {
     property: "found",
-    cashBookReady: property.data.OwnerEntityId > 0 && property.data.CashBookId > 0 && !property.data.CloseAllAccounting,
+    propertyOwnerAndOpen: (property.OwnerEntityId ?? 0) > 0 && property.PropertyClosed === false && property.OwnerClosed === false,
     transactionCodeFound: transactionCodes.data.ResultCount === transactionCodes.data.ResultSet.length
       && transactionCodes.data.ResultSet.filter(row => row.TransactionCode.toLowerCase() === mriPropertyReceipt.transactionCode).length === 1,
     taxCodeFound: taxTypes.data.ResultSet.some(row => row.TaxTypeCode === mriPropertyReceipt.taxCode),

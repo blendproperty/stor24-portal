@@ -67,7 +67,8 @@ export function MriSandboxWorkspace() {
             ? <p>MRI did not return property 474 in BlendTest. Confirm the property is set up there and assigned to the API account.</p>
             : <ul>
               <li>Property 474 found in BlendTest.</li>
-              <li>{receiptCheck.cashBookReady ? "Property has an owner entity and default cashbook, with accounting open." : "Check the owner entity, default cashbook and accounting status for this property."}</li>
+              <li>{receiptCheck.propertyOwnerAndOpen ? "MRI lists the property and its owner entity as open." : "Verify the property and owner accounting status in MRI."}</li>
+              <li>Confirm the default cashbook in MRI Finance.</li>
               <li>{receiptCheck.transactionCodeFound ? "Storage rent code i015 found for property receipt capture." : "Storage rent code i015 could not be verified for property receipt capture."}</li>
               <li>{receiptCheck.taxCodeFound ? "Tax code 1 found." : "Tax code 1 could not be verified."}</li>
             </ul>}

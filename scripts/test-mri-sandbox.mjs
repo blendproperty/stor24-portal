@@ -21,8 +21,8 @@ try {
     if (command) {
       commands.push(command);
       if (command.action === "check-property-receipt") {
-        if (fail) return route.fulfill({ json: { property: "unavailable", cashBookReady: false, transactionCodeFound: false, taxCodeFound: false } });
-        return route.fulfill({ json: { property: "found", cashBookReady: true, transactionCodeFound: true, taxCodeFound: true } });
+        if (fail) return route.fulfill({ json: { property: "unavailable", propertyOwnerAndOpen: false, transactionCodeFound: false, taxCodeFound: false } });
+        return route.fulfill({ json: { property: "found", propertyOwnerAndOpen: true, transactionCodeFound: true, taxCodeFound: true } });
       }
       if (command.action === "prepare") workspace.configuration = { ...workspace.configuration, revision: "2026-10-13T07:01:00.000Z", credentialsStored: true };
       if (command.action === "check") workspace.configuration = { ...workspace.configuration, revision: "2026-10-13T07:02:00.000Z", authenticated: !fail, databaseReadable: !fail, checkedAt: "2026-10-13T07:02:00.000Z", propertyCount: fail ? null : 0, failureCode: fail ? "MRI_SANDBOX_TARGET" : "MRI_JOURNAL_NOT_ENABLED" };

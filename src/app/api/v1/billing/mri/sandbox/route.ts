@@ -25,6 +25,8 @@ const providerMessages: Record<string, string> = {
   MRI_AUTH_REJECTED: "MRI denied sign-in or lookup access in BlendTest. Ask MRI to confirm the API account's access to property 474 and the code lookups.",
   MRI_PROVIDER_UNAVAILABLE: "MRI did not complete the lookup. Confirm that property 474 is set up in BlendTest and that the API account can read it and its codes.",
   MRI_RESPONSE_INVALID: "MRI returned unexpected lookup data. The receipt setup could not be verified.",
+  MRI_PROPERTY_LIST_LIMIT: "BlendTest returned too many properties for the bounded lookup. Ask MRI to review the test property scope.",
+  MRI_PROPERTY_AMBIGUOUS: "BlendTest returned more than one property with code 474. Ask MRI to confirm the intended record.",
   MRI_NETWORK: "MRI could not be reached. Run a fresh check when the service is available.",
 };
 function failure(error: unknown) {
