@@ -13,13 +13,15 @@ const customer={id:'syn-2',type:'INDIVIDUAL',firstName:'Synthetic',lastName:'Cus
 try {for(const width of [1440,390,320]) {
  const page=await browser.newPage({viewport:{width,height:1000}});const errors=[];let mode='network',reads=0,writes=0;page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/v1/customers/*/history**',route=>route.fulfill({json:{data:{entries:[],nextCursor:null,facilities:[],writableFacilities:[],visibility:{communications:true,collections:true},legacyNotes:null}}}));
- let documentsUnavailable = true, invoiceSent = false, welcomeSent = 0;
+ let documentsUnavailable = true, invoiceSent = false;
+ const invitations = [];
  const sends = [];
  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
- await page.route("**/api/v1/accounts/syn-account/welcome", route => {
+ await page.route("**/api/v1/accounts/syn-account/invitation", route => {
    assert.equal(route.request().method(), "POST");
-   welcomeSent++;
-   return route.fulfill({ json: { message: "Welcome sent." } });
+   const invitation = route.request().postDataJSON();
+   invitations.push(invitation);
+   return route.fulfill({ json: { message: `Invitation sent using ${invitation.channel}.` } });
  });
  await page.route("**/api/v1/accounts/syn-account/documents", route => {
    sends.push(route.request().postDataJSON());
@@ -36,6 +38,7 @@ try {for(const width of [1440,390,320]) {
   return route.fulfill({ json: {
    moveInInvoices: invoiceSent ? [] : [{ accountId: "syn-account", account: "SYN-ACCOUNT", facility: "Midpoint", balance: "0.00", lines: [{ id: "move-in-charge", amount: "4500.00", tax: "586.96" }] }],
    welcomeAccountId: "syn-account",
+   welcomeWhatsApp: { phone: "+27000000000", blockedReason: null },
    photoStores: [{ id: "store-a", name: "Midpoint", version: 0 }],
    data: [
    { ...common, id: 'signed-paper', type: 'LEASE_AGREEMENT', reference: null, status: 'SIGNED' },
@@ -72,20 +75,20 @@ try {for(const width of [1440,390,320]) {
  documentsUnavailable = false;
  await savedDocuments.getByRole('button', { name: 'Retry' }).click();
  await expect(savedDocuments.getByRole('link', { name: 'Download signed lease agreement (PDF)' })).toHaveAttribute('href', '/api/v1/documents/signed-paper/signed');
- const emailActions = page.getByRole("region", { name: "Email to tenant" });
+ const emailActions = page.getByRole("region", { name: "Send to tenant" });
  const signIn = "https://portal.stor24.co.za/my";
- await expect(emailActions.getByRole("link", { name: signIn })).toHaveAttribute("href", signIn);
  await emailActions.getByRole("button", { name: "Copy sign-in link" }).click();
  await expect(page.locator(".tenant-document-status")).toHaveText("My STOR24 sign-in link copied.");
  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), signIn);
- const welcome = emailActions.getByRole("button", { name: "Email My STOR24 welcome" });
- page.once("dialog", dialog => dialog.dismiss());
- await welcome.click();
- assert.equal(welcomeSent, 0);
- page.once("dialog", dialog => dialog.accept());
- await welcome.click();
- await expect(page.locator(".tenant-document-status")).toContainText("My STOR24 welcome email sent");
- assert.equal(welcomeSent, 1);
+ const welcome = emailActions.getByRole("button", { name: "Send email", exact: true });
+ for (const [button, channel] of [[welcome, "email"], [emailActions.getByRole("button", { name: "Send WhatsApp" }), "whatsapp"], [emailActions.getByRole("button", { name: "Send both" }), "both"]]) {
+   await button.click();
+   await expect(page.locator(".tenant-document-status")).toHaveText(`Invitation sent using ${channel}.`);
+   const { attemptId, ...payload } = invitations.at(-1);
+   assert.match(attemptId, /^[a-f0-9-]{36}$/);
+   assert.deepEqual(payload, { customerId: "syn-2", channel, email: "test@example.invalid", phone: channel === "email" ? null : "+27000000000" });
+ }
+ assert.equal(invitations.length, 3);
  const emailInvoice = emailActions.getByRole("button", { name: "Email move-in invoice for Midpoint, account SYN-ACCOUNT", exact: true });
  const emailPhoto = emailActions.getByRole("button", { name: "Email photo link for Midpoint", exact: true });
  await expect(emailInvoice).toBeVisible();
@@ -121,10 +124,7 @@ try {for(const width of [1440,390,320]) {
  await expect(welcome).toHaveCount(0);
  await expect(emailInvoice).toHaveCount(0);
  await expect(emailPhoto).toHaveCount(0);
- const compose = emailActions.getByRole("link", { name: "Compose sign-in email" });
- const composeHref = decodeURIComponent(await compose.getAttribute("href"));
- assert.ok(composeHref.startsWith("mailto:test@example.invalid?subject="));
- assert.ok(composeHref.includes(signIn));
+ await expect(emailActions.getByText(/My STOR24 invitations require an active tenancy/)).toBeVisible();
  await expect(savedDocuments.getByText('INV-SYN')).toHaveCount(0);
  await page.screenshot({path:'output/customer-read-recovery/'+width+'.png'});await page.close();
 } console.log('PASS: customer read failures, malformed/nested, timeout, empty, deep link, denied data clearing, sign-in and GET-only saved-record recovery at1440/390/320px');}finally{await browser.close();await new Promise(r=>server.close(r));}

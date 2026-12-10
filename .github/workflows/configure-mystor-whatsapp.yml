@@ -1,0 +1,98 @@
+name: My STOR24 WhatsApp template
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Submit, check approval, or activate the approved invitation
+        required: true
+        type: choice
+        options: [submit, status, activate]
+      release:
+        description: Full SHA of the deployed release (required for activate)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ inputs.action == 'activate' && 'stor24-crm-production' || 'stor24-mystor-whatsapp-template' }}
+  cancel-in-progress: false
+
+jobs:
+  template:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.1
+      - name: Check or submit the exact template
+        id: template
+        env:
+          TEMPLATE_ACTION: ${{ inputs.action }}
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+        run: node scripts/mystor-whatsapp-template.mjs "$TEMPLATE_ACTION"
+      - name: Configure the approved template on the deployed app
+        if: inputs.action == 'activate'
+        env:
+          CONTENT_SID: ${{ steps.template.outputs.sid }}
+          APP_RELEASE: ${{ inputs.release }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -eu
+          [[ "$CONTENT_SID" =~ ^HX[0-9A-Fa-f]{32}$ && "$APP_RELEASE" =~ ^[0-9a-f]{40}$ ]]
+          test -n "$VPS_HOST" && test -n "$VPS_USER" && test -n "$VPS_KNOWN_HOSTS" && test -n "$VPS_SSH_KEY"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/stor24_crm
+          chmod 600 ~/.ssh/known_hosts ~/.ssh/stor24_crm
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectionAttempts=3 -o ConnectTimeout=20 -i ~/.ssh/stor24_crm \
+            "$VPS_USER@$VPS_HOST" "bash -s -- $CONTENT_SID $APP_RELEASE" <<'VPS'
+          set -eu
+          umask 077
+          cd /opt/stor24-crm
+          sid=$1
+          release=$2
+          [[ "$sid" =~ ^HX[0-9A-Fa-f]{32}$ && "$release" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$release"
+          test -f 'src/app/api/v1/accounts/[id]/invitation/route.ts'
+          key=TWILIO_WHATSAPP_TENANT_PORTAL_INVITATION_SID
+          compose=(docker compose --env-file .env -f compose.prod.yml)
+          container=$("${compose[@]}" ps -q app)
+          image=$(docker inspect --format '{{.Config.Image}}' "$container")
+          [[ "$image" == stor24-crm:"${release:0:7}"* ]]
+          export IMAGE_TAG="${image#stor24-crm:}"
+          test "$(docker inspect --format '{{.State.Health.Status}}' "$container")" = healthy
+          runtime_matches() {
+            "${compose[@]}" exec -T app node -e 'process.exit(process.env[process.argv[1]] === process.argv[2] ? 0 : 1)' "$key" "$sid" </dev/null
+          }
+          if grep -Fxq "$key=$sid" .env && runtime_matches; then
+            echo "Approved My STOR24 template already active for $release."
+            exit 0
+          fi
+          backup=$(mktemp .env.mystor.previous.XXXXXX)
+          proposed=$(mktemp .env.mystor.proposed.XXXXXX)
+          trap 'rm -f -- "$backup" "$proposed"' EXIT
+          cat .env > "$backup"
+          awk -v key="$key" 'index($0, key "=") != 1' .env > "$proposed"
+          printf '%s=%s\n' "$key" "$sid" >> "$proposed"
+          mv -- "$proposed" .env
+          if ! "${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 120 app </dev/null || ! runtime_matches; then
+            mv -- "$backup" .env
+            "${compose[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 120 app </dev/null
+            echo "Template activation failed and the previous configuration was restored." >&2
+            exit 1
+          fi
+          echo "Approved My STOR24 template $sid active for $release. No message sent."
+          VPS

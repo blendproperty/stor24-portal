@@ -131,3 +131,79 @@
  .is-signed-in .tenant-document-list a{padding:12px;gap:10px}
 }
 @media(prefers-reduced-motion:reduce){.is-signed-in *{scroll-behavior:auto!important}}
+
+.mystor.is-signed-in .tenant-overview-heading {
+  padding: clamp(20px, 3vw, 34px);
+  border-radius: 20px;
+  background: linear-gradient(115deg, #173d2d, #24563e);
+  color: #fffdf5;
+}
+.mystor.is-signed-in .tenant-welcome h1 {
+  font-size: clamp(34px, 4vw, 53px);
+  line-height: 1.02;
+  margin: 0 0 8px;
+}
+.mystor.is-signed-in .tenant-welcome p { color: #e1eee0; }
+.mystor.is-signed-in .tenant-unit-picker {
+  padding: 12px;
+  border-radius: 12px;
+  background: #ffffff1a;
+}
+.mystor.is-signed-in .tenant-account-summary {
+  border: 1px solid var(--mystor-line);
+  border-radius: 16px;
+  background: var(--mystor-surface);
+}
+.mystor.is-signed-in .tenant-account-main {
+  background: var(--mystor-surface);
+  color: var(--mystor-ink);
+}
+.mystor.is-signed-in .tenant-account-main > .tenant-eyebrow { color: #9e3c14; }
+.mystor.is-signed-in .tenant-account-main h2,
+.mystor.is-signed-in .tenant-account-main .tenant-account-switch { color: var(--mystor-forest); }
+.mystor.is-signed-in .tenant-account-main .tenant-account-switch span,
+.mystor.is-signed-in .tenant-overview-facts small,
+.mystor.is-signed-in .tenant-account-reference,
+.mystor.is-signed-in .tenant-account-reference p { color: #4f6458; }
+.mystor.is-signed-in .tenant-overview-facts svg { color: var(--mystor-forest); }
+.mystor.is-signed-in .tenant-balance-panel {
+  background: #ffe4d0;
+  border: 0;
+  color: #382317;
+}
+.mystor.is-signed-in .tenant-balance-panel :is(span,p,a) { color: #623b26; }
+.mystor.is-signed-in .tenant-section-nav {
+  background: transparent;
+  border: 0;
+  gap: 8px;
+  padding: 0;
+}
+.mystor.is-signed-in .tenant-section-nav a {
+  border: 1px solid var(--mystor-line);
+  background: var(--mystor-surface);
+}
+.mystor.is-signed-in :is(.tenant-section-nav a,.tenant-section-title) > svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 8px;
+  color: #28533e;
+  background: #e3eee3;
+}
+.mystor.is-signed-in :is(a[href="#tenant-statements"], #tenant-statements) svg { color: #8c3c16; }
+.mystor.is-signed-in :is(.tenant-section-nav a[href="#tenant-statements"], #tenant-statements .tenant-section-title) > svg { background: #ffe3ce; }
+.mystor.is-signed-in :is(.tenant-section-nav a[href="#tenant-documents"], #tenant-documents .tenant-section-title) > svg {
+  background: #e7eaf5;
+  color: #464f78;
+}
+.mystor.is-signed-in .tenant-section-nav a:hover { border-color: #a6bdaa; background: #f0f5eb; }
+.mystor.is-signed-in .tenant-card { border-color: var(--mystor-line); box-shadow: 0 5px 15px #14291b08; }
+@media (max-width: 600px) {
+  .mystor.is-signed-in .tenant-header > button {
+    gap: 6px;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .mystor.is-signed-in .tenant-section-nav { gap: 5px; }
+  .mystor.is-signed-in .tenant-section-nav a { padding-inline: 1px; }
+  .mystor.is-signed-in .tenant-section-nav a > svg { padding: 5px; }
+}
