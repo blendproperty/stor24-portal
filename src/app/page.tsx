@@ -2,6 +2,7 @@ import Link from "next/link";
 import { OperationsReminders } from "@/components/operations-reminders";
 import { ArrowUpRight, CalendarClock, DoorOpen, ListChecks, Users } from "lucide-react";
 import { PortfolioOverview } from "@/components/portfolio-overview";
+import { WarehouseDashboard } from "@/components/warehouse-dashboard";
 import { PageHeader } from "@/components/page-header";
 import { StatusPill } from "@/components/status-pill";
 import { getOperationsHome } from "@/lib/dashboard-service";
@@ -9,12 +10,18 @@ import { requireSession } from "@/lib/auth-guards";
 import { canVisit } from "@/lib/navigation-access";
 import { requireScope } from "@/lib/scope";
 import { formatSouthAfricaDateTime } from "@/lib/south-africa-time";
+import { currentRoleAccess } from "@/lib/current-role-access";
+import { getWarehouseDashboard } from "@/lib/warehouse-dashboard-service";
 
 const actionLabel = (value: string) => value.replaceAll("_", " ").replaceAll(".", " · ");
 
-export default async function DashboardPage() {
-  const data = await getOperationsHome(await requireScope());
-  const session = await requireSession();
+export default async function DashboardPage({ searchParams }: {
+  searchParams: Promise<{ moveInFrom?: string | string[]; moveInTo?: string | string[] }>;
+}) {
+  const [scope, session, filters] = await Promise.all([requireScope(), requireSession(), searchParams]);
+  const canViewWarehouse = (id: string) => ["operations.view", "move_in.create"].some(permission =>
+    currentRoleAccess(session.user.roleAssignments, permission, id).allowed);
+  const [data, warehouse] = await Promise.all([getOperationsHome(scope), getWarehouseDashboard(scope, canViewWarehouse, filters)]);
   const access = { owner: session.permissions.includes("*"), permissions: session.permissions };
   const queue = [
     { label: "Reservations needing attention", description: "Active holds expiring within three days", count: data.queue.expiringReservations, href: "/reservations", icon: CalendarClock, tone: "warning" },
@@ -25,6 +32,7 @@ export default async function DashboardPage() {
   return <div className="page-stack overview-workspace">
     <PageHeader eyebrow="Operations centre" title="Stor24 operational overview" description="Live, facility-scoped occupancy, receivables, leads and priority work." action={canVisit("/operations/move-in", access) && <Link className="button button-primary" href="/operations/move-in"><DoorOpen size={17}/>New move-in</Link>}/>
     <PortfolioOverview {...data.metrics} access={access}/>
+    {warehouse && <WarehouseDashboard {...warehouse}/>}
     <OperationsReminders/>
     <section className="dashboard-grid">
       <article className="panel panel-spacious" data-guide="dashboard-queue">

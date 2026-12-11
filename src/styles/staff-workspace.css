@@ -410,6 +410,15 @@
 .app-shell .portfolio-signal em { font-style:normal; color:#627580; font-size:17px; font-weight:450; }
 .app-shell .portfolio-signal small { display:block; color:#627580; font-size:10px; }
 .app-shell .portfolio-signal > svg { color:#9aaab3; }
+.app-shell .warehouse-dashboard { scroll-margin-top:80px; }
+.app-shell .warehouse-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; margin:0 0 16px; }
+.app-shell .warehouse-metrics > div { min-width:0; padding:14px; border:1px solid #dfe6ea; border-radius:9px; }
+.app-shell .warehouse-metrics dt { color:#516977; font-weight:600; }
+.app-shell .warehouse-metrics dd { margin:4px 0; font-size:clamp(20px,2.6vw,29px); font-weight:720; color:#223b46; overflow-wrap:anywhere; }
+.app-shell .warehouse-metrics small { display:block; color:#516977; }
+.app-shell .warehouse-filter { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px; }
+.app-shell .warehouse-filter label { display:grid; gap:4px; color:#284551; }
+.app-shell .warehouse-filter input { min-width:0; max-width:100%; }
 .app-shell .overview-workspace > .dashboard-grid { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); }
 .app-shell .work-row { padding:19px 0; border-bottom:1px solid #eaf0f3; }
 .app-shell .work-row:last-child { border-bottom:0; }
