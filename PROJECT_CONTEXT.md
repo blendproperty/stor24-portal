@@ -441,13 +441,13 @@
 
 ## 2026-12-01 — Store-scoped staff access to the merchandise POS
 
-- **Implementation:** Brett authorised POS access for Customer service operator and Facility manager roles. Added the `merchandise.pos` grant to STOR24's standard Customer service operator role and future role provisioning. It requires a store assignment and applies only to the POS page, guide and sale endpoint. Existing Facility manager access through inventory management is preserved. The owner can see the distinct POS grant in the permission catalogue.
-- **Testing:** All 23 focused role, navigation, guide and MFA tests passed. An isolated PostgreSQL bootstrap applied the migration. A populated fixture verified the grant is idempotent and limited to the STOR24 operator role. Signed-in browser and API fixtures verified operator and manager access, their unit-linked sales, cross-store and unassigned denial, and operator denial for inventory administration. Scoped lint and the dependency audit passed.
-- **Commit and push:** Candidate branch `codex/scoped-pos-staff-access-20261201`. GitHub records the exact head and protected checks.
-- **Merge:** Pending protected checks.
-- **Deployment and configuration:** Pending. No payment-provider, tenant billing, POS activation or individual role-assignment change was made.
-- **Live production verification:** Pending deployment, role migration and staff acceptance. The signed-in transactions used isolated data.
-- **Outstanding:** Real staff sign-in and a unit-linked sale, receipt and reconciliation remain open under issue #55. The tenant billing hold and existing provider, approval and training gates remain in place.
+- **Implementation:** Added `merchandise.pos` to STOR24's standard Customer service operator role and future role provisioning. A store assignment is required. The permission covers the POS, guide and sale endpoint, and keeps inventory administration outside the customer service role. The Facility manager role retains existing POS access through inventory management.
+- **Testing:** All 23 focused role, navigation, guide and MFA tests, scoped lint, TypeScript and the dependency audit passed. A fresh PostgreSQL bootstrap and repeated application to populated fixtures verified migration idempotence and organisation scope. Signed-in browser and API fixtures recorded unit-linked sales for both roles at their assigned store, denied cross-store and unassigned sessions, and denied inventory administration to the operator. Protected CI, security, merchandise transaction and restricted runtime checks passed for PR #936 (46598976645, 46598976867, 46598976892, 46598976707) and the exact merged commit (46601067474, 46601067553, 46601067481, 46601067597).
+- **Commit and push:** PR #936's tested head was `2fe66c3d95eda7cfd6d1bd23e2a007b9fcd12de7` on `codex/scoped-pos-staff-access-20261201`. This evidence was recorded in a separate documentation change.
+- **Merge:** PR #936 squash merged as `e49f62a0ed3714c33af4e87cd08920b8d406046b` on `main`.
+- **Deployment and configuration:** VPS deployment 46603252663 applied `20261201113000_customer_service_pos_access` and started the healthy exact-main build at 10:06 SAST on 1 December. The existing POS recording flag remained enabled. No payment-provider, tenant billing or individual role-assignment changes were made.
+- **Live production verification:** The service and database reported healthy at 10:07 SAST. The standalone screen opened in a signed-in browser and displayed Ready to sell. An anonymous page visit redirected to sign-in and the anonymous sale API returned 401. Role-specific signed-in production acceptance and a real sale were not part of this verification.
+- **Outstanding:** Staff acceptance, the first verified real unit-linked sale and receipt, and Finance reconciliation remain open under issue #55. The tenant billing hold and provider, data, training and approval gates remain open.
 
 ## 2026-12-01 — Required unit on counter merchandise sales
 
