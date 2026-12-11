@@ -1,3 +1,12 @@
+## 2026-12-11 — A2 operations and integrations map for Mark
+
+- **Implementation.** Created a one-page internal A2 landscape poster showing six intake routes, the shared operations records, the storage lifecycle and its inventory return loop, twelve supporting systems, and the controls shared across stores. The poster separates WhatChimp enquiry intake from transactional Twilio and email, and marks staff actions, pilots and legacy data separately.
+- **Testing.** Reviewed the final PNG render and validated one landscape page at 594 × 420 mm with Poppler and PyMuPDF. Checked label bounds, key labels and five linked source snapshots. Sources reviewed include portal main 6f599739, website master 92560e3, CMS main 0273cd2, BlendSign main 756a234 and HikCentral pilot evidence 451042d5. The shareable PDF is STOR24 - Operations and Integrations Map - A2.pdf. SHA-256 43cf5d8044d88f1119ae03f1fd40248892cc1202a4f1b4a0afd32353ab181d7d.
+- **Commit and push.** This documentation entry is tracked on codex/stor24-a2-operations-map. The validated poster and preview are delivered separately in the working chat.
+- **Merge.** Documentation review pending. No application change.
+- **Deployment and configuration.** None. No application, provider or customer data change.
+- **Live production verification.** No new live transaction or production test was performed for the poster. The map uses the recorded release and pilot evidence. Keep the production billing hold and all outstanding provider delivery, access and revocation, data reconciliation, staff and tenant UAT, training, legal and approval, and host-loss recovery gates open. No message was sent to Mark.
+
 ## 2026-12-10 — Record an earlier move-in for digitally signed staff-use bookings
 
 - **Implementation.** Move in adds a dated retrospective action for digitally signed storage bookings with a current independent R0 staff-use approval. It requires accepted identity checks where applicable, the verified booking receipt and a valid unit allocation. Staff attest that the customer has already moved in and has access. The transaction records the actual date in the audit, keeps the signed start date and signed document, activates the tenancy and occupancy at R0, and leaves the EFT and account balance intact. It makes no new photo, access-provider or notification changes. The ordinary handover path still requires the approved photo.
