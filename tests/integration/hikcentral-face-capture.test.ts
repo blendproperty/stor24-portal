@@ -12,6 +12,8 @@ import { MIDPOINT_NON_TENANT_DOORS, STOR24_FACE_DOORS } from "../../src/lib/inte
 import { disableHikCentralLockPolicy, hikCentralLockPolicy, saveHikCentralLockPolicy } from "../../src/lib/hikcentral-lock-policy";
 import { addCompanyFacePerson } from "../../src/lib/company-face-people";
 import { requireLeasingCustomer } from "../../src/lib/leasing-customer-scope";
+import { customerHistory } from "../../src/lib/customer-history-service";
+import { buildCustomerHistoryExport, hydrateCustomerHistoryMessages } from "../../src/lib/customer-history-export";
 
 test("customer-scoped Counter face capture needs consent and review before one provider update", async () => {
   assert.equal(process.env.MERCHANDISE_DB_TEST, "isolated-ci");
@@ -345,7 +347,7 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
     assert.equal(String(url), "https://api.resend.com/emails", "only the simulated email provider may be called");
     const mail = JSON.parse(String(init?.body));
     emails.push({ to: mail.to, text: mail.text, html: mail.html, token: mail.text.match(/\/access\/capture\/email#([A-Za-z0-9_-]{43})/)?.[1] ?? "" });
-    return Response.json({ id: "synthetic" });
+    return /unconfirmed@example\.invalid/.test(mail.to) ? new Response(null, { status: 503 }) : Response.json({ id: "synthetic" });
   });
   const requestPhoto = (customerId: string, facilityId = store.id) => emailHikCentralFaceHandoff(scope, { customerId, facilityId, version: 0 });
   try {
@@ -358,10 +360,34 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
     const bothStores = { ...scope, facilityIds: [store.id, other.id] };
     await assert.rejects(emailHikCentralFaceHandoff(bothStores, { customerId: prospect.id, facilityId: other.id, version: 0 }), /PHOTO_POLICY_PENDING/);
     await assert.rejects(requestPhoto(prospect.id, other.id), /FACILITY_FORBIDDEN/);
+    assert.equal(await db.communicationLog.count({ where: { organisationId: org.id } }), 0);
     const firstLink = await requestPhoto(prospect.id);
     const first = emails.at(-1)!;
     assert.equal(first.to, "prospect@example.invalid");
     assert.match(first.token, /^[A-Za-z0-9_-]{43}$/);
+    const access = { communications: scope, collections: null, write: null };
+    const query = { kind: "COMMUNICATION" as const, search: "Access photo link" };
+    const history = await customerHistory(scope, prospect.id, query, access);
+    const [item] = history.entries;
+    assert.equal(history.entries.length, 1);
+    assert.equal(item.title, "EMAIL · Access photo link");
+    assert.equal(item.status, "SUCCEEDED");
+    assert.equal(item.author, staff.name);
+    assert.equal(item.facility, store.name);
+    assert.ok(item.sentAt);
+    assert.equal(item.deliveredAt, null);
+    const original = await db.communicationLog.findUniqueOrThrow({ where: { id: item.id } });
+    assert.equal(original.nextRetryAt, null);
+    const otherScope = { ...scope, facilityIds: [other.id] };
+    assert.equal((await customerHistory(otherScope, prospect.id, query, { ...access, communications: otherScope })).entries.length, 0);
+    const exported = await buildCustomerHistoryExport(scope, prospect.id, query, access, { id: item.id, kind: "COMMUNICATION" });
+    await hydrateCustomerHistoryMessages({ scope, customerId: prospect.id, phone: null, rows: exported.rows, access });
+    assert.equal(exported.rows.length, 1);
+    for (const evidence of [original, item, exported.rows[0]]) {
+      const serialized = JSON.stringify(evidence);
+      assert.ok(!serialized.includes(first.token));
+      assert.doesNotMatch(serialized, /access\/capture\/email|prospect@example\.invalid/);
+    }
     assert.ok(Math.abs(Date.parse(firstLink.expiresAt) - Date.now() - 86400000) < 5000);
     const expectedUrl = `https://portal.stor24.co.za/access/capture/email#${first.token}`;
     assert.ok(first.text.includes(`Upload my access photo: ${expectedUrl}`));
@@ -410,6 +436,13 @@ test("staff can email a photo-only request to a prospect or a recorded paper mov
     await requestPhoto(representative.id);
     assert.equal(emails.at(-1)?.to, "representative@example.invalid");
     await assert.rejects(requestPhoto(representative.id, other.id), /FACILITY_FORBIDDEN/);
+    const unconfirmed = await db.customer.create({ data: { organisationId: org.id, firstName: "Unconfirmed", lastName: "Prospect", email: "unconfirmed@example.invalid", leads: { create: { facilityId: store.id, source: "WALK_IN" } } } });
+    await assert.rejects(requestPhoto(unconfirmed.id), /REMOTE_PHOTO_DELIVERY_FAILED/);
+    const [failed] = (await customerHistory(scope, unconfirmed.id, query, access)).entries;
+    assert.equal(failed.status, "FAILED");
+    assert.equal(failed.sentAt, null);
+    assert.equal(await db.hikCentralFaceHandoff.count({ where: { customerId: unconfirmed.id } }), 0);
+    await assert.rejects(hikCentralFaceHandoff(emails.at(-1)!.token, undefined, true), /PHOTO_CHANGED/);
   } finally {
     provider.mock.restore();
     for (const [name, value] of Object.entries(old)) {
