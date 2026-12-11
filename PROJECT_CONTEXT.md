@@ -1,3 +1,12 @@
+## 2026-12-11 — STOR24 staff troubleshooting handbook
+
+- **Implementation.** Added the [staff troubleshooting text edition](docs/STOR24_STAFF_TROUBLESHOOTING.md) and prepared matching editable Word and print PDF editions for internal review. Covers 16 workflows and 48 scenarios, with decision diagrams in the formatted editions and an illustrated walkthrough of the reservation cancellation error using no customer personal information.
+- **Testing.** Checked the workflow references against portal main at `6f599739096379d3cfc632de041389d66628726a`. Rendered all 19 A4 pages using Word, checked the layout, verified all 17 PDF index links and the 48 scenario pairs, and checked alternate text for 18 visual exhibits. This validates the handbook, not the live steps.
+- **Commit and push.** Documentation candidate on `codex/staff-troubleshooting-handbook-20261211`. The Word and PDF copies are workspace deliverables and were not published through the portal.
+- **Merge.** Not merged.
+- **Deployment and configuration.** No application, provider, billing, role or configuration changes. No portal publishing or staff distribution performed.
+- **Live production verification.** No production actions or records changed, and the current cause of the Midpoint 013 error was not verified. Staff walkthrough and acceptance, real tenant sign-in and invitation acceptance, physical access and provider verification, Finance and billing approval, and all existing data and training gates remain open.
+
 ## 2026-12-10 — Record an earlier move-in for digitally signed staff-use bookings
 
 - **Implementation.** Move in adds a dated retrospective action for digitally signed storage bookings with a current independent R0 staff-use approval. It requires accepted identity checks where applicable, the verified booking receipt and a valid unit allocation. Staff attest that the customer has already moved in and has access. The transaction records the actual date in the audit, keeps the signed start date and signed document, activates the tenancy and occupancy at R0, and leaves the EFT and account balance intact. It makes no new photo, access-provider or notification changes. The ordinary handover path still requires the approved photo.
