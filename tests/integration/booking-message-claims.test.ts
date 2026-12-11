@@ -203,7 +203,11 @@ test("welcome history retains actual scoped attempts and holds automatic uncerta
     assert.equal(await sendTenantWelcome(paper.customer.id, org.id, paperOptions, db, acceptInvite), "sent");
     assert.equal(await sendTenantWelcome(paper.customer.id, org.id, paperOptions, db, acceptInvite), "already_sent_or_cooling_down");
     assert.equal(sends, invitationBefore + 1);
-    assert.equal((await logs(paper.customer.id))[0].status, "SUCCEEDED");
+    const invitationHistory = await customerHistory(scope, paper.customer.id, { kind: "COMMUNICATION", search: "My STOR24 invitation" }, access);
+    assert.equal(invitationHistory.entries.length, 1);
+    assert.equal(invitationHistory.entries[0].title, "EMAIL · My STOR24 invitation");
+    assert.equal(invitationHistory.entries[0].status, "SUCCEEDED");
+    assert.equal((await logs(paper.customer.id)).length, 0);
     assert.equal((await db.customer.findUniqueOrThrow({ where: { id: paper.customer.id } })).emailVerifiedAt, null);
   } finally {
     if (previousAppUrl === undefined) delete process.env.APP_URL; else process.env.APP_URL = previousAppUrl;
