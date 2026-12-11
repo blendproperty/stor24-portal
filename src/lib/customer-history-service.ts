@@ -9,6 +9,15 @@ import { customerHistoryRecords } from "@/lib/customer-history-records";
 
 type Client = Prisma.TransactionClient;
 const PAGE_SIZE = 50;
+const communicationLabels = new Map([
+  ["ACCESS_PHOTO_LINK", "Access photo link"],
+  ["TENANT_PORTAL_INVITATION", "My STOR24 invitation"],
+]);
+
+function photoEmailActor(message: { messageType: string | null; metadata: unknown }) {
+  if (message.messageType !== "ACCESS_PHOTO_LINK" || !message.metadata || typeof message.metadata !== "object") return null;
+  return "actorId" in message.metadata && typeof message.metadata.actorId === "string" ? message.metadata.actorId : null;
+}
 
 /** A notebook belongs to a customer at one store, not every store sharing that customer. */
 export async function customerNoteFacilities(scope: RequestScope, customerId: string, client: Client = db) {
@@ -63,6 +72,10 @@ export async function customerHistory(scope: RequestScope, customerId: string, i
   access = { communications: intersect(access.communications), collections: intersect(access.collections), write: intersect(access.write), financial: intersect(access.financial ?? null) };
   const query = historyQuerySchema.parse(input);
   const range = historyDateRange(query);
+  const searchLabel = query.search?.toLowerCase();
+  const matchingMessageTypes = searchLabel
+    ? [...communicationLabels].filter(([, label]) => label.toLowerCase().includes(searchLabel)).map(([type]) => type)
+    : [];
   const cursor = decodeHistoryCursor(query.cursor);
   const snapshot = new Date(cursor?.snapshot ?? new Date().toISOString());
   const { customer, facilities } = await customerNoteFacilities(scope, customerId);
@@ -84,7 +97,7 @@ export async function customerHistory(scope: RequestScope, customerId: string, i
       where: { organisationId: scope.organisationId, customerId, ...(selectedRecordId ? { id:selectedRecordId } : {}), channel: query.channel ?? { in: ["EMAIL", "SMS", "WHATSAPP"] }, ...(query.status ? { status: query.status } : {}),
         AND: [
           ...(access.communications.unrestrictedFacilities ? [] : [{ OR: [{ facilityId: { in: access.communications.facilityIds } }, { facilityId: null }] }]),
-          ...(query.search ? [{ OR: [{ messageType: { contains: query.search, mode: "insensitive" as const } }, { channel: { contains: query.search, mode: "insensitive" as const } }, { AND: [{ NOT: { messageType: { contains: "VERIFICATION", mode: "insensitive" as const } } }, { NOT: { messageType: { contains: "OTP", mode: "insensitive" as const } } }, { NOT: { messageType: { contains: "PASSWORD", mode: "insensitive" as const } } }, { NOT: { messageType: { contains: "LOGIN", mode: "insensitive" as const } } }, { NOT: { messageType: { contains: "AUTHENTICATION", mode: "insensitive" as const } } }, { OR: [{ messageType: null }, { messageType: { not: "COLLECTION_REMINDER" } }, ...(access.collections ? [{ messageType: "COLLECTION_REMINDER", facilityId: access.collections.unrestrictedFacilities ? { not: null } : { in: access.collections.facilityIds } }] : [])] }, { metadata: { path: ["historyEvidence", "version"], equals: 1 } }, { metadata: { path: ["historyEvidence", "text"], string_contains: query.search, mode: "insensitive" as const } }] }] }] : []),
+          ...(query.search ? [{ OR: [{ messageType: { contains: query.search, mode: "insensitive" as const } }, ...(matchingMessageTypes.length ? [{ messageType: { in: matchingMessageTypes } }] : []), { channel: { contains: query.search, mode: "insensitive" as const } }, { AND: [{ NOT: { messageType: { contains: "VERIFICATION", mode: "insensitive" as const } } }, { NOT: { messageType: { contains: "OTP", mode: "insensitive" as const } } }, { NOT: { messageType: { contains: "PASSWORD", mode: "insensitive" as const } } }, { NOT: { messageType: { contains: "LOGIN", mode: "insensitive" as const } } }, { NOT: { messageType: { contains: "AUTHENTICATION", mode: "insensitive" as const } } }, { OR: [{ messageType: null }, { messageType: { not: "COLLECTION_REMINDER" } }, ...(access.collections ? [{ messageType: "COLLECTION_REMINDER", facilityId: access.collections.unrestrictedFacilities ? { not: null } : { in: access.collections.facilityIds } }] : [])] }, { metadata: { path: ["historyEvidence", "version"], equals: 1 } }, { metadata: { path: ["historyEvidence", "text"], string_contains: query.search, mode: "insensitive" as const } }] }] }] : []),
           boundary("COMMUNICATION", "queuedAt"),
         ],
       },
@@ -92,12 +105,13 @@ export async function customerHistory(scope: RequestScope, customerId: string, i
       orderBy: [{ queuedAt: "desc" }, { id: "desc" }], take: PAGE_SIZE + 1,
     }) : [],
   ]);
-  const actors = activities.length ? await db.user.findMany({ where: { organisationId: scope.organisationId, id: { in: [...new Set(activities.map(a => a.actorId))] } }, select: { id: true, name: true } }) : [];
+  const actorIds = [...new Set([...activities.map(a => a.actorId), ...messages.map(photoEmailActor)].filter((id): id is string => !!id))];
+  const actors = actorIds.length ? await db.user.findMany({ where: { organisationId: scope.organisationId, id: { in: actorIds } }, select: { id: true, name: true } }) : [];
   const entries = [
     ...await customerHistoryRecords(scope, customerId, query, access.financial ?? null, boundary, selectedRecordId),
     ...notes.map(n => entry({ id: n.id, kind: "NOTE", at: n.createdAt.toISOString(), title: noteCategories[n.category as keyof typeof noteCategories] ?? n.category, body: n.body, category: n.category, author: n.authorName, facility: n.facility.name })),
     ...activities.map(a => entry({ id: a.id, kind: "COLLECTION", at: a.createdAt.toISOString(), title: `Collections · ${a.action.replaceAll("-", " ")} · ${a.case.account.accountNumber}`, body: a.note, author: actors.find(u => u.id === a.actorId)?.name ?? "Former staff member", facility: a.case.account.tenancy?.facility.name ?? null })),
-    ...messages.map(m => entry({ id: m.id, kind: "COMMUNICATION", at: m.queuedAt.toISOString(), title: `${m.channel} · ${(m.messageType ?? "Recorded communication").replaceAll("_", " ")}`, channel: m.channel, status: m.status, body: (isCollectionLetter(m.messageType) && !canReadCollectionLetter(scope, access.communications, access.collections, m.facilityId) ? "Collection letter content requires collection-view access at this store." : /VERIFICATION|OTP|PASSWORD|LOGIN|AUTHENTICATION/i.test(m.messageType ?? "") ? null : archivedHistoryText(m.metadata)) ?? (m.direction === "INBOUND" ? "Inbound communication record" : "Outbound communication record"), facility: m.facility?.name ?? "Store not recorded", sentAt: m.sentAt?.toISOString() ?? null, deliveredAt: m.deliveredAt?.toISOString() ?? null, readAt: m.readAt?.toISOString() ?? null })),
+    ...messages.map(m => entry({ id: m.id, kind: "COMMUNICATION", at: m.queuedAt.toISOString(), title: `${m.channel} · ${communicationLabels.get(m.messageType ?? "") ?? (m.messageType ?? "Recorded communication").replaceAll("_", " ")}`, author: photoEmailActor(m) ? actors.find(u => u.id === photoEmailActor(m))?.name ?? "Former staff member" : null, channel: m.channel, status: m.status, body: (isCollectionLetter(m.messageType) && !canReadCollectionLetter(scope, access.communications, access.collections, m.facilityId) ? "Collection letter content requires collection-view access at this store." : /VERIFICATION|OTP|PASSWORD|LOGIN|AUTHENTICATION/i.test(m.messageType ?? "") ? null : archivedHistoryText(m.metadata)) ?? (m.direction === "INBOUND" ? "Inbound communication record" : "Outbound communication record"), facility: m.facility?.name ?? "Store not recorded", sentAt: m.sentAt?.toISOString() ?? null, deliveredAt: m.deliveredAt?.toISOString() ?? null, readAt: m.readAt?.toISOString() ?? null })),
   ].sort(compareHistoryEntries);
   const data = entries.slice(0, PAGE_SIZE), last = data.at(-1);
   let writable: Array<{ id: string; name: string }> = [];
