@@ -8,7 +8,9 @@ const service = readFileSync(new URL("../src/lib/dashboard-service.ts", import.m
 test("operations home uses live scoped data instead of the synthetic demo module", () => {
   assert.doesNotMatch(page, /demo-data|Scaffold active|Good afternoon, Brett/);
   assert.match(page, /getOperationsHome/);
-  assert.match(page, /getOperationsHome\(await requireScope\(\)\)/);
+  assert.match(page, /const \[scope, session, filters\] = await Promise\.all\(\[requireScope\(\), requireSession\(\), searchParams\]\)/);
+  assert.match(page, /getOperationsHome\(scope\)/);
+  assert.match(page, /getWarehouseDashboard\(scope, canViewWarehouse, filters\)/);
   assert.match(page, /<PortfolioOverview \{\.\.\.data\.metrics\} access=\{access\}\/>/);
 });
 
