@@ -1,3 +1,12 @@
+## 2026-12-15 — Academy team roster redesign
+
+- **Implementation.** Replaced independently spaced rows with aligned columns, store and staff identities, enrolment filters, empty states, participation meters and accessible employee detail toggles. Compact layouts use labelled cards. No access, enrolment or scoring logic changes.
+- **Testing.** Synthetic browser checks covered long names, search, both enrolment filters, an expanded record with 13 certificate links and overflow at 320, 390, 768, 1024, 1250 and 1440 px. Desktop visual check at 1630 px. Academy tests passed 3/3 and component lint passed.
+- **Commit and push.** Follows evidence commit 2da08444 on codex/academy-release-evidence-20261215 in PR #1047.
+- **Merge.** Pending qualification.
+- **Deployment and configuration.** Awaiting release. No migration or configuration changes required.
+- **Live production verification.** Roster change pending. Preserve all existing Academy and operational gates recorded below.
+
 ## 2026-12-15 — Training Academy deployed and live owner views verified
 
 - **Implementation.** Private Academy at https://portal.stor24.co.za/operations/academy with 9 Operations and 4 Troubleshooting sections, persistent participation, scoped team reporting and automatic numbered awards. See docs/STOR24_ACADEMY.md.
