@@ -1,3 +1,73 @@
+## 2026-12-15 — Academy release candidate, PR #1046
+
+- **Implementation and testing.** Security run 49484760059 flagged the existing ExcelJS unzipper pin. Updated only that dependency from 0.12.4 to 0.12.5. Repository dependency audit now reports no advisories and a synthetic ExcelJS XLSX export and reload preserved the numeric cell. No audit exclusions changed.
+- **Commit and push.** Release fix and context follow d2dcae17 on codex/staff-troubleshooting-handbook-20261211.
+- **Merge.** Pending fresh PR checks. Production deployment and configuration await exact-main qualification.
+- **Live production verification.** Existing portal and database health were OK before release. Academy live verification remains pending. All previously recorded UAT, enrolment, privacy, data, training, provider and approval gates remain open.
+
+## 2026-12-15 — Private Training Academy in the operations portal
+
+- **Implementation.** /operations/academy and /api/v1/academy use current staff login, MFA and operations.view. Owners enrol staff in both full courses. Delegated managers also need operations.manage and see enrolled staff in scope. PostgreSQL records versioned steps, exercises, quiz attempts, accuracy, progress and issued awards. Each of 9 Operations and 4 Troubleshooting sections issues one numbered participation record after all required visits and attempts. PDFs are rendered on demand with the official logo, Satoshi and private verification QR when APP_URL is set. Added download controls, audit events, staff deletion checks and database write fences. See docs/STOR24_ACADEMY.md. Visits measure participation only. No real staff were enrolled or contacted.
+- **Testing.** Local Windows production build, type checks, changed-file lint and Prisma validation passed. Focused tests passed 44/44. Isolated PostgreSQL 17 fresh installation via scripts/bootstrap-empty-database.mjs handled the known ordering of 20260909160000_package_hero_artwork. Final migration, Academy integration, re-enrolment, staff deletion dependencies and fence checks passed. Synthetic duplicate final submissions issued one award per section across all 13. Local browser checked both course modes for saved visits and answers, owner enrolment/removal and resumption links. Local compiled server checked both private HTML and JS responses, invalid events, dashboard, verification and PDF download. Inspected a sample PDF. Initial npm test had 1,223 passes, 14 skips and 3 failures. Deletion inventory and deployment health timeout passed on rerun. Unchanged tests/minimatch-compat.test.ts still expects slash-separated paths from Windows glob. No claim of a green full suite.
+- **Commit and push.** Academy changes and this context travel together on codex/staff-troubleshooting-handbook-20261211 after a560e1f9, with main at e3b7e6fb. Verify matching remote SHA before handoff.
+- **Merge.** Pending review and integration. No main changes.
+- **Deployment and configuration.** No production changes. Release needs migration 20261215083000_training_academy, runtime database grants, private assets and correct HTTPS APP_URL. Verify Docker packaging and signed-in QR flow. Owner enrolment, employee privacy review and rollout remain open.
+- **Live production verification.** None. Real staff, manager scope, device and cross-device UAT, course/content acceptance and approvals remain outstanding. Keep all earlier Finance, billing, data, physical access, integration, provider, training, customer UAT and Midpoint 013 gates open.
+
+## 2026-12-15 — Step-specific 3D course demonstrations
+
+- **Implementation.** Added Start, Action and Result scenes with reusable 3D models, selectable phases, motion controls and branching troubleshooting examples. Quiz scenes leave decisions open. These illustrative examples do not operate the platform.
+- **Testing.** Inline JS syntax passed. Local browser checks covered 412 operations and 80 troubleshooting steps across 115 lessons for step numbers, three controls, labelled sequences and solid geometry. Sampled desktop and mobile layouts and changed a troubleshooting branch. Staff validation of the content and visual accuracy remains open.
+- **Commit and push.** Included with both HTML files on codex/staff-troubleshooting-handbook-20261211 based on 1548d2ea. Confirm push against remote HEAD at handoff.
+- **Merge.** Pending main integration.
+- **Deployment and configuration.** Standalone HTML only. No production changes. Private course assignment, central progress reporting and server-issued participation certificates are proposals.
+- **Live production verification.** No live verification. Prior staff, customer and device UAT, Finance, billing, training, physical access, provider, data, privacy and approval gates and the Midpoint 013 diagnosis remain open.
+
+## 2026-12-15 — Four study modes for both interactive courses
+
+- **Implementation.** Both local HTML courses now link Learn, Practice, Blueprints and Cheatsheets. Added exercises derived from the 412 operations steps and 48 troubleshooting cases, 12 cross-lesson maps, printable references, searchable navigation, progress by section, lesson checklist and playback controls. Practice answers stay in memory for the page session. Opening these extra modes does not credit reading.
+- **Testing.** Checked inline JavaScript syntax, rendered the three additional modes for 99 operations and 16 troubleshooting lessons in Chromium (345 views), exercised incorrect and correct feedback, blueprint navigation, search, sample 320 and 390 px layouts and one troubleshooting cheatsheet PDF export. These checks cover the learning interface. Staff validation of the instructions and exercises is pending.
+- **Commit and push.** Documentation branch codex/staff-troubleshooting-handbook-20261211, based on 5fbda81a.
+- **Merge.** Pending merge to main.
+- **Deployment and configuration.** Standalone course files only. Portal publication and staff distribution pending.
+- **Live production verification.** Local browser checks only. Preserve the earlier staff and customer UAT, training, device, payment, Finance, provider, privacy, data, access and approval gates and the unresolved Midpoint 013 diagnosis.
+
+## 2026-12-15 — Interactive 3D training illustrations
+
+- **Implementation.** Replaced the text-only diagrams in both HTML courses with rotatable CSS 3D storage and office models. The models reuse topic-specific displays, props and example data across steps. Drag, rotation controls and replay work locally. Troubleshooting retains the decision routes and checks. A4 handouts remain text-based.
+- **Testing.** Chromium checked the step number, model geometry, display and horizontal bounds for all 412 operations and 80 troubleshooting steps. Visually inspected desktop facility and Finance examples and the 390px move-in lesson. Verified rotation controls and replay execution. Inline JavaScript syntax and Git diff checks passed.
+- **Commit and push.** Training documentation branch codex/staff-troubleshooting-handbook-20261211, following 22b0f39a.
+- **Merge.** Pending integration into main.
+- **Deployment and configuration.** Standalone internal HTML copies only. No portal release or configuration changes.
+- **Live production verification.** Local illustrative scenes only. Staff review, customer/device UAT, physical access, provider, Finance, billing, privacy, data and approval gates remain open, as does the Midpoint 013 diagnosis.
+
+## 2026-12-15 — Full STOR24 Operations Platform training and official CI
+
+- **Implementation.** Added [Complete Operations Training](docs/STOR24_OPERATIONS_TRAINING.html) with 99 lessons and 412 steps. It includes all 92 maintained staff guides, a Midpoint warehouse dashboard lesson, four public website and online booking lessons, and two My STOR24 lessons. The course has task search, animated workflow diagrams, role and store guidance, review tracking and per-lesson printing. Updated the [16-lesson troubleshooting course](docs/STOR24_STAFF_TRAINING.html) with the same official STOR24 CI. Both standalone files embed the approved outlined logo, ink/cream/orange palette and official Satoshi 400/500/700 webfonts. The repository file named Satoshi Variable was verified to be a single static weight. Rebuild the catalogue and embedded assets with `npx tsx scripts/build-staff-training.ts`.
+- **Testing.** Validated all 84 distinct staff route/navigation surfaces against contextual guides, with all 23 source guide and access tests passing. Chromium rendered all 412 full-training and 80 troubleshooting step routes. Checked print content, search and empty results, keyboard navigation, browser-local review progress after reload, quiz feedback and links between editions. Verified Satoshi and official logo rendering, 320/390px mobile layouts and A4 PDF generation for both courses.
+- **Commit and push.** Documentation and build utility are tracked on `codex/staff-troubleshooting-handbook-20261211`. Checked the portal main baseline `e3b7e6fb2837e9d7d95a7b5422c1193dcbe2a7e0` and public-site source `92560e340941351d4736b82dce561aa50ccde735`. The portal repository contains the documentation changes for this delivery.
+- **Merge.** Updated the documentation branch with the current portal main baseline. The training changes remain pending merge into main.
+- **Deployment and configuration.** Standalone HTML copies are available for internal review. Portal publishing and staff distribution remain pending.
+- **Live production verification.** Training-document validation used the local browser. Staff walkthrough and acceptance, customer and device UAT, Finance/payment and billing approvals, provider and physical access verification, data and privacy gates, and the original Midpoint 013 cancellation cause remain open.
+
+## 2026-12-15 — Interactive STOR24 staff troubleshooting training
+
+- **Implementation.** Added the [interactive staff training edition](docs/STOR24_STAFF_TRAINING.html) alongside the existing handbook. The single HTML file contains 16 lessons, 48 troubleshooting scenarios, animated decision and action diagrams, 16 knowledge checks, browser-local completion tracking, and an A4 print view for each lesson. The material uses the handbook's 11 December workflow baseline, portal main at `6f599739096379d3cfc632de041389d66628726a`.
+- **Testing.** Chromium rendered all 80 step routes and 16 print bodies. Tested the reservation cancellation walkthrough, keyboard navigation, incorrect-answer feedback, all 16 correct quiz answers, progress across reloads, the mobile lesson selector and horizontal layout at 390 and 320 px. The desktop timeline fit at 1280 × 720. Chromium generated an A4 PDF from the Reservations and unit holds lesson. These checks exercise the training document.
+- **Commit and push.** Documentation update on `codex/staff-troubleshooting-handbook-20261211`. The standalone copy is provided for internal review.
+- **Merge.** Pending. The handbook and training edition remain on the documentation branch.
+- **Deployment and configuration.** Standalone file handoff. Portal rollout, sharing with staff and configuration changes are outside this handoff.
+- **Live production verification.** Training-content checks used the local browser. Current cause of the Midpoint 013 error, staff UAT and acceptance, real tenant sign-in and invitation acceptance, physical access and provider verification, Finance and billing approval, and existing data and training gates remain open.
+
+## 2026-12-11 — STOR24 staff troubleshooting handbook
+
+- **Implementation.** Added the [staff troubleshooting text edition](docs/STOR24_STAFF_TROUBLESHOOTING.md) and prepared matching editable Word and print PDF editions for internal review. Covers 16 workflows and 48 scenarios, with decision diagrams in the formatted editions and an illustrated walkthrough of the reservation cancellation error using no customer personal information.
+- **Testing.** Checked the workflow references against portal main at `6f599739096379d3cfc632de041389d66628726a`. Rendered all 19 A4 pages using Word, checked the layout, verified all 17 PDF index links and the 48 scenario pairs, and checked alternate text for 18 visual exhibits. This validates the handbook, not the live steps.
+- **Commit and push.** Documentation candidate on `codex/staff-troubleshooting-handbook-20261211`. The Word and PDF copies are workspace deliverables and were not published through the portal.
+- **Merge.** Not merged.
+- **Deployment and configuration.** No application, provider, billing, role or configuration changes. No portal publishing or staff distribution performed.
+- **Live production verification.** No production actions or records changed, and the current cause of the Midpoint 013 error was not verified. Staff walkthrough and acceptance, real tenant sign-in and invitation acceptance, physical access and provider verification, Finance and billing approval, and all existing data and training gates remain open.
+
 ## 2026-12-11 — Midpoint warehouse dashboard metrics
 
 - **Implementation.** The read-only Warehouse performance panel shows 5,300 m² of confirmed leasable capacity, remaining unoccupied area, occupancy by area and agreed monthly rent from signed move-ins. Access is limited to users with Midpoint operations or move-in authority. The existing unit-count occupancy gauge remains in place. Move-in rent defaults to month to date in Johannesburg, supports an inclusive custom date range, uses the first confirmed handover and honours documented retrospective dates. The calculation uses the original occupancy rate, including approved R0 staff use, and excludes billing, collections and duplicate handovers. Remaining area includes reserved or unavailable space, and incomplete area, handover or lease evidence is flagged for review.

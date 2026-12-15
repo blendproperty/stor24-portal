@@ -11,6 +11,11 @@ function guide(id: string, title: string, category: string, route: string, scree
 }
 
 export const extendedGuides: WorkflowGuide[] = [
+  guide("training-academy", "Earn a participation certificate", "Getting started", "/operations/academy", "Training Academy", "Choose a section, complete the activities and download a participation certificate.", [
+    ["Start or resume", "Open My learning and choose a section from either course. Continue opens a missing activity. Ask your organisation owner for enrolment if your account has no Academy access.", ".academy"],
+    ["Complete the activities", "Visit each Learn step and answer each Practice exercise and troubleshooting knowledge check. Check the saved indicator before leaving. Retry any unsaved activity while the tab is open.", ".academyGrid"],
+    ["Find your certificate", "Return to My learning and open the PDF beside a finished section. Expand a section to check lesson counts and verify an award. Accuracy includes retries and is separate from participation.", ".academyRow"],
+  ]),
   guide("multi-unit-move-in", "Move in multiple units for one customer", "Customer journey", "/operations/move-in/multiple", "Multiple unit move-in", "Select vacant units, review each agreement and recover saved signing sessions.", [
     ["Select available units", "Choose the store and tick the available units required by the customer. Up to 20 units at the same store can be included; reserved units must follow their existing booking workflow.", ".multi-unit-move-in"],
     ["Review every agreement", "Choose the customer and payment method, then review each unit's start date, monthly rent, deposit and agreed initial charge. Confirm only after checking all details and the required billing approval.", ".multi-unit-move-in"],

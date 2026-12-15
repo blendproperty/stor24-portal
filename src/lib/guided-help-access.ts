@@ -56,6 +56,7 @@ export const guideAccessRules: Record<string, Rule> = {
   tenants: rule("operations.view", ["", "operations.manage", "@owner", "operations.manage", "ledger.view", "reservations.manage,move_in.create,ledger.view"]),
   leads: rule("leads.view", ["leads.create,operations.manage", "", "reservations.manage", "reservations.manage,operations.manage"]),
   "google-enquiry-review": rule("leads.manage", ["", "leads.create", ""]),
+  "training-academy": rule("operations.view", ["", "", ""]),
   "multi-unit-move-in": rule("move_in.create", ["", "", ""]),
   "unsigned-move-in": rule("move_in.create", ["reservations.manage", "", "", "integrations.view,operations.manage"]),
   "walk-in-tablet": rule("reservations.manage", ["", "", "move_in.create", ""]),

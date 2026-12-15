@@ -3,6 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 // Block deletion for staff references, including legacy IDs without database foreign keys.
 export async function userRemovalDependencies(tx: Prisma.TransactionClient, userId: string) {
   const jsonChecks = [
+    Prisma.sql`SELECT 'Academy progress' AS "type" WHERE EXISTS (SELECT 1 FROM "AcademyProgress" WHERE position(${userId} in "evidence"::text) > 0)`,
     Prisma.sql`SELECT 'Facility data' AS "type" WHERE EXISTS (SELECT 1 FROM "Facility" WHERE position(${userId} in "closedFloors"::text) > 0)`,
     Prisma.sql`SELECT 'UnitType data' AS "type" WHERE EXISTS (SELECT 1 FROM "UnitType" WHERE position(${userId} in "useTypes"::text) > 0 OR position(${userId} in "features"::text) > 0)`,
     Prisma.sql`SELECT 'Unit data' AS "type" WHERE EXISTS (SELECT 1 FROM "Unit" WHERE position(${userId} in "useTypesOverride"::text) > 0)`,
@@ -50,6 +51,8 @@ export async function userRemovalDependencies(tx: Prisma.TransactionClient, user
   ];
   const jsonMatches = await tx.$queryRaw<{ type: string }[]>(Prisma.join(jsonChecks, " UNION ALL "));
   const matches = await Promise.all([
+    tx.academyMember.findFirst({ where: { userId: userId }, select: { userId: true } }),
+    tx.academyProgress.findFirst({ where: { userId: userId }, select: { id: true } }),
     tx.auditEvent.findFirst({ where: { actorId: userId, NOT: { OR: [{ action: { startsWith: "user.login." } }, { action: "user.logout" }, { action: { startsWith: "user.password." } }, { action: { startsWith: "user.mfa." } }, { action: { startsWith: "user.password_reset." } }, { action: "user.invitation.accepted" }] } }, select: { id: true } }),
     tx.lead.findFirst({ where: { assignedToId: userId }, select: { id: true } }),
     tx.reservationPriceAmendment.findFirst({ where: { OR: [{ proposedById: userId }, { reviewedById: userId }] }, select: { id: true } }),
@@ -100,6 +103,6 @@ export async function userRemovalDependencies(tx: Prisma.TransactionClient, user
     tx.priceApprovalChallenge.findFirst({ where: { OR: [{ requestedById: userId }, { approverId: userId }] }, select: { id: true } }),
     tx.hikCentralFaceHandoff.findFirst({ where: { issuedById: userId }, select: { id: true } }),
   ]);
-  const names = ["Business audit event", "Lead", "ReservationPriceAmendment", "BiometricEnrollment", "IntegrationIdentityLink", "HikCentralAccessApproval", "HikCentralAccessLock", "AccessDecision", "InsuranceEnrollment", "FacialPhotoSubmission", "LegacyAccessPhoto", "AdditionalAccessPerson", "AdditionalPhotoHandoff", "LegacyPhotoHandoff", "CollectionCase", "CollectionActivity", "CollectionPromise", "ReceiptReallocation", "FinancialAdjustment", "DebitOrderRun", "LedgerEntry", "SettlementStatement", "SettlementLine", "SettlementBankImport", "SettlementBalanceObservation", "Task", "StaffOperationalAcknowledgement", "ArrivalHandover", "UnitNote", "MaintenanceRequest", "StockMovement", "MerchandisePosSale", "DailyClose", "SavedReport", "ReportHistoryImport", "ReportRun", "IdentityDocument", "MoveInTrainingControl", "MoveInTrainingRun", "FacialPhotoControl", "MarketingActivity", "WalkInVisit", "CustomerNote", "UnidentifiedReceiptIntake", "UnidentifiedReceiptMatchProposal", "ReceiptBankSourceProfile", "ReceiptImportPosting", "PriceApprovalChallenge", "HikCentralFaceHandoff"];
+  const names = ["Academy enrolment", "Academy progress", "Business audit event", "Lead", "ReservationPriceAmendment", "BiometricEnrollment", "IntegrationIdentityLink", "HikCentralAccessApproval", "HikCentralAccessLock", "AccessDecision", "InsuranceEnrollment", "FacialPhotoSubmission", "LegacyAccessPhoto", "AdditionalAccessPerson", "AdditionalPhotoHandoff", "LegacyPhotoHandoff", "CollectionCase", "CollectionActivity", "CollectionPromise", "ReceiptReallocation", "FinancialAdjustment", "DebitOrderRun", "LedgerEntry", "SettlementStatement", "SettlementLine", "SettlementBankImport", "SettlementBalanceObservation", "Task", "StaffOperationalAcknowledgement", "ArrivalHandover", "UnitNote", "MaintenanceRequest", "StockMovement", "MerchandisePosSale", "DailyClose", "SavedReport", "ReportHistoryImport", "ReportRun", "IdentityDocument", "MoveInTrainingControl", "MoveInTrainingRun", "FacialPhotoControl", "MarketingActivity", "WalkInVisit", "CustomerNote", "UnidentifiedReceiptIntake", "UnidentifiedReceiptMatchProposal", "ReceiptBankSourceProfile", "ReceiptImportPosting", "PriceApprovalChallenge", "HikCentralFaceHandoff"];
   return [...names.filter((_, index) => matches[index] !== null), ...jsonMatches.map(match => match.type)];
 }
