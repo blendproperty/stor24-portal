@@ -1072,10 +1072,10 @@ header{display:flex;gap:12px;min-height:56px;padding:8px 16px;position:relative;
 
 const lessons = JSON.parse(document.querySelector('#handbook').textContent);
 const groups = [
-  { title: 'Bookings & handover', from: 0, to: 5 },
-  { title: 'Payments & billing', from: 5, to: 8 },
-  { title: 'Identity & tenant access', from: 8, to: 11 },
-  { title: 'Store & platform operations', from: 11, to: 16 }
+  { "title": "Bookings & handover", "from": 0, "to": 5 },
+  { "title": "Payments & billing", "from": 5, "to": 8 },
+  { "title": "Identity & tenant access", "from": 8, "to": 11 },
+  { "title": "Store & platform operations", "from": 11, "to": 16 }
 ];
 const labels = [
   ['Cancel error', 'Missing row', 'Hold expiry'],
@@ -1377,10 +1377,11 @@ const escapeHtml = value => value.replace(/[&<>"']/g, char => (
 ));
 const format = value => escapeHtml(value).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 const route = (lesson, step = 0) => '#/' + lesson.id + '/' + (step + 1);
+const academy = window.storAcademy;
 const storageKey = 'stor24-staff-training-202612';
 const completed = new Set();
 try {
-  const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
+  const stored = academy ? academy.passed : JSON.parse(localStorage.getItem(storageKey) || '[]');
   if (Array.isArray(stored)) {
     lessons.filter(lesson => stored.includes(lesson.id)).forEach(lesson => completed.add(lesson.id));
   }
@@ -1819,13 +1820,14 @@ get('guide').addEventListener('click', event => {
   const option = event.target.closest('button[data-choice]');
   if (!option) return;
   const { lesson, index } = state;
+  academy?.record(lesson.id, 'quiz', 4, option.dataset.choice);
   const correct = Number(option.dataset.choice) === index % lesson.branches.length;
   get('guide').querySelectorAll('.option').forEach(button =>
     button.setAttribute('aria-pressed', String(button === option))
   );
   if (correct) {
     completed.add(lesson.id);
-    try { localStorage.setItem(storageKey, JSON.stringify([...completed])); } catch { /* Keep this session's progress. */ }
+    if(!academy) try { localStorage.setItem(storageKey, JSON.stringify([...completed])); } catch { /* Keep this session's progress. */ }
     renderLibrary();
     showMode();
   }
@@ -1870,7 +1872,7 @@ const lessonPanel = get('main-content');
 const nav = get('modes');
 let mode = 'Learn';
 let selectedStep = 0;
-const answers = new Map();
+const answers = new Map(academy?.answers);
 const journeys = troubleshooting ? [
   ['A customer cancels before moving in', [0,2,3,5,15]],
   ['The customer cannot enter', [4,8,9,15]],
@@ -2027,7 +2029,8 @@ function practice(item,steps){
     steps.map((step,i)=>'<a href="'+hrefFor(item,troubleshooting?i+1:i)+'"'+(i===position?' aria-current="step"':'')+
       '>'+ (answers.get(item.id+'/'+i)?'✓ ':'')+'Exercise '+(i+1)+'</a>').join('')+'</aside></div>';
   const buttons=[...activity.querySelectorAll('.choices button')];
-  function respond(choice){
+  function respond(choice, restore=false){
+    if(!restore) academy?.record(item.id,"practice",position,choice);
     const passed=choice===correct;
     if(passed) answers.set(key,true);
     buttons.forEach((button,i)=>{
@@ -2044,7 +2047,7 @@ function practice(item,steps){
     if(passed) activity.querySelector('.practice-list [aria-current]').textContent='✓ Exercise '+(position+1);
   }
   buttons.forEach((button,i)=>button.onclick=()=>respond(alternatives[i]));
-  if(answers.get(key)) respond(correct);
+  if(answers.get(key)) respond(correct,true);
 }
 function blueprint(item,steps){
   const paths=troubleshooting?item.branches.map(([condition,action])=>
@@ -2073,8 +2076,9 @@ function openPage(){
   const segment=location.hash.split('/')[3];
   mode=modes.find(label=>label.toLowerCase()===segment)||'Learn';
   render();
-  showMode();
-}
+   showMode();
+   if(mode==='Learn') academy?.record(state.lesson.id,'step',troubleshooting?state.step:state.index);
+ }
 window.addEventListener('hashchange',()=>{
   const previous=state;
   openPage();

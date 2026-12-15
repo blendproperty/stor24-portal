@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 test("permanent deletion inventory covers staff references and structured records in the schema", async () => {
   const fences = [
+    "20261215083000_training_academy",
     "20261110130000_staff_deletion_fence",
     "20261113150000_additional_photo_handoff",
     "20261117100000_legacy_photo_handoff",

@@ -4514,11 +4514,12 @@ header{display:flex;gap:12px;min-height:56px;padding:8px 16px;position:relative;
 
 const get = id => document.getElementById(id);
 const { lessons, portalRevision, websiteRevision } = JSON.parse(get('catalogue').textContent);
-const categories = ['Getting started', 'Customer journey', 'Money and accounts', 'Facility operations',
-  'Reports and oversight', 'Administration', 'Offline work', 'Public website & booking', 'My STOR24'];
+const categories = ["Getting started", "Customer journey", "Money and accounts", "Facility operations",
+  "Reports and oversight", "Administration", "Offline work", "Public website & booking", "My STOR24"];
 const allCategories = [...new Set([...categories, ...lessons.map(lesson => lesson.category)])];
 const ordered = allCategories.flatMap(category => lessons.filter(lesson => lesson.category === category));
 const search = get('search');
+const academy = window.storAcademy;
 const storageKey = 'stor24-operations-training-v1';
 const completed = new Set();
 const reviewed = new Map();
@@ -4526,7 +4527,7 @@ let state;
 let storageAvailable = true;
 
 try {
-  const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+  const saved = academy ? academy.reading : JSON.parse(localStorage.getItem(storageKey) || '{}');
   for (const lesson of ordered) {
     const progress = saved?.[lesson.id];
     if (!Array.isArray(progress?.steps)) continue;
@@ -4549,6 +4550,7 @@ const searchText = new Map(ordered.map(lesson => [lesson.id, normalise([
 const fallbackStatus = 'Progress is available for this session. Browser storage is unavailable.';
 
 function saveProgress() {
+  if(academy) return;
   const saved = Object.fromEntries([...reviewed].map(([id, seen]) =>
     [id, { steps: [...seen], completed: completed.has(id) }]));
   try { localStorage.setItem(storageKey, JSON.stringify(saved)); }
@@ -5056,10 +5058,11 @@ get('mark').addEventListener('click', () => {
   const { lesson } = state;
   if (reviewed.get(lesson.id).size !== lesson.steps.length) return;
   completed.add(lesson.id);
+  academy?.record(lesson.id,'review',state.index);
   saveProgress();
   renderLibrary();
   renderProgress();
-  get('status-message').textContent = storageAvailable ? 'Review saved in this browser.' : fallbackStatus;
+  get('status-message').textContent = academy ? 'Review recorded. Check Academy sync above.' : storageAvailable ? 'Review saved in this browser.' : fallbackStatus;
 });
 window.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k') {
@@ -5102,7 +5105,7 @@ const lessonPanel = get('main-content');
 const nav = get('modes');
 let mode = 'Learn';
 let selectedStep = 0;
-const answers = new Map();
+const answers = new Map(academy?.answers);
 const journeys = troubleshooting ? [
   ['A customer cancels before moving in', [0,2,3,5,15]],
   ['The customer cannot enter', [4,8,9,15]],
@@ -5259,7 +5262,8 @@ function practice(item,steps){
     steps.map((step,i)=>'<a href="'+hrefFor(item,troubleshooting?i+1:i)+'"'+(i===position?' aria-current="step"':'')+
       '>'+ (answers.get(item.id+'/'+i)?'✓ ':'')+'Exercise '+(i+1)+'</a>').join('')+'</aside></div>';
   const buttons=[...activity.querySelectorAll('.choices button')];
-  function respond(choice){
+  function respond(choice, restore=false){
+    if(!restore) academy?.record(item.id,"practice",position,choice);
     const passed=choice===correct;
     if(passed) answers.set(key,true);
     buttons.forEach((button,i)=>{
@@ -5276,7 +5280,7 @@ function practice(item,steps){
     if(passed) activity.querySelector('.practice-list [aria-current]').textContent='✓ Exercise '+(position+1);
   }
   buttons.forEach((button,i)=>button.onclick=()=>respond(alternatives[i]));
-  if(answers.get(key)) respond(correct);
+  if(answers.get(key)) respond(correct,true);
 }
 function blueprint(item,steps){
   const paths=troubleshooting?item.branches.map(([condition,action])=>
@@ -5305,8 +5309,9 @@ function openPage(){
   const segment=location.hash.split('/')[3];
   mode=modes.find(label=>label.toLowerCase()===segment)||'Learn';
   render();
-  showMode();
-}
+   showMode();
+   if(mode==='Learn') academy?.record(state.lesson.id,'step',troubleshooting?state.step:state.index);
+ }
 window.addEventListener('hashchange',()=>{
   const previous=state;
   openPage();

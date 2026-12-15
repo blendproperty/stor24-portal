@@ -43,7 +43,8 @@ function staffAccess(requirement: string, organisation: boolean) {
   if (requirement.includes("@owner|@manager")) return "Owner, manager or an eligible custom role";
   return organisation ? "Organisation-wide permission" : "Role and store permission";
 }
-const staffLessons: Lesson[] = workflowGuides.map(guide => {
+// Academy navigation help is taught in the shell, outside the assessed syllabus.
+const staffLessons: Lesson[] = workflowGuides.filter(guide => guide.id !== "training-academy").map(guide => {
   const access = guideAccessRules[guide.id];
   assert.ok(access, "Missing access policy for " + guide.id);
   assert.equal(access.steps.length, guide.steps.length, "Access policy needs review for " + guide.id);
