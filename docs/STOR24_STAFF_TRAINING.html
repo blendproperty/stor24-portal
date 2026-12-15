@@ -108,21 +108,96 @@ header .edition{margin-right:4px;color:#f5f3ea;text-underline-offset:.2em;font-s
 @keyframes pop{from{translate:0 26px 0}to{translate:0 0 0}}
 @media(max-width:620px){.scene{height:clamp(195px,54vw,270px)}.routes span{padding:6px;font-size:11px}.routes b{font-size:11px}.stage-bar{margin:7px 8px 0}.stage-bar .mono{font-size:10px}.scene-tools button{padding:4px 7px}}
 @media(prefers-reduced-motion:reduce){.scene .model.play *{animation:none!important}}
+
+[hidden]{display:none!important}
+header{display:flex;gap:12px;min-height:56px;padding:8px 16px;position:relative;z-index:5}
+.brand-label{font-size:13px}.brand .brand-mark{width:86px}
+#modes,.head-actions,.finder{display:flex;align-items:center;gap:6px}
+#modes a{padding:7px 12px;display:flex;align-items:center;gap:7px;color:#fffdf6;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px}
+#modes a:hover{background:#29433d}#modes a[aria-current]{color:var(--ink);background:var(--orange)}
+#modes svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.finder{position:relative;flex:1;max-width:355px}
+.finder input{font:inherit;font-size:13px;width:100%;min-width:90px;padding:8px 10px;border-radius:9px;background:#112620;color:white;border:1px solid #81948d}
+.finder input::placeholder{color:#e1e6e2}
+#results:not(:empty){position:absolute;top:110%;right:0;width:min(390px,90vw);background:var(--paper);color:var(--ink);border:1px solid var(--line);box-shadow:0 9px 26px #102c2122;max-height:65vh;overflow:auto;border-radius:12px;padding:8px}
+#results a,.related a,.practice-list a{display:block;text-decoration:none;font-weight:600;padding:8px;border-radius:9px}
+#results a:hover,.related a:hover,.practice-list a:hover,.practice-list a[aria-current]{background:#ffede1}
+.head-actions{font-size:13px}.head-actions button{font-size:13px}
+.layout{max-width:2100px;grid-template-columns:clamp(215px,17vw,280px) minmax(0,1fr) clamp(275px,20vw,360px);grid-template-rows:auto 1fr;gap:12px;padding:12px}
+.library,.lesson,#tools-view{grid-row:1/3}.library{grid-column:1;border:none;background:transparent;display:flex;flex-direction:column;max-height:calc(100dvh - 80px);height:calc(100dvh - 80px);padding:7px 4px;position:sticky;top:8px}
+#library-links{overflow-y:auto;flex:1;scrollbar-width:thin}
+.library summary{display:flex;align-items:center;gap:8px;font-size:13px;padding:7px 2px;list-style:none;line-height:1.25}
+.library details{margin:4px 0}.library summary:before{content:'›';font-size:18px}.library details[open] summary:before{transform:rotate(90deg)}
+.library summary i{width:15px;height:11px;flex:none;border-radius:2px;background:hsl(var(--hue) 50% 50%);position:relative}
+.library summary i:before{content:'';position:absolute;top:-2px;width:7px;height:3px;background:inherit;border-radius:2px}
+.library small{margin-left:auto;font-size:11px;color:var(--muted)}
+.library ul{border-left:1px solid #bfc5bc;margin-left:16px;padding-left:8px}
+.library li a{grid-template-columns:13px 1fr;gap:7px;align-items:center;padding:6px;font-size:13px}
+.file-icon{width:11px;height:14px;border:1px solid #829689;border-radius:2px;line-height:11px;color:#21563a}
+#progress-text{order:8;margin-top:9px}#progress{order:9;margin-bottom:2px}
+#find-count{margin:2px 0 8px;font-size:12px;color:var(--muted)}
+.lesson{grid-column:2;min-width:0;padding:16px;display:flex;flex-direction:column;min-height:calc(100dvh - 80px)}
+.lesson h1{font-size:clamp(24px,2vw,36px)}.intro{margin:5px 0 8px;font-size:14px}.chips{margin:0}
+.stage{flex:1;display:flex;min-height:310px;margin-top:10px}.scene{flex:1;height:auto;min-height:215px}
+.scene.paused *{animation-play-state:paused!important}
+.stage-key{font-size:12px}.stage-bar{flex-wrap:wrap}.scene-tools button{font-size:12px}
+.guide,.outcomes{grid-column:3;min-height:0;padding:15px;font-size:14px}
+.guide{grid-row:1;min-height:calc(100dvh - 285px);max-height:calc(100dvh - 90px);overflow:auto}
+.guide h2{font-size:21px}.outcomes{grid-row:2;max-height:195px;overflow:auto}
+.outcomes h3,.practice-list h3{margin:0 0 7px;font-size:14px}
+.outcomes a{display:flex;align-items:baseline;text-decoration:none;font-size:13px;gap:8px;padding:3px 0}
+.outcomes a[aria-current]{font-weight:800}.outcomes span{flex:none;display:inline-grid;place-items:center;width:13px;height:13px;line-height:1;border:1px solid #8c998c;border-radius:3px}
+.outcomes span:not(:empty){background:#d2efdc}
+.timeline{margin-top:9px}.steps{margin:4px 0 0;padding-bottom:2px}.steps::before{display:block;left:6%;right:6%}
+#tools-view{grid-column:2/-1;padding:clamp(16px,3vw,48px);min-width:0;min-height:calc(100dvh - 82px)}
+#tools-view h1{font-size:clamp(26px,2.6vw,43px)}#tools-view h2{line-height:1.2}
+.practice-grid{display:grid;grid-template-columns:2fr 1fr;gap:22px;margin-top:22px}
+.case,.practice-list,.flow,.paths{background:#f5f3ea;padding:clamp(14px,2vw,30px);border-radius:16px;border:1px solid var(--line)}
+.choices{display:grid;gap:10px;margin-bottom:18px}.choices button{background:white;border:1px solid #b7bdb4;display:flex;align-items:center;text-align:left;gap:12px;border-radius:12px;padding:12px}
+.choices button:hover{border-color:var(--orange)}.choices b{padding:4px 10px;border-radius:7px;background:#efeee6}
+.choices .right{background:#d6f1df;opacity:1}.choices .wrong{background:#ffe0d8}
+.action-link{background:var(--orange);padding:9px 15px;color:var(--ink);border-radius:12px;display:inline-block;text-decoration:none;font-weight:bold}
+.paths,.flow,.related{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:20px}
+.flow,.paths{background:radial-gradient(#132a2320 1px,transparent 1px) 0 0/16px 16px,#f5f3ea}
+.flow-node,.path{position:relative;display:grid;gap:10px;padding:16px;background:#fffdf6;border:1px solid #93a399;border-radius:14px;box-shadow:0 4px #c3c8bd;text-decoration:none}
+.flow-node:hover{background:#ffede1}.flow-node small{font-weight:800;color:#875022}.flow-node span{font-size:13px}
+.flow:not(.parallel) .flow-node:not(:last-child):after{content:'→';position:absolute;right:-20px;top:40%}.path{background:#e1ede5}
+.related{gap:6px;font-size:14px}.sheet{list-style:none;padding:0;counter-reset:row}.sheet li{display:flex;gap:14px;padding:16px 0;border-bottom:1px solid var(--line);break-inside:avoid}
+.sheet li:before{counter-increment:row;content:counter(row);background:#ffddc4;padding:4px 10px;border-radius:10px;align-self:start;font-weight:800}.sheet p{margin:6px 0}.jump{font-weight:750}
+@media(max-width:1150px){header{flex-wrap:wrap}.brand-label,.brand .divider{display:none}.layout{grid-template-columns:195px minmax(0,1fr) 260px}.lesson{padding:12px}#modes a{padding:6px 8px}}
+@media(max-width:940px){.library{display:none}.layout{grid-template-columns:minmax(0,1fr) 255px}.lesson,#tools-view{grid-column:1}.guide,.outcomes{grid-column:2}#tools-view{grid-column:1/-1}.picker{display:flex;padding:8px}.mobile-library{display:block}.finder{order:3;max-width:none;flex-basis:100%}.guide{min-height:0}.lesson{min-height:0}.scene{min-height:280px}}
+@media(max-width:680px){header{padding:8px;gap:7px}.layout{display:flex;flex-direction:column;padding:8px}.layout>*{width:100%}#modes{order:2;justify-content:space-between;width:100%;gap:1px}#modes a{font-size:12px;padding:7px 5px;gap:4px}#modes svg{width:13px}.practice-grid{grid-template-columns:1fr}.guide,.outcomes{max-height:none}.scene{min-height:205px}.flow:not(.parallel) .flow-node:not(:last-child):after{content:'↓';top:auto;right:50%;bottom:-23px}.flow,.paths{grid-template-columns:1fr}.head-actions{gap:2px}.head-actions button{padding:5px}.picker select{min-width:0;max-width:80vw}}
+@media(max-width:375px){#modes svg{display:none}.brand .brand-mark{width:70px}}
+@media print{body:not([data-mode=Learn]) .layout{display:block!important;padding:0}body:not([data-mode=Learn]) .print-edition,.library,.picker,.practice-list,.related,.related-heading{display:none!important}#tools-view{padding:0;border:0;min-height:0}.flow-node,.case{break-inside:avoid}}
+
+.journey{background:#0b1d19;color:#fffdf6;padding:20px;border-radius:16px;margin:24px 0}
+.journey label{font-size:14px;font-weight:700}.journey select{max-width:100%;padding:7px 12px;border-radius:10px;color:#071411;background:#fffdf6;margin-left:5px}
+#route-map{display:flex;gap:16px;align-items:stretch;margin-top:20px}
+#route-map a{position:relative;flex:1;min-width:0;color:white;text-decoration:none;display:flex;flex-direction:column;gap:9px;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+#route-map a:hover{text-decoration:underline}
+#route-map b{display:grid;place-items:center;background:#ff702e;color:#071411;width:29px;height:29px;border-radius:50%}
+#route-map a:not(:last-child):after{content:'';position:absolute;top:14px;left:33px;right:-12px;border-top:1px dashed #e1decb}
+@media(max-width:760px){#route-map{flex-direction:column}#route-map a{flex-direction:row;align-items:center}#route-map b{flex:none}#route-map a:not(:last-child):after{top:31px;left:14px;width:1px;height:12px;border-left:1px dashed white;border-top:0}.journey select{margin:5px 0;width:100%}}
+@media print{.journey{break-inside:avoid}.journey,#route-map a{color:#071411;background:#fff}.sheet li{padding:6px 0}}
+
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><span class="brand-mark" role="img" aria-label="STOR24"></span><span class="divider" aria-hidden="true"></span><span class="brand-label">Troubleshooting</span></div>
-  <div><a class="edition" id="full-training" href="STOR24_OPERATIONS_TRAINING.html">Full training</a> <button id="print" type="button">Print lesson</button></div>
+  <nav id="modes" aria-label="Study modes"></nav>
+  <form class="finder" role="search"><input type="search" id="search" aria-label="Find a lesson" placeholder="Search lessons · Ctrl K" autocomplete="off"><div id="results"></div></form>
+  <div class="head-actions"><a class="edition" id="full-training" href="STOR24_OPERATIONS_TRAINING.html">Full training</a> <button id="print" type="button">Print lesson</button></div>
 </header>
 <noscript><p>Enable JavaScript in your browser to open the interactive training.</p></noscript>
 <label class="picker" for="lesson-picker">Lesson <select id="lesson-picker" aria-label="Lesson"></select></label>
 <div class="layout">
+  <main class="panel" id="tools-view" hidden tabindex="-1"></main>
   <nav class="panel library" aria-labelledby="library-title">
     <h2 id="library-title">Troubleshooting lessons</h2>
     <span class="mono" id="progress-text">0 of 16 passed</span>
     <progress id="progress" max="16" value="0" aria-labelledby="progress-text"></progress>
-    <div id="library-links"></div><p class="credit">Satoshi by Indian Type Foundry via Fontshare.</p>
+    <p id="find-count"></p><div id="library-links"></div><p class="credit">Satoshi by Indian Type Foundry via Fontshare.</p>
   </nav>
   <main class="panel lesson" id="main-content" tabindex="-1">
     <p class="eyebrow mono" id="module"></p>
@@ -1257,24 +1332,6 @@ try {
 
 let state;
 
-function renderLibrary() {
-  const { lesson } = state;
-  get('progress').value = completed.size;
-  get('progress-text').textContent = completed.size + ' of ' + lessons.length + ' passed';
-  get('library-links').innerHTML = groups.map(group =>
-    '<p class="mono library-group">' + escapeHtml(group.title) + '</p><ul>' +
-    lessons.slice(group.from, group.to).map((item, offset) => {
-      const active = item === lesson ? ' aria-current="page"' : '';
-      const done = completed.has(item.id) ? '<span class="done" aria-label="Passed">✓</span>' : '';
-      return '<li><a href="' + route(item) + '"' + active + '><span class="index">' +
-        String(group.from + offset + 1).padStart(2, '0') + '</span><span>' +
-        escapeHtml(item.title) + '</span>' + done + '</a></li>';
-    }).join('') + '</ul>'
-  ).join('');
-  get('lesson-picker').value = lesson.id;
-}
-
-
 // Place the model in world coordinates. Y is vertical, with the floor at zero.
 const studio = get('scene');
 const camera = { yaw: -23, pitch: 24 };
@@ -1584,10 +1641,12 @@ function render() {
   get('back').disabled = step === 0;
   get('next').disabled = step === 4 && index === lessons.length - 1;
   get('next').textContent = step < 4 ? 'Next · ' + stepLabels[step + 1] + ' →' : 'Next lesson →';
-  renderLibrary();
-  renderScene();
-  renderGuide();
-  renderPrint();
+  renderLibrary(true);
+  if(mode==='Learn') {
+    renderScene();
+    renderGuide();
+    renderPrint();
+  }
 }
 
 function move(direction) {
@@ -1597,10 +1656,6 @@ function move(direction) {
   if (target === 5 && index < lessons.length - 1) location.hash = route(lessons[index + 1]);
 }
 
-get('lesson-picker').innerHTML = lessons.map((lesson, index) =>
-  '<option value="' + lesson.id + '">' + (index + 1) + '. ' + escapeHtml(lesson.title) + '</option>'
-).join('');
-get('lesson-picker').addEventListener('change', event => { location.hash = '#/' + event.target.value + '/1'; });
 get('back').addEventListener('click', () => move(-1));
 get('next').addEventListener('click', () => move(1));
 get('replay').addEventListener('click', replay);
@@ -1617,10 +1672,24 @@ get('guide').addEventListener('click', event => {
     completed.add(lesson.id);
     try { localStorage.setItem(storageKey, JSON.stringify([...completed])); } catch { /* Keep this session's progress. */ }
     renderLibrary();
+    showMode();
   }
   get('feedback').textContent = correct ? 'Correct. Lesson recorded as passed.' : 'Try again. Match the action to the stated condition.';
 });
 window.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k') {
+    event.preventDefault();
+    query.focus();
+    query.select();
+    return;
+  }
+  if (event.key==='Escape') clearResultsIfOpen();
+  if(mode!=='Learn') return;
+  if(event.code==='Space' && !event.target.closest('input,select,button,a,summary,textarea')) {
+    event.preventDefault();
+    motionButton.click();
+    return;
+  }
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented ||
       event.target.matches('select, input, textarea, [contenteditable]')) return;
   if (['ArrowLeft', 'ArrowRight', 'r', 'R'].includes(event.key)) {
@@ -1630,16 +1699,239 @@ window.addEventListener('keydown', event => {
     else replay();
   }
 });
-window.addEventListener('hashchange', () => {
-  const previous = state;
-  render();
-  if (previous.lesson !== state.lesson) get('main-content').focus({ preventScroll: true });
-  else get('guide-title').focus();
-});
 if (decodeURIComponent(location.pathname.split('/').at(-1)).startsWith('STOR24 Interactive')) {
   get('full-training').href = 'STOR24 Complete Operations Training.html';
 }
-render();
+const modes = ['Learn','Practice','Blueprints','Cheatsheets'];
+const troubleshooting = !lessons[0].steps;
+const library = troubleshooting ? lessons : ordered;
+const sections = troubleshooting
+  ? groups.map(group => [group.title,lessons.slice(group.from,group.to)])
+  : allCategories.map(category => [category,ordered.filter(item => item.category===category)]);
+const query = get('search');
+const toolsView = get('tools-view');
+const guidePanel = document.querySelector('.guide');
+const lessonPanel = get('main-content');
+const nav = get('modes');
+let mode = 'Learn';
+let selectedStep = 0;
+const answers = new Map();
+const journeys = troubleshooting ? [
+  ['A customer cancels before moving in', [0,2,3,5,15]],
+  ['The customer cannot enter', [4,8,9,15]],
+  ['A payment or invoice is missing', [5,6,7,15]],
+  ['A unit still shows as occupied', [11,12,15]],
+  ['A save failed during an outage', [13,14,15]]
+].map(([title,indices])=>[title,indices.map(i=>lessons[i])]) : [
+  ['From enquiry to key handover','leads tenants reservations unsigned-move-in assisted-signing move-in'],
+  ['Online booking and tenant access','public-find-storage public-reservation public-sign-payment tenant-sign-in-documents'],
+  ['Payment and daily reconciliation','accounts payments staff-payment-review settlements billing'],
+  ['Trace an unidentified receipt','receipt-bank-sources unidentified-receipts receipt-import-posting statements'],
+  ['From notice to unit release','accounts move-out access units map'],
+  ['Close a maintenance issue','operational-checklists midpoint-job-cards checklist-report audit'],
+  ['Prepare and recover an offline device','offline-readiness offline staff-followups']
+].map(([title,ids])=>[title,ids.split(' ').map(id=>library.find(item=>item.id===id))]);
+function journeyMap(item) {
+  const chosen=journeys.find(([,list])=>list.includes(item))||journeys[0];
+  return '<section class="journey"><label>Across lessons <select id="journey-picker">'+
+    journeys.map(([title],i)=>'<option value="'+i+'"'+(chosen===journeys[i]?' selected':'')+'>'+escapeHtml(title)+'</option>').join('')+
+    '</select></label><div id="route-map"></div></section>';
+}
+function drawJourney(){
+  const list=journeys[Number(get('journey-picker').value)][1];
+  get('route-map').innerHTML=list.map((item,i)=>'<a href="'+hrefFor(item,0,'Learn')+'"><b>'+(i+1)+'</b>'+escapeHtml(item.title)+'</a>').join('');
+}
+const asText = text => text.replaceAll('**','');
+const clean = text => asText(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const indexText = new Map(library.map(item => [item.id, clean([item.title,item.description,item.intro,item.category,...outline(item).flatMap(step=>[step.title,step.body,step.screen,step.caution])].join(' '))]));
+function hrefFor(item, step=0, target=mode) {
+  return route(item,step) + (target==='Learn' ? '' : '/' + target.toLowerCase());
+}
+function outline(item) {
+  if (!troubleshooting) return item.steps;
+  return item.scenarios.map((example,i) => ({
+    title:asText(example.title),body:asText(example.action),caution:asText(example.check),
+    screen:labels[lessons.indexOf(item)][i]
+  }));
+}
+function renderLibrary(force=false) {
+  const panel = get('library-links');
+  const opened = new Set([...panel.querySelectorAll('details[open]')].map(el=>el.dataset.group));
+  const words = clean(query.value).split(' ').filter(Boolean);
+  const matches = library.filter(item=>words.every(word=>indexText.get(item.id).includes(word)));
+  const options = [];
+  panel.innerHTML = sections.map(([title,items],i)=>{
+    const list = items.filter(item=>matches.includes(item));
+    if (!list.length) return '';
+    const active = items.includes(state.lesson);
+    const count = items.filter(item=>completed.has(item.id)).length;
+    const expand = words.length || opened.has(title) || (force && active);
+    options.push('<optgroup label="'+escapeHtml(title)+'">'+list.map(item=>
+      '<option value="'+item.id+'">'+escapeHtml(item.title)+'</option>').join('')+'</optgroup>');
+    return '<details data-group="'+escapeHtml(title)+'"'+(expand?' open':'')+'><summary><i style="--hue:'+((i*51+25)%360)+'"></i>'+
+      escapeHtml(title)+'<small>'+count+'/'+items.length+'</small></summary><ul>'+list.map(item=>
+      '<li><a href="'+hrefFor(item)+'"'+(item===state.lesson?' aria-current="page"':'')+'>'+
+      '<span class="file-icon">'+(completed.has(item.id)?'✓':'')+'</span>'+escapeHtml(item.title)+'</a></li>').join('')+'</ul></details>';
+  }).join('');
+  get('progress').max=library.length;
+  get('progress').value=completed.size;
+  get('progress-text').textContent=completed.size+' / '+library.length+(troubleshooting?' passed':' reviewed');
+  get('find-count').textContent=matches.length+(words.length?' matches':' lessons');
+  const picker=get('lesson-picker');
+  picker.innerHTML='<option value="" disabled>Choose a lesson</option>'+options.join('');
+  picker.value=matches.includes(state.lesson)?state.lesson.id:'';
+  picker.disabled=!matches.length;
+  return matches;
+}
+query.addEventListener('input',()=>{
+  const matches=renderLibrary(true);
+  get('results').innerHTML=query.value.trim() ? matches.slice(0,10).map(item=>
+    '<a href="'+hrefFor(item)+'">'+escapeHtml(item.title)+'</a>').join('') || '<p>No matching lessons</p>' : '';
+});
+function clearResults(){
+  get('results').replaceChildren();
+  query.value='';
+  renderLibrary(true);
+}
+query.form.onsubmit=event=>{
+  event.preventDefault();
+  const first=get('results').querySelector('a');
+  if(first) first.click();
+};
+document.addEventListener('click',event=>{
+  if(!query.form.contains(event.target)||event.target.closest('#results a')) clearResultsIfOpen();
+});
+function clearResultsIfOpen(){
+  if(get('results').childElementCount) clearResults();
+}
+get('lesson-picker').onchange=event=>{
+  const item=library.find(item=>item.id===event.target.value);
+  if(item) location.hash=hrefFor(item);
+};
+const outcomes=document.createElement('section');
+outcomes.className='panel outcomes';
+guidePanel.after(outcomes);
+const motionButton=document.createElement('button');
+motionButton.type='button';
+motionButton.textContent='Pause';
+controls.append(motionButton);
+motionButton.onclick=()=>{
+  const paused=studio.classList.toggle('paused');
+  motionButton.textContent=paused?'Resume':'Pause';
+};
+const icons=[
+  'M12 6Q7 2 2 5V20Q7 17 12 21Q17 17 22 20V5Q17 2 12 6V21',
+  'M9 3H15V7H9ZM9 5H5V22H19V5H15M8 14L11 17L16 11',
+  'M8 2H16V8H8ZM12 8V12M5 16V12H19V16M2 16H8V22H2ZM16 16H22V22H16Z',
+  'M4 3H20V21H4ZM8 8H16M8 12H16M8 16H13'
+];
+function showMode(){
+  const item=state.lesson;
+  selectedStep=troubleshooting?state.step:state.index;
+  nav.innerHTML=modes.map((label,i)=>'<a href="'+hrefFor(item,selectedStep,label)+'"'+
+    (mode===label?' aria-current="page"':'')+'><svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+label+'</a>').join('');
+  const learning=mode==='Learn';
+  for(const panel of [lessonPanel,guidePanel,outcomes]) panel.hidden=!learning;
+  toolsView.hidden=learning;
+  document.body.dataset.mode=mode;
+  get('print').textContent=mode==='Cheatsheets'?'Print sheet':mode==='Blueprints'?'Print map':mode==='Practice'?'Print exercise':'Print lesson';
+  const steps=outline(item);
+  if(learning){
+    outcomes.innerHTML='<h3>In this lesson</h3>'+steps.map((step,i)=>{
+      const index=troubleshooting?i+1:i;
+      const done=troubleshooting?completed.has(item.id):reviewed.get(item.id)?.has(i);
+      return '<a href="'+route(item,index)+'"'+(selectedStep===index?' aria-current="step"':'')+'><span>'+
+        (done?'✓':'')+'</span>'+escapeHtml(step.title)+'</a>';
+    }).join('');
+    frameModel();
+    return;
+  }
+  const title=escapeHtml(item.title);
+  document.title=mode+' · '+item.title+' · STOR24';
+  toolsView.innerHTML='<div class="mono eyebrow">STOR24 / '+mode+'</div><h1>'+title+'</h1><p class="intro">'+
+    escapeHtml(asText(item.description||item.intro))+'</p><div id="activity"></div>';
+  if(mode==='Practice') practice(item,steps);
+  if(mode==='Blueprints') blueprint(item,steps);
+  if(mode==='Cheatsheets') sheet(item,steps);
+}
+function learnLink(item,i,label){
+  return '<a class="jump" href="'+route(item,troubleshooting?i+1:i)+'">'+escapeHtml(label)+' ↗</a>';
+}
+function practice(item,steps){
+  const activity=get('activity');
+  const position=troubleshooting?Math.max(0,Math.min(selectedStep-1,steps.length-1)):selectedStep;
+  const task=steps[position];
+  const key=item.id+'/'+position;
+  const correct=troubleshooting?workflowSteps[state.index][position][0]:task.title;
+  const choices=troubleshooting?workflowSteps[state.index].map(row=>row[0]):steps.map(step=>step.title);
+  const alternatives=[...new Set(choices.filter(choice=>choice!==correct))].slice(0,2);
+  alternatives.splice((position+library.indexOf(item)+1)%(alternatives.length+1),0,correct);
+  const prompt=troubleshooting?task.title:task.body;
+  const question=troubleshooting?'What should you check first?':'Which task does this instruction describe?';
+  activity.innerHTML='<div class="practice-grid"><section class="case"><div class="mono">Exercise '+(position+1)+' of '+steps.length+
+    '</div><h2>'+question+'</h2><p>'+escapeHtml(prompt)+'</p><div class="choices">'+alternatives.map((choice,i)=>
+      '<button type="button"><b>'+String.fromCharCode(65+i)+'</b>'+escapeHtml(choice)+'</button>').join('')+
+    '</div><div id="answer" role="status"></div></section><aside class="practice-list"><h3>Practice set</h3>'+
+    steps.map((step,i)=>'<a href="'+hrefFor(item,troubleshooting?i+1:i)+'"'+(i===position?' aria-current="step"':'')+
+      '>'+ (answers.get(item.id+'/'+i)?'✓ ':'')+'Exercise '+(i+1)+'</a>').join('')+'</aside></div>';
+  const buttons=[...activity.querySelectorAll('.choices button')];
+  function respond(choice){
+    const passed=choice===correct;
+    if(passed) answers.set(key,true);
+    buttons.forEach((button,i)=>{
+      button.className=alternatives[i]===choice?(passed?'right':'wrong'):'';
+      button.disabled=passed;
+    });
+    const response=get('answer');
+    const next=library[library.indexOf(item)+1];
+    const link=position+1<steps.length?hrefFor(item,position+(troubleshooting?2:1)):next?hrefFor(next):hrefFor(item,selectedStep,'Cheatsheets');
+    response.innerHTML=passed?'<h3>Correct</h3><p>'+escapeHtml(troubleshooting?task.body:task.caution||task.missing||task.screen)+'</p>'+
+      '<a class="action-link" href="'+link+'">'+(position+1<steps.length?'Next exercise':next?'Next lesson':'Review cheatsheet')+' →</a>':
+      '<p>Try again. '+escapeHtml(troubleshooting?asText(item.caution):'Look for the action on the '+task.screen+' screen.')+'</p>';
+    response.innerHTML+=' '+learnLink(item,position,'Review the step');
+    if(passed) activity.querySelector('.practice-list [aria-current]').textContent='✓ Exercise '+(position+1);
+  }
+  buttons.forEach((button,i)=>button.onclick=()=>respond(alternatives[i]));
+  if(answers.get(key)) respond(correct);
+}
+function blueprint(item,steps){
+  const paths=troubleshooting?item.branches.map(([condition,action])=>
+    '<div class="path"><strong>'+escapeHtml(condition)+'</strong><span>↓</span>'+escapeHtml(action)+'</div>').join(''):'';
+  const nodes=steps.map((step,i)=>'<a class="flow-node" href="'+route(item,troubleshooting?i+1:i)+'"><small>'+
+    (troubleshooting?'Case ':'Step ')+(i+1)+'</small><b>'+escapeHtml(step.title)+'</b><span>'+
+    escapeHtml(troubleshooting?workflowSteps[state.index][i][0]:step.screen)+' ↗</span></a>').join('');
+  get('activity').innerHTML=journeyMap(item)+(paths?'<h2>'+escapeHtml(item.question)+'</h2><div class="paths">'+paths+'</div><h3>Open a case</h3>':'<h2>Workflow</h2>')+
+    '<div class="flow '+(paths?'parallel':'')+'">'+nodes+'</div>'+
+    '<h3 class="related-heading">Related workflows</h3><div class="related">'+sections.find(([,list])=>list.includes(item))[1].filter(other=>other!==item).map(other=>
+      '<a href="'+hrefFor(other)+'">'+escapeHtml(other.title)+' ↗</a>').join('')+'</div>';
+  get('journey-picker').onchange=drawJourney;
+  drawJourney();
+}
+function sheet(item,steps){
+  const lead=troubleshooting?'<div class="callout warning">'+escapeHtml(asText(item.caution))+'</div>':'';
+  get('activity').innerHTML=lead+'<ol class="sheet">'+steps.map((step,i)=>{
+    const detail=step.body;
+    return '<li><div>'+learnLink(item,i,step.title)+'<p>'+escapeHtml(detail)+'</p>'+
+      (step.caution?'<strong>'+(troubleshooting?'Check':'Watch for')+'</strong> '+escapeHtml(step.caution):'')+'</div></li>';
+  }).join('')+'</ol>';
+}
+function openPage(){
+  const segment=location.hash.split('/')[3];
+  mode=modes.find(label=>label.toLowerCase()===segment)||'Learn';
+  render();
+  showMode();
+}
+window.addEventListener('hashchange',()=>{
+  const previous=state;
+  openPage();
+  if(mode!=='Learn') toolsView.focus({preventScroll:true});
+  else if(previous.lesson!==state.lesson) lessonPanel.focus({preventScroll:true});
+  else get('guide-title').focus({preventScroll:true});
+  if(previous.lesson!==state.lesson || mode!=='Learn' || document.activeElement===lessonPanel) window.scrollTo(0,0);
+  guidePanel.scrollTop=0;
+});
+
+openPage();
 </script>
 </body>
 </html>

@@ -1,3 +1,12 @@
+## 2026-12-15 — Four study modes for both interactive courses
+
+- **Implementation.** Both local HTML courses now link Learn, Practice, Blueprints and Cheatsheets. Added exercises derived from the 412 operations steps and 48 troubleshooting cases, 12 cross-lesson maps, printable references, searchable navigation, progress by section, lesson checklist and playback controls. Practice answers stay in memory for the page session. Opening these extra modes does not credit reading.
+- **Testing.** Checked inline JavaScript syntax, rendered the three additional modes for 99 operations and 16 troubleshooting lessons in Chromium (345 views), exercised incorrect and correct feedback, blueprint navigation, search, sample 320 and 390 px layouts and one troubleshooting cheatsheet PDF export. These checks cover the learning interface. Staff validation of the instructions and exercises is pending.
+- **Commit and push.** Documentation branch codex/staff-troubleshooting-handbook-20261211, based on 5fbda81a.
+- **Merge.** Pending merge to main.
+- **Deployment and configuration.** Standalone course files only. Portal publication and staff distribution pending.
+- **Live production verification.** Local browser checks only. Preserve the earlier staff and customer UAT, training, device, payment, Finance, provider, privacy, data, access and approval gates and the unresolved Midpoint 013 diagnosis.
+
 ## 2026-12-15 — Interactive 3D training illustrations
 
 - **Implementation.** Replaced the text-only diagrams in both HTML courses with rotatable CSS 3D storage and office models. The models reuse topic-specific displays, props and example data across steps. Drag, rotation controls and replay work locally. Troubleshooting retains the decision routes and checks. A4 handouts remain text-based.
