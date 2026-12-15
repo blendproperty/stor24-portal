@@ -1,3 +1,12 @@
+## 2026-12-15 — Step-specific 3D course demonstrations
+
+- **Implementation.** Added Start, Action and Result scenes with reusable 3D models, selectable phases, motion controls and branching troubleshooting examples. Quiz scenes leave decisions open. These illustrative examples do not operate the platform.
+- **Testing.** Inline JS syntax passed. Local browser checks covered 412 operations and 80 troubleshooting steps across 115 lessons for step numbers, three controls, labelled sequences and solid geometry. Sampled desktop and mobile layouts and changed a troubleshooting branch. Staff validation of the content and visual accuracy remains open.
+- **Commit and push.** Included with both HTML files on codex/staff-troubleshooting-handbook-20261211 based on 1548d2ea. Confirm push against remote HEAD at handoff.
+- **Merge.** Pending main integration.
+- **Deployment and configuration.** Standalone HTML only. No production changes. Private course assignment, central progress reporting and server-issued participation certificates are proposals.
+- **Live production verification.** No live verification. Prior staff, customer and device UAT, Finance, billing, training, physical access, provider, data, privacy and approval gates and the Midpoint 013 diagnosis remain open.
+
 ## 2026-12-15 — Four study modes for both interactive courses
 
 - **Implementation.** Both local HTML courses now link Learn, Practice, Blueprints and Cheatsheets. Added exercises derived from the 412 operations steps and 48 troubleshooting cases, 12 cross-lesson maps, printable references, searchable navigation, progress by section, lesson checklist and playback controls. Practice answers stay in memory for the page session. Opening these extra modes does not credit reading.
