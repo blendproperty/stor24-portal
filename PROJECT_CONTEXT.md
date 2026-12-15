@@ -1,3 +1,10 @@
+## 2026-12-15 — Academy release candidate, PR #1046
+
+- **Implementation and testing.** Security run 49484760059 flagged the existing ExcelJS unzipper pin. Updated only that dependency from 0.12.4 to 0.12.5. Repository dependency audit now reports no advisories and a synthetic ExcelJS XLSX export and reload preserved the numeric cell. No audit exclusions changed.
+- **Commit and push.** Release fix and context follow d2dcae17 on codex/staff-troubleshooting-handbook-20261211.
+- **Merge.** Pending fresh PR checks. Production deployment and configuration await exact-main qualification.
+- **Live production verification.** Existing portal and database health were OK before release. Academy live verification remains pending. All previously recorded UAT, enrolment, privacy, data, training, provider and approval gates remain open.
+
 ## 2026-12-15 — Private Training Academy in the operations portal
 
 - **Implementation.** /operations/academy and /api/v1/academy use current staff login, MFA and operations.view. Owners enrol staff in both full courses. Delegated managers also need operations.manage and see enrolled staff in scope. PostgreSQL records versioned steps, exercises, quiz attempts, accuracy, progress and issued awards. Each of 9 Operations and 4 Troubleshooting sections issues one numbered participation record after all required visits and attempts. PDFs are rendered on demand with the official logo, Satoshi and private verification QR when APP_URL is set. Added download controls, audit events, staff deletion checks and database write fences. See docs/STOR24_ACADEMY.md. Visits measure participation only. No real staff were enrolled or contacted.
