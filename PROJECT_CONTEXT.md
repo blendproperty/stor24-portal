@@ -1,3 +1,12 @@
+## 2026-12-15 — Academy roster release verification
+
+- **Implementation.** Aligned roster columns, enrolment filters, participation indicators, expandable details and responsive cards.
+- **Testing.** All four checks passed on the candidate and on the merge. Main runs 49495274306 (CI), 49495274355 (restricted runtime), 49495274330 (security) and 49495274406 (transactions) succeeded.
+- **Commit and push.** Candidate 8add6efa and PROJECT_CONTEXT.md verified on origin. Post-release observations follow in codex/academy-roster-live-20261215.
+- **Merge.** PR #1047 merged to e5f28fce15e4b17cc116c76254d08f1b68eb63de. Remote main matched the reviewed tree.
+- **Deployment and configuration.** [Deployment 49497794701](https://github.com/blendproperty/stor24-portal/actions/runs/49497794701) healthy at 10:32:48 SAST. No pending migrations or configuration changes.
+- **Live production verification.** App and database health OK. Signed-in Edge roster showed eight people, with three enrolled and five without access. Verified all filters and returned to All. At 1370 CSS px all seven access selectors started at x=1098 and the page had no horizontal overflow. No live staff or progress edits. Prior staff, training, privacy, provider, data, UAT and approval gates remain open.
+
 ## 2026-12-15 — Academy team roster redesign
 
 - **Implementation.** Replaced independently spaced rows with aligned columns, store and staff identities, enrolment filters, empty states, participation meters and accessible employee detail toggles. Compact layouts use labelled cards. No access, enrolment or scoring logic changes.
