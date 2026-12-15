@@ -1,0 +1,1379 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STOR24 Staff Training</title>
+<style>
+:root{color-scheme:light;--ink:#192a2c;--muted:#4f6060;--bg:#eef1ea;--paper:#fffdf6;--line:#cbd3c6;--green:#ddedc9;--deep:#153d37;--accent:#276955;--amber:#f7e7c5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+button,select{font:inherit;color:inherit}button,a,select{-webkit-tap-highlight-color:transparent}a{color:var(--deep)}button{cursor:pointer}button:disabled{cursor:default;opacity:.48}
+:focus-visible{outline:3px solid #247954;outline-offset:3px}
+header{min-height:61px;background:var(--deep);color:white;display:flex;align-items:center;justify-content:space-between;padding:9px clamp(14px,2.4vw,36px);gap:12px}
+.brand{display:flex;align-items:center;gap:12px}.brand strong{font-size:23px;letter-spacing:-.08em}.brand strong span{color:#d7edb2}.brand .divider{height:23px;border-left:1px solid #749288}.brand-label{font-weight:650}
+header button{background:transparent;border:1px solid #8aab9c;color:white;border-radius:6px;padding:6px 12px}
+.layout{display:grid;grid-template-columns:minmax(195px,230px) minmax(0,1fr) minmax(260px,310px);gap:14px;max-width:1680px;margin:auto;padding:14px;align-items:start}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:13px}
+.mono{font:650 11px/1.45 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase}
+.library{padding:14px 11px;position:sticky;top:14px;max-height:calc(100vh - 89px);overflow:auto}.library h2{font-size:15px;margin:0 0 3px 4px}.library progress{width:100%;height:7px;accent-color:var(--accent);display:block;margin:6px 0 15px}.library-group{margin:15px 0 5px 4px;color:var(--muted)}
+.library ul{list-style:none;margin:0;padding:0}.library a{display:grid;grid-template-columns:25px 1fr 14px;gap:3px;padding:6px 5px;text-decoration:none;font-size:12px;line-height:1.35;margin:2px 0;border:1px solid transparent;border-radius:5px}
+.library a[aria-current]{background:var(--green);border-color:#97ac88;font-weight:750}.library a:hover{background:#edf2e5}.library a .index{color:var(--muted);font-family:ui-monospace,Consolas,monospace}.library a .done{color:var(--accent);font-weight:bold}.picker{display:none}
+.lesson{padding:clamp(12px,1.6vw,23px)}.eyebrow{color:var(--accent);margin:0 0 5px}h1,h2,h3,p{overflow-wrap:anywhere}h1{font-size:clamp(25px,3vw,43px);line-height:1.07;margin:0;letter-spacing:-.045em}.intro{color:var(--muted);margin:9px 0 16px}
+.stage{min-height:clamp(340px,calc(100vh - 350px),515px);display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;border:1px solid #cbd6c7;border-radius:9px;background:radial-gradient(#7e96846b .75px,transparent .9px) 0 0/17px 17px,#e9efe3}
+.stage-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:11px 12px 0;color:var(--deep)}
+.replay{border:1px solid #a3b5a8;border-radius:6px;background:var(--paper);padding:4px 9px}
+.scene{padding:10px clamp(10px,3.5vw,50px) 18px;text-align:center}.stage-key{margin:0 13px 11px;color:var(--muted);font-size:12px}
+.node{display:grid;gap:3px;place-content:center;min-width:0;padding:13px 8px;background:#fefdf7;border:1px solid #799087;border-radius:8px;box-shadow:0 4px 0 #c5d1c5;line-height:1.28}.node strong{font-size:clamp(12px,1.4vw,17px)}.node small{color:var(--muted);font-size:11px}.node.primary{background:var(--deep);color:#fff;border-color:var(--deep);box-shadow:0 5px 0 #a1b7a9}.node.primary small{color:#e0eadc}.node.decision{width:min(100%,300px);margin:0 auto}.node.outcome{background:var(--green)}.node.caution{background:var(--amber)}
+.branches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:relative;gap:10px;padding-top:25px}.branches::before{content:"";position:absolute;top:0;left:16.67%;right:16.67%;height:12px;border:1px solid #6c8a7d;border-bottom:0;border-radius:6px 6px 0 0}.branches::after{content:"";position:absolute;left:50%;top:0;height:16px;border-left:1px solid #6c8a7d}.stem{height:19px;border-left:1px solid #6c8a7d;width:1px;margin:auto}.branch{display:grid;gap:7px;align-content:start}.arrow{color:var(--accent);line-height:1;font-weight:bold}
+.track{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}.track .node{min-height:112px}
+.scene.motion .node{animation:reveal .45s both}.scene.motion .branch:nth-child(2) .node,.scene.motion .track .node:nth-child(3){animation-delay:.13s}.scene.motion .branch:nth-child(3) .node,.scene.motion .track .node:nth-child(5){animation-delay:.26s}
+@keyframes reveal{from{opacity:.2;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+.timeline{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.timeline-bar{display:flex;justify-content:space-between;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;list-style:none;margin:6px 0 0;padding:0;position:relative}
+.steps::before{content:"";height:1px;background:var(--line);position:absolute;left:10%;right:10%;top:17px}.steps li{z-index:1}.steps a{display:grid;justify-items:center;gap:4px;text-align:center;text-decoration:none;font-size:11px;line-height:1.3;padding:4px 0;border-radius:7px}.steps .num{display:grid;place-items:center;border-radius:50%;width:27px;height:27px;border:1px solid #91a393;background:var(--paper);font:700 12px ui-monospace,Consolas,monospace}.steps a[aria-current] .num{background:var(--deep);border-color:var(--deep);color:white}.steps a[aria-current]{font-weight:800}
+.guide{padding:16px;display:flex;flex-direction:column;min-height:min(655px,calc(100vh - 89px))}.guide h2{margin:7px 0 8px;font-size:23px;line-height:1.17;letter-spacing:-.025em}.guide p{margin:0 0 11px}.guide-body{flex:1}.callout{border-left:3px solid #82a875;background:#edf4e5;padding:9px 10px;border-radius:0 6px 6px 0;margin:12px 0}.callout.warning{background:#fbefd7;border-color:#b58a47}.callout p{margin:4px 0 0}.actions{display:flex;justify-content:space-between;gap:7px;margin-top:11px}.actions button,.option{border:1px solid #9daa9f;border-radius:6px;background:var(--paper);padding:7px 9px;font-weight:650}.actions .next{background:var(--deep);color:white;border-color:var(--deep);margin-left:auto}.keys{color:var(--muted);font-size:11px;margin-top:8px}.options{display:grid;gap:6px}.option{text-align:left;font-size:13px}.option[aria-pressed="true"]{border-color:var(--accent);background:var(--green)}.feedback{min-height:1.4em;margin:8px 0 0!important;font-weight:650;font-size:13px}
+details{font-size:12px;margin:8px 0;color:var(--muted)}summary{cursor:pointer}details a{display:block;margin:4px 0}
+.print-edition{display:none}
+@media(max-width:1100px){.layout{grid-template-columns:185px minmax(0,1fr) 255px}.guide{padding:12px}}
+@media(max-width:875px){.layout{grid-template-columns:minmax(0,1fr) minmax(230px,.65fr)}.library{display:none}.picker{display:flex;align-items:center;gap:8px;padding:10px 14px 0}.picker select{width:min(100%,430px);padding:6px;background:var(--paper);border:1px solid #9aab9e;border-radius:5px;min-width:0}.guide{min-height:0}}
+@media(max-width:620px){.layout{grid-template-columns:minmax(0,1fr);gap:9px;padding:10px}.picker{padding:8px 10px 0}.picker select{flex:1}.stage{min-height:280px}.scene{padding:10px 8px 17px}.track{gap:3px}.track .node{min-height:83px;padding:7px 3px}.branches{gap:5px}.node{padding:7px 3px}.steps a{font-size:10px}.guide h2{font-size:21px}.keys{display:none}}
+@media(prefers-reduced-motion:reduce){.scene.motion .node{animation:none}}
+@page{size:A4;margin:14mm}
+@media print{header,.layout,.picker,noscript{display:none!important}body{background:white;color:#142221;font-size:10pt}.print-edition{display:block}.print-edition h1{font-size:25pt}.print-edition h2{font-size:15pt;margin:12px 0 3px}.print-edition .callout,.print-edition section{break-inside:avoid}.print-edition p{margin:4px 0}.print-edition a{color:inherit}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><strong>STOR<span>24</span></strong><span class="divider" aria-hidden="true"></span><span class="brand-label">Staff Training</span></div>
+  <button id="print" type="button">Print lesson</button>
+</header>
+<noscript><p>Enable JavaScript in your browser to open the interactive training.</p></noscript>
+<label class="picker" for="lesson-picker">Lesson <select id="lesson-picker" aria-label="Lesson"></select></label>
+<div class="layout">
+  <nav class="panel library" aria-labelledby="library-title">
+    <h2 id="library-title">Troubleshooting lessons</h2>
+    <span class="mono" id="progress-text">0 of 16 passed</span>
+    <progress id="progress" max="16" value="0" aria-labelledby="progress-text"></progress>
+    <div id="library-links"></div>
+  </nav>
+  <main class="panel lesson" id="main-content" tabindex="-1">
+    <p class="eyebrow mono" id="module"></p>
+    <h1 id="title"></h1>
+    <p class="intro" id="intro"></p>
+    <section class="stage" aria-label="Workflow diagram">
+      <div class="stage-bar"><span class="mono" id="stage-title">Decision map</span><button type="button" class="replay" id="replay">↻ Replay</button></div>
+      <div class="scene" id="scene"></div>
+      <p class="stage-key" id="stage-key"></p>
+    </section>
+    <nav class="timeline" aria-label="Lesson steps">
+      <div class="timeline-bar mono"><span>Lesson steps</span><span id="counter"></span></div>
+      <ol id="steps" class="steps"></ol>
+    </nav>
+  </main>
+  <aside class="panel guide" aria-labelledby="guide-title">
+    <div class="guide-body" id="guide"></div>
+    <div class="actions"><button type="button" id="back">← Back</button><button type="button" class="next" id="next">Next →</button></div>
+    <span class="keys">← / → Step · R Replay</span>
+  </aside>
+</div>
+<article id="print-edition" class="print-edition"></article>
+
+<script type="application/json" id="handbook">
+[
+  {
+    "id": "reservations-and-unit-holds",
+    "title": "Reservations and unit holds",
+    "intro": "Start in Reservations & holds. Match the store, customer and unit before changing anything.",
+    "question": "What does the refreshed row show?",
+    "branches": [
+      [
+        "Active",
+        "check agreement"
+      ],
+      [
+        "Converted",
+        "open linked move-in or tenancy"
+      ],
+      [
+        "Cancelled or expired",
+        "verify inventory"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "“This reservation could not be cancelled.”",
+        "action": "Select **Refresh reservations** once and check the store, unit and status. If still **Active**, open that row’s **Move in** to check whether a signed agreement is on file. For an eligible signed booking, use **Cancel before key handover** only if keys were never handed over. For an unsigned hold that still refuses cancellation, send the error and reference to your manager.",
+        "check": "The exact booking shows **Cancelled**, or the current blocker is recorded for follow-up. Check **Units & rates** separately before offering the unit."
+      },
+      {
+        "title": "The row disappeared or the unit is still reserved",
+        "action": "Change the status filter to find a converted, cancelled or expired record. If it is a **Move-in draft**, use **Review or cancel draft**. If occupancy or another hold protects the unit, check the linked record with the facility manager.",
+        "check": "Booking history and inventory agree. A cancelled reservation alone does not make a unit available."
+      },
+      {
+        "title": "Extend or Expire is missing or rejected",
+        "action": "**Extend** an active hold to a later future expiry and give a reason. **Expire** is for an overdue active hold. If the booking is signed, review it from **Move in**. Check the expiry in South African time.",
+        "check": "The refreshed row shows the intended date or status."
+      }
+    ],
+    "caution": "Opening **Move in** opens the record. Key handover requires a separate confirmation.",
+    "references": [
+      [
+        "Reservations screen",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/components/reservations-workspace.tsx"
+      ],
+      [
+        "Reservation rules",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/leasing-service.ts"
+      ]
+    ]
+  },
+  {
+    "id": "enquiries-customers-and-walk-ins",
+    "title": "Enquiries, customers and walk-ins",
+    "intro": "Use the same enquiry or booking when a customer returns, calls again or changes channels.",
+    "question": "Can you find the existing record?",
+    "branches": [
+      [
+        "Yes",
+        "continue it"
+      ],
+      [
+        "Unsure",
+        "compare reference, store and unit"
+      ],
+      [
+        "No",
+        "check filters before creating"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Lead or customer is missing",
+        "action": "Check store scope, stage filters and the saved contact details. Search before creating a second record. If you lack the store or record access, ask your manager.",
+        "check": "The original record is found, or the manager confirms that a new record is needed."
+      },
+      {
+        "title": "Two similar enquiries or profiles appear",
+        "action": "Compare unit, booking, tenancy and contact links. Keep the record that owns the live booking or tenancy intact. Use the approved **Lost** reason workflow only for a verified redundant enquiry. Escalate ambiguous profiles and balances.",
+        "check": "The real tenancy and account remain unchanged. The duplicate enquiry has a clear reason if closed."
+      },
+      {
+        "title": "Walk-in tablet stalled or a booking reference never appeared",
+        "action": "Check the store and resume the existing booking where possible. Look it up in **Reservations & holds** before restarting. Clear the previous customer’s session between visits. Escalate if payment or signature may have been submitted.",
+        "check": "Staff can open the saved booking for the correct customer and unit. Payment and signing are verified separately."
+      }
+    ],
+    "caution": "Never practise with a real customer’s booking, identity, signature or cash. Use the separate training path.",
+    "references": [
+      [
+        "Guided help catalog",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help-catalog.ts"
+      ],
+      [
+        "Reservation and move-in guidance",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help.ts"
+      ]
+    ]
+  },
+  {
+    "id": "cancelling-a-signed-booking-or-draft",
+    "title": "Cancelling a signed booking or draft",
+    "intro": "Choose the route based on what was signed and whether the keys actually changed hands.",
+    "question": "Were keys handed over?",
+    "branches": [
+      [
+        "Yes or unsure",
+        "facility manager"
+      ],
+      [
+        "No, signed",
+        "Move in"
+      ],
+      [
+        "No, unsigned draft",
+        "Review or cancel draft"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Signed agreement and the customer is no longer proceeding",
+        "action": "On the exact booking’s **Move in** page, expand **Cancel before key handover**. Enter the real reason. Confirm keys were never handed over only if you know that is true.",
+        "check": "The booking is cancelled and the signed agreement and ledger history are retained. Check the unit’s actual availability."
+      },
+      {
+        "title": "**Move-in draft** is unused",
+        "action": "In **Reservations & holds**, open **Review or cancel draft** for that draft. An eligible unpaid unsigned draft can close before keys. If the signing service cannot confirm closure, or payment, invoice or adjustment evidence blocks it, stop and escalate.",
+        "check": "The exact draft is closed and any eligible provisional charge reversal is visible in history."
+      },
+      {
+        "title": "Paid booking, open adjustment, mandate concern or keys already handed over",
+        "action": "Route money and mandates to Finance. If keys were handed over, ask the manager to use or review the applicable move-out or correction workflow.",
+        "check": "The responsible person confirms next steps against the saved booking, account and actual handover."
+      }
+    ],
+    "caution": "Cancellation does not send a refund. A historical signed agreement should remain on file.",
+    "references": [
+      [
+        "Cancellation form",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/components/cancel-before-handover-form.tsx"
+      ],
+      [
+        "Cancellation eligibility",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/cancel-before-handover.ts"
+      ],
+      [
+        "Draft release and validation history",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  },
+  {
+    "id": "agreement-signing-and-paper-uploads",
+    "title": "Agreement signing and paper uploads",
+    "intro": "Start from the correct booking and establish what has been signed before preparing anything new.",
+    "question": "Is there an agreement on file?",
+    "branches": [
+      [
+        "Digitally signed",
+        "view original"
+      ],
+      [
+        "Signed paper",
+        "attach to exact record"
+      ],
+      [
+        "Pending or unclear",
+        "review signing status"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Signature link was opened but staff still see Pending",
+        "action": "Check the existing agreement or BlendSign status and signer progress. Opening the link alone does not sign. If a final signed copy is present, use **View signed agreement** or the saved tenant document. Escalate if signing is complete in one system and pending in the other.",
+        "check": "You can open the saved final agreement tied to the correct booking or tenancy."
+      },
+      {
+        "title": "Scanner PDF upload fails or shows the wrong document",
+        "action": "Open the scan yourself and check every page, signature and unit. Save a complete, readable PDF and use the paper lease workflow on the correct draft. If the upload timed out, check **Tenants → Documents** or the draft before uploading again.",
+        "check": "The right signed file opens from the correct record, and the original evidence remains available."
+      },
+      {
+        "title": "Signed agreement has the wrong unit, terms or customer",
+        "action": "Stop handover. Ask your manager to review the original agreement and the approved correction route. Involve Finance if charges or a receipt exist.",
+        "check": "The authorised decision and corrected evidence are on record before handover."
+      }
+    ],
+    "caution": "Do not replace a signed agreement to clear a screen or disguise a mismatch.",
+    "references": [
+      [
+        "Signed agreement guidance",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help.ts"
+      ],
+      [
+        "Paper uploads and saved documents",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  },
+  {
+    "id": "move-in-and-key-handover",
+    "title": "Move in and key handover",
+    "intro": "Use **Move in** on the exact reservation so the correct customer and unit carry forward.",
+    "question": "Which requirement is outstanding?",
+    "branches": [
+      [
+        "Agreement / identity",
+        "review evidence"
+      ],
+      [
+        "Money / date",
+        "reconcile"
+      ],
+      [
+        "Photo / keys",
+        "check readiness"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Confirm move-in / key handover is disabled",
+        "action": "Read each displayed blocker. Review the original lease, agreed date, verified payment, identity and required photo. Route issues to the authorised reviewer. Check that the selected unit matches the physical unit.",
+        "check": "All applicable checks are satisfied and the physical handover can proceed."
+      },
+      {
+        "title": "Keys were already handed over but the system still shows a draft",
+        "action": "Tell the facility manager the actual date and the evidence. Use the retrospective route only if it is available and the record is eligible. A signed historical paper lease has a separate path. Special digital staff-use cases need their own approvals.",
+        "check": "The real handover date and audit timestamp are visible. Photo or access can remain pending separately."
+      },
+      {
+        "title": "The save spun, timed out or returned to the previous screen",
+        "action": "Reopen the same booking and check the tenancy, occupancy and audit before retrying. If the outcome is unclear, escalate with the reference and timestamp.",
+        "check": "The saved tenancy and occupancy show the true outcome. Only one handover is recorded."
+      }
+    ],
+    "caution": "Confirm **key handover** only when it actually happens. Use **Start training** for rehearsal.",
+    "references": [
+      [
+        "Move-in checks",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help.ts"
+      ],
+      [
+        "Booking entry paths",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/app/operations/move-in/page.tsx"
+      ],
+      [
+        "Retrospective and special-case evidence",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  },
+  {
+    "id": "payment-missing-duplicated-or-misallocated",
+    "title": "Payment missing, duplicated or misallocated",
+    "intro": "Compare actual cash evidence with the correct account before recording or correcting anything.",
+    "question": "What does the account history show?",
+    "branches": [
+      [
+        "No entry",
+        "verify funds"
+      ],
+      [
+        "One matching entry",
+        "leave it"
+      ],
+      [
+        "Duplicate or wrong account",
+        "Finance"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Customer paid by card or EFT but the screen says unpaid",
+        "action": "Confirm the actual card terminal receipt or verified bank evidence, then search the account for the reference, date and amount. Authorised staff record the receipt once through the approved route using the actual method and date. A card receipt can coexist with EFT as the future rent method.",
+        "check": "Account history shows one confirmed receipt and the expected balance."
+      },
+      {
+        "title": "A receipt appears twice",
+        "action": "Preserve both records. Send Finance the original receipt evidence and both record references. Ask Finance to review a controlled reversal against the duplicate and read back the remaining valid receipt.",
+        "check": "The duplicate is corrected through retained history and the balance reconciles."
+      },
+      {
+        "title": "Payment is on the wrong account or no matching record can be found",
+        "action": "Ask Finance to use **Correct a receipt allocation** for an eligible allocation case or the approved unidentified-receipt workflow for unmatched bank evidence. A pending provider event or a customer proof screenshot needs verification first.",
+        "check": "Finance can trace one cash event to the correct account and its saved correction or receipt."
+      }
+    ],
+    "caution": "No second receipt to work around a timeout. A mandate, sandbox payment or provider acknowledgement does not prove funds received.",
+    "references": [
+      [
+        "Training and live correction boundaries",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/docs/RECEIPT_CORRECTION_TRAINING.md"
+      ],
+      [
+        "Receipt and settlement workflows",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help-catalog.ts"
+      ],
+      [
+        "Manual EFT and card reconciliation",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  },
+  {
+    "id": "invoice-statement-or-balance-is-wrong",
+    "title": "Invoice, statement or balance is wrong",
+    "intro": "Open the correct tenancy and account. Keep charge, receipt, issued document and delivery status separate.",
+    "question": "What is missing?",
+    "branches": [
+      [
+        "Charge",
+        "Finance review"
+      ],
+      [
+        "Issued document",
+        "check Documents"
+      ],
+      [
+        "Delivery",
+        "check history"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Move-in invoice does not appear",
+        "action": "Check whether the initial charge is posted and the invoice is already issued. If eligible and authorised, open **Tenants → Documents → Email move-in invoice** for a manual send. If charge lines, amount, tax or dates disagree with the agreement, stop and ask Finance.",
+        "check": "The right invoice is retained and its delivery outcome can be checked separately."
+      },
+      {
+        "title": "Balance or statement looks wrong",
+        "action": "Compare signed terms and dates with posted charges, actual receipts and adjustments. Capture the exact inconsistent line. Use Finance review for adjustments, refunds and billing changes.",
+        "check": "A freshly read statement reconciles to the authorised ledger outcome."
+      },
+      {
+        "title": "Draft document or bulk billing is held",
+        "action": "Keep generated drafts internal. Confirm the current go-live or send authority with Finance before any production run or batch.",
+        "check": "A record is issued only under the approved process. A draft preview remains a draft."
+      }
+    ],
+    "caution": "A receipt and an invoice record different things. Missing email does not justify creating a second invoice.",
+    "references": [
+      [
+        "Billing controls",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/docs/MONTHLY_BILLING.md"
+      ],
+      [
+        "Manual move-in invoice and current billing gates",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  },
+  {
+    "id": "netcash-debicheck-and-mri",
+    "title": "Netcash, DebiCheck and MRI",
+    "intro": "Provider responses, cash settlement and ledger posting are separate checkpoints. Finance owns the next decision.",
+    "question": "What evidence is available?",
+    "branches": [
+      [
+        "Test / sandbox",
+        "keep isolated"
+      ],
+      [
+        "Pending / unknown",
+        "inspect history"
+      ],
+      [
+        "Settled",
+        "reconcile matching cash"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Netcash status is unknown, pending or timed out",
+        "action": "Open the saved attempt and capture its reference. Ask Finance to check the original provider record and settlement. Leave any uncertain attempt in review.",
+        "check": "Finance reconciles the original attempt or records why it remains unresolved."
+      },
+      {
+        "title": "DebiCheck mandate or bank authentication appears approved",
+        "action": "Check retained authentication history. Look for separate collection and settlement evidence before treating rent as paid. Escalate expired consent, a rejected request or missing evidence.",
+        "check": "The mandate outcome, collection and confirmed cash each have their own evidence."
+      },
+      {
+        "title": "MRI sandbox check is blocked or shows no test property",
+        "action": "Save the time and result. Finance or the authorised MRI manager checks the separate test database, the exact property assignment and agreed codes with the provider. Keep production exports and settings unchanged.",
+        "check": "The authorised owner has exact test readback. Mapping, journal acceptance and reconciliation are separate gates."
+      }
+    ],
+    "caution": "Never replay an uncertain payment, refund or bank-authentication attempt to see if it works.",
+    "references": [
+      [
+        "Netcash request controls",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/docs/NETCASH_PAYMENT_REQUESTS.md"
+      ],
+      [
+        "DebiCheck and MRI guidance",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help-catalog.ts"
+      ],
+      [
+        "MRI evidence and open provider gates",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  },
+  {
+    "id": "identity-access-photos-and-permissions",
+    "title": "Identity, access photos and permissions",
+    "intro": "Keep identity review, access-photo approval and physical entry separate.",
+    "question": "What stage does the screen show?",
+    "branches": [
+      [
+        "Missing",
+        "capture or request"
+      ],
+      [
+        "Submitted",
+        "authorised review"
+      ],
+      [
+        "Approved",
+        "check HikCentral"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "ID or access photo is missing",
+        "action": "Check the correct booking and whether the photo was captured in that Counter visit. Use the displayed capture option or **Email photo link** for an eligible tenant. Check the saved recipient and customer consent.",
+        "check": "The document or photo is attached to the exact booking or tenant and awaits the appropriate review."
+      },
+      {
+        "title": "Photo link expired, used or photo rejected",
+        "action": "Check whether a valid submission already exists. Follow the replacement option shown by the workflow if a fresh photo is required. Keep the customer’s ID and photo inside the approved system.",
+        "check": "The current submission is available and the review outcome is saved."
+      },
+      {
+        "title": "**Review ID** or **Send to HikCentral** is missing",
+        "action": "Check the right customer, stage and store. Ask an authorised reviewer or administrator to verify your store-scoped permission and the current release.",
+        "check": "The assigned reviewer can act on the correct record. No broad permissions are granted as a workaround."
+      }
+    ],
+    "caution": "Keep identity images and access photo URLs out of chat, screenshots and incident exports.",
+    "references": [
+      [
+        "Identity and face review",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help.ts"
+      ],
+      [
+        "Provider handoff and access controls",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/docs/HIKCENTRAL_BIOMETRIC_ACCESS.md"
+      ],
+      [
+        "Photo email and delivery evidence",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  },
+  {
+    "id": "hikcentral-reader-or-door-is-failing",
+    "title": "HikCentral, reader or door is failing",
+    "intro": "Start by checking whether one person, one reader or the whole facility is affected.",
+    "question": "What works and what fails?",
+    "branches": [
+      [
+        "One person",
+        "review their access"
+      ],
+      [
+        "One reader",
+        "log device and time"
+      ],
+      [
+        "Many users",
+        "urgent site escalation"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Photo approved but HikCentral is pending or failed",
+        "action": "Open **Facial access**. Check the correct person and facility, review the recorded send outcome and involve the authorised integration operator. An unresolved attempt requires investigation before another send.",
+        "check": "The provider acceptance status is recorded. Confirm actual entry separately."
+      },
+      {
+        "title": "HikCentral accepted the photo but the person cannot enter",
+        "action": "Check that the person, active access period and facility match. Record the reader or door, time and exact result. Ask the facility manager and authorised access operator for a supervised test.",
+        "check": "One supervised physical test confirms the actual access outcome, or the incident remains open."
+      },
+      {
+        "title": "Access must end or a move-out is complete",
+        "action": "Follow the authorised revocation workflow and review the operator/provider result. Escalate immediately if a former tenant can still enter or an emergency exit is affected.",
+        "check": "The scope and effective revocation are confirmed and a supervised check is recorded where applicable."
+      }
+    ],
+    "caution": "Follow the facility’s emergency or security procedure if there is an immediate safety concern. Do not bypass a reader or hold a secure door open.",
+    "references": [
+      [
+        "HikCentral access workflow",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/docs/HIKCENTRAL_BIOMETRIC_ACCESS.md"
+      ],
+      [
+        "Operator and verification controls",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/docs/FACIAL_ACCESS_RELEASE.md"
+      ]
+    ]
+  },
+  {
+    "id": "my-stor24-and-tenant-communications",
+    "title": "My STOR24 and tenant communications",
+    "intro": "Use the saved contact details and authorised tenant record. Confirm the result for each channel.",
+    "question": "What kind of problem is it?",
+    "branches": [
+      [
+        "Invitation",
+        "check delivery"
+      ],
+      [
+        "Sign-in code",
+        "check saved email"
+      ],
+      [
+        "File missing",
+        "check issued document"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Invitation did not arrive or WhatsApp is disabled",
+        "action": "Use **Tenants → Documents → Send to tenant** where available. Verify the saved destination and inspect the individual channel outcomes. WhatsApp requires eligibility and opt-in. If one channel worked, check history before retrying the other.",
+        "check": "You know which channel was attempted and which reached the recipient, if delivery evidence is available."
+      },
+      {
+        "title": "Tenant cannot sign in or receive the code",
+        "action": "Use the saved email for the tenant’s account and the **My STOR24** sign-in flow. Ask the tenant to check junk mail and use the latest code privately. Check eligibility and the saved email with authorised staff if the issue persists.",
+        "check": "The tenant signs in and opens their own account without giving staff their code."
+      },
+      {
+        "title": "Signed agreement, invoice or statement is missing",
+        "action": "In staff **Tenants → Documents**, check the selected account and unit, saved signed lease and issued documents. Confirm the tenant is viewing the same account. Staff-only drafts are not customer documents.",
+        "check": "The eligible document opens for the correct account, or an unresolved access or issue state is recorded."
+      }
+    ],
+    "caution": "Provider acceptance says the provider took the message. Check delivery receipts or ask the tenant to confirm receipt when needed.",
+    "references": [
+      [
+        "Invitation, document and live verification evidence",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  },
+  {
+    "id": "move-out-and-unit-release",
+    "title": "Move out and unit release",
+    "intro": "Match the current tenancy, actual departure and physical unit before releasing inventory.",
+    "question": "Is move-out complete?",
+    "branches": [
+      [
+        "Notice only",
+        "keep occupied"
+      ],
+      [
+        "Departed",
+        "complete approved checks"
+      ],
+      [
+        "Unit still blocked",
+        "review dependencies"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Notice date rejected or there is a balance dispute",
+        "action": "Check the saved notice and effective dates with the manager. Read any date restriction. Send disputes, deposits and final balances to Finance. Keep the current state while unresolved.",
+        "check": "The permitted date and Finance decision are recorded."
+      },
+      {
+        "title": "Move-out is recorded but the unit cannot be rented",
+        "action": "Check actual surrender, keys, inspection, status and any competing hold, occupancy, maintenance or access task. Ask the facility manager to resolve the remaining blocker.",
+        "check": "Inventory and physical inspection agree that the unit is available before it is offered."
+      },
+      {
+        "title": "Deposit refund or door access still outstanding",
+        "action": "Ask Finance to review the refund using the original account and evidence. Ask the authorised access operator to confirm the separate revocation.",
+        "check": "The financial decision and access outcome are each traceable."
+      }
+    ],
+    "caution": "Use the move-out workflow after handover. Keep original tenancy and audit history.",
+    "references": [
+      [
+        "Move-out actions and checks",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/app/actions/leasing.ts"
+      ],
+      [
+        "Occupancy and inventory rules",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/leasing-service.ts"
+      ]
+    ]
+  },
+  {
+    "id": "units-job-cards-inspections-and-padlocks",
+    "title": "Units, job cards, inspections and padlocks",
+    "intro": "Separate the physical finding from the saved inventory label. Record both before making a change.",
+    "question": "What does the site check show?",
+    "branches": [
+      [
+        "Map mismatch",
+        "verify unit"
+      ],
+      [
+        "Repair needed",
+        "job card"
+      ],
+      [
+        "Count mismatch",
+        "record discrepancy"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Unit map, door number and inventory disagree",
+        "action": "Check the store, floor and physical unit. If a unit has an active booking or occupancy, have the facility manager review protected inventory and source mapping.",
+        "check": "The manager has verified the map and label against the same unit and operational record."
+      },
+      {
+        "title": "Repair is marked done but the fault remains",
+        "action": "Reopen the same job card, review the reported work and ask the assigned reviewer to return or update the job based on an inspection. Keep evidence on that card.",
+        "check": "The inspection result is saved against the original job."
+      },
+      {
+        "title": "Padlock count or checklist does not match",
+        "action": "Recount the exact unit or date, record what was observed and why it differs, and submit to the independent reviewer. Keep physical access and collections actions separate.",
+        "check": "The assigned manager signs off or returns the item. Unresolved repairs remain visible."
+      }
+    ],
+    "caution": "A checklist or contractor update does not approve access, a lock change or spending.",
+    "references": [
+      [
+        "Midpoint job cards",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help.ts"
+      ],
+      [
+        "Operational checklists and padlocks",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help-catalog.ts"
+      ]
+    ]
+  },
+  {
+    "id": "sign-in-store-access-and-interrupted-saves",
+    "title": "Sign-in, store access and interrupted saves",
+    "intro": "If a save may have happened, check the saved record before any retry.",
+    "question": "How wide is the issue?",
+    "branches": [
+      [
+        "Your sign-in only",
+        "recover account"
+      ],
+      [
+        "One screen / store",
+        "check scope"
+      ],
+      [
+        "Several staff",
+        "report outage"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Cannot sign in or the authenticator is unavailable",
+        "action": "Confirm you are in staff sign-in and use your own account. Use your own recovery code privately if you have one. If recovery fails, ask the administrator for the approved account recovery path.",
+        "check": "You can sign in with your own credentials and confirm the expected store."
+      },
+      {
+        "title": "A button or store is missing",
+        "action": "Check the facility filter, record state and your own role. Ask the store manager to verify the specific permission needed. Do not share accounts.",
+        "check": "Your authorised action and store are correct, or the task is handed to an authorised colleague."
+      },
+      {
+        "title": "Page went offline during a save",
+        "action": "Reconnect, reload the same record, and check the booking, payment, document or delivery history. If an offline item is queued, review its status before recreating it.",
+        "check": "One saved outcome is visible, or the incident contains the original request and time."
+      }
+    ],
+    "caution": "Never share a password, authenticator or recovery code, customer sign-in code, or login session.",
+    "references": [
+      [
+        "Access and account security",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help.ts"
+      ],
+      [
+        "Offline capability information",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/app/offline-readiness/page.tsx"
+      ]
+    ]
+  },
+  {
+    "id": "reports-exports-and-platform-incidents",
+    "title": "Reports, exports and platform incidents",
+    "intro": "Verify the source record before telling someone that a report, send or system status is wrong.",
+    "question": "What is affected?",
+    "branches": [
+      [
+        "One report",
+        "verify filters"
+      ],
+      [
+        "Blocked export",
+        "keep request reference"
+      ],
+      [
+        "Several screens",
+        "owner checks health"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "Counts, arrears or results differ",
+        "action": "Match store scope, date range and South African time. Check a source row, the type of date shown, and whether one view includes drafts, cancelled records or multiple units.",
+        "check": "The report filters and source evidence explain the difference, or the unresolved example is documented."
+      },
+      {
+        "title": "Report export is blocked",
+        "action": "Keep the request reference. Ask an authorised administrator to review its policy and audit outcome. Avoid workarounds that expose the same data.",
+        "check": "The export proceeds under authorised controls, or the policy decision remains recorded."
+      },
+      {
+        "title": "Multiple users cannot work or records are unavailable",
+        "action": "Establish scope without running writes. Report to the owner. **Settings → Troubleshooting** is owner-only; refresh reads health and aggregate evidence. If the portal is unreachable, use the independent alerts and monitor route.",
+        "check": "The owner has time-stamped evidence from affected and independent checks. Recheck the affected workflow after recovery."
+      }
+    ],
+    "caution": "No restart, backup deletion, financial retry or provider retry is part of the front-desk troubleshooting path.",
+    "references": [
+      [
+        "Owner recovery and diagnostics",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/docs/TROUBLESHOOTING_DASHBOARD.md"
+      ],
+      [
+        "Data protection and audit guidance",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/src/lib/guided-help.ts"
+      ]
+    ]
+  },
+  {
+    "id": "escalation-and-reopening-a-case",
+    "title": "Escalation and reopening a case",
+    "intro": "Escalate with one record reference and a clear request. Keep pending work visible at shift handover.",
+    "question": "Who can decide the next action?",
+    "branches": [
+      [
+        "Facility manager",
+        "booking, keys, site"
+      ],
+      [
+        "Finance",
+        "cash, charges, provider money"
+      ],
+      [
+        "Owner / authorised operator",
+        "platform, roles, device"
+      ]
+    ],
+    "scenarios": [
+      {
+        "title": "What to send",
+        "action": "Store and unit. Internal record reference. Screen and exact message. Time in SAST. What you clicked. Saved status before and after. Whether keys, money, messages or access may have changed. Impact and the decision you need.",
+        "check": "A colleague can open the same record and see why the case is waiting."
+      },
+      {
+        "title": "What to keep private",
+        "action": "Use the authorised system for full names where required, ID files, bank evidence or photo review. Share only the minimum reference in the incident. Mask personal details in screenshots. Never share credentials, sign-in codes or private links.",
+        "check": "The recipient can investigate without copied sensitive material."
+      },
+      {
+        "title": "How to close the case",
+        "action": "Refresh the source record, check the expected status, then verify any independent outcome that matters, such as receipt, inbox, door or physical unit release. Record time, evidence and outstanding items.",
+        "check": "The operational outcome is confirmed or the remaining dependency has a clear owner."
+      }
+    ],
+    "caution": "Example “Midpoint, unit 013, Reservations & holds. Cancel returned the refresh message. The row still showed Active. No further action taken. Please check the agreement and handover state.”",
+    "references": [
+      [
+        "Safe diagnostics",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/docs/TROUBLESHOOTING_DASHBOARD.md"
+      ],
+      [
+        "Evidence and acceptance conventions",
+        "https://github.com/blendproperty/stor24-portal/blob/6f599739096379d3cfc632de041389d66628726a/PROJECT_CONTEXT.md"
+      ]
+    ]
+  }
+]
+</script>
+<script>
+'use strict';
+
+const lessons = JSON.parse(document.querySelector('#handbook').textContent);
+const groups = [
+  { title: 'Bookings & handover', from: 0, to: 5 },
+  { title: 'Payments & billing', from: 5, to: 8 },
+  { title: 'Identity & tenant access', from: 8, to: 11 },
+  { title: 'Store & platform operations', from: 11, to: 16 }
+];
+const labels = [
+  ['Cancel error', 'Missing row', 'Hold expiry'],
+  ['Missing lead', 'Duplicate records', 'Tablet stalled'],
+  ['Signed booking', 'Unused draft', 'Money or keys'],
+  ['Pending signature', 'Paper upload', 'Wrong agreement'],
+  ['Handover blocked', 'Keys given early', 'Save timed out'],
+  ['Missing payment', 'Duplicate receipt', 'Wrong account'],
+  ['Missing invoice', 'Wrong balance', 'Billing held'],
+  ['Netcash pending', 'DebiCheck', 'MRI test'],
+  ['Missing photo', 'Link or rejection', 'Review permissions'],
+  ['Pending sync', 'Entry denied', 'End access'],
+  ['Missing invite', 'Sign-in code', 'Missing files'],
+  ['Notice or balance', 'Unit blocked', 'Deposit or access'],
+  ['Unit mismatch', 'Repair persists', 'Padlock count'],
+  ['Sign-in failure', 'Missing store', 'Interrupted save'],
+  ['Different counts', 'Blocked export', 'Platform outage'],
+  ['What to send', 'Keep private', 'Close the case']
+];
+
+const workflowSteps = [
+  [
+    [
+      "Refresh reservations",
+      "Open the same Move in",
+      "Check cancelled status"
+    ],
+    [
+      "Change the status filter",
+      "Open linked draft or tenancy",
+      "Compare Units & rates"
+    ],
+    [
+      "Check status and expiry",
+      "Enter new expiry or expire hold",
+      "Read back the new date or status"
+    ]
+  ],
+  [
+    [
+      "Check store and stage filters",
+      "Search saved contact details",
+      "Find the original enquiry"
+    ],
+    [
+      "Compare booking and tenancy links",
+      "Close only a verified duplicate",
+      "Check the live tenancy"
+    ],
+    [
+      "Look up the original booking",
+      "Resume the same walk-in",
+      "Verify the saved booking"
+    ]
+  ],
+  [
+    [
+      "Verify keys never changed hands",
+      "Open Cancel before key handover",
+      "Retain agreement and ledger"
+    ],
+    [
+      "Open Review or cancel draft",
+      "Check signing and charge blockers",
+      "Verify the draft closed"
+    ],
+    [
+      "Check cash and key handover",
+      "Refer to Finance or manager",
+      "Record the approved next step"
+    ]
+  ],
+  [
+    [
+      "Check existing signing status",
+      "Open the saved signed file",
+      "Match file to record"
+    ],
+    [
+      "Check all scan pages",
+      "Upload to the correct draft",
+      "Open the saved document"
+    ],
+    [
+      "Stop handover",
+      "Ask for approved correction",
+      "Check corrected evidence"
+    ]
+  ],
+  [
+    [
+      "Read each displayed blocker",
+      "Review lease, money and readiness",
+      "Confirm when keys are given"
+    ],
+    [
+      "Record actual handover date",
+      "Ask manager to review route",
+      "Check actual date and audit"
+    ],
+    [
+      "Reopen the exact booking",
+      "Check tenancy and occupancy",
+      "Verify one handover"
+    ]
+  ],
+  [
+    [
+      "Find matching provider evidence",
+      "Check the account ledger",
+      "Verify one allocated receipt"
+    ],
+    [
+      "Compare amount, date and reference",
+      "Ask Finance to review",
+      "Verify one effective allocation"
+    ],
+    [
+      "Keep the external reference",
+      "Ask Finance to trace funds",
+      "Verify the approved allocation"
+    ]
+  ],
+  [
+    [
+      "Check booking and charges",
+      "Look for the issued document",
+      "Confirm invoice or blocker"
+    ],
+    [
+      "Compare ledger and statement",
+      "Ask Finance about differences",
+      "Confirm the corrected balance"
+    ],
+    [
+      "Read the billing hold",
+      "Route review to Finance",
+      "Check approved release evidence"
+    ]
+  ],
+  [
+    [
+      "Find the provider reference",
+      "Read the latest provider status",
+      "Reconcile once settled"
+    ],
+    [
+      "Separate mandate from collection",
+      "Check payment history separately",
+      "Verify actual funds"
+    ],
+    [
+      "Check test access and property",
+      "Keep the test within sandbox",
+      "Record provider blocker"
+    ]
+  ],
+  [
+    [
+      "Check the required evidence",
+      "Request or capture on the same record",
+      "Confirm submitted status"
+    ],
+    [
+      "Check expiry and rejection reason",
+      "Use the approved replacement path",
+      "Confirm a usable link or photo"
+    ],
+    [
+      "Check role and evidence stage",
+      "Ask authorised reviewer",
+      "Verify recorded review"
+    ]
+  ],
+  [
+    [
+      "Check approved photo",
+      "Review the sync attempt",
+      "Verify HikCentral result"
+    ],
+    [
+      "Check the person and store",
+      "Review door assignment and access event",
+      "Confirm physical access"
+    ],
+    [
+      "Confirm the tenancy and person",
+      "Follow the approved removal route",
+      "Verify access ended"
+    ]
+  ],
+  [
+    [
+      "Check contact and channel",
+      "Review communication history",
+      "Verify delivery evidence"
+    ],
+    [
+      "Check saved email and tenancy",
+      "Use the proper sign-in route",
+      "Confirm tenant sign-in"
+    ],
+    [
+      "Find the issued document",
+      "Check portal access and visibility",
+      "Confirm the tenant can open it"
+    ]
+  ],
+  [
+    [
+      "Check the notice and dates",
+      "Ask manager or Finance to review",
+      "Confirm authorised next steps"
+    ],
+    [
+      "Check keys and occupancy",
+      "Review holds and release blockers",
+      "Read back unit availability"
+    ],
+    [
+      "Review deposit and access separately",
+      "Contact Finance and access staff",
+      "Verify both outcomes"
+    ]
+  ],
+  [
+    [
+      "Compare map and door number",
+      "Verify physical unit with manager",
+      "Correct via approved route"
+    ],
+    [
+      "Check the fault at the unit",
+      "Reopen or report the job card",
+      "Confirm work on site"
+    ],
+    [
+      "Recount the physical padlocks",
+      "Log the exact discrepancy",
+      "Verify reviewed stock count"
+    ]
+  ],
+  [
+    [
+      "Use the normal sign-in route",
+      "Ask authorised support to recover access",
+      "Confirm your own sign-in"
+    ],
+    [
+      "Check assigned store and role",
+      "Ask the manager to review scope",
+      "Verify intended permissions"
+    ],
+    [
+      "Return to the original record",
+      "Check whether it saved",
+      "Check the save before retrying"
+    ]
+  ],
+  [
+    [
+      "Match dates and filters",
+      "Compare the same report scope",
+      "Record any remaining difference"
+    ],
+    [
+      "Record the report and scope",
+      "Ask an authorised staff member",
+      "Confirm export or access decision"
+    ],
+    [
+      "Check scope across staff and stores",
+      "Escalate with times and examples",
+      "Confirm restoration before retrying"
+    ]
+  ],
+  [
+    [
+      "Capture store, record and time",
+      "Include the exact error and attempts",
+      "Identify who owns the next action"
+    ],
+    [
+      "Separate identifiers from secrets",
+      "Use the approved channel",
+      "Share only needed evidence"
+    ],
+    [
+      "Check the record again",
+      "Document who resolved it",
+      "Reopen if the symptom returns"
+    ]
+  ]
+];
+
+const get = id => document.getElementById(id);
+const escapeHtml = value => value.replace(/[&<>"']/g, char => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]
+));
+const format = value => escapeHtml(value).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+const route = (lesson, step = 0) => '#/' + lesson.id + '/' + (step + 1);
+const storageKey = 'stor24-staff-training-202612';
+const completed = new Set();
+try {
+  const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
+  if (Array.isArray(stored)) {
+    lessons.filter(lesson => stored.includes(lesson.id)).forEach(lesson => completed.add(lesson.id));
+  }
+} catch {
+  // The course still works when local storage is unavailable.
+}
+
+let state;
+
+function renderLibrary() {
+  const { lesson } = state;
+  get('progress').value = completed.size;
+  get('progress-text').textContent = completed.size + ' of ' + lessons.length + ' passed';
+  get('library-links').innerHTML = groups.map(group =>
+    '<p class="mono library-group">' + escapeHtml(group.title) + '</p><ul>' +
+    lessons.slice(group.from, group.to).map((item, offset) => {
+      const active = item === lesson ? ' aria-current="page"' : '';
+      const done = completed.has(item.id) ? '<span class="done" aria-label="Passed">✓</span>' : '';
+      return '<li><a href="' + route(item) + '"' + active + '><span class="index">' +
+        String(group.from + offset + 1).padStart(2, '0') + '</span><span>' +
+        escapeHtml(item.title) + '</span>' + done + '</a></li>';
+    }).join('') + '</ul>'
+  ).join('');
+  get('lesson-picker').value = lesson.id;
+}
+
+function node(caption, title, classes = '') {
+  return '<div class="node ' + classes + '"><small>' + escapeHtml(caption) +
+    '</small><strong>' + format(title) + '</strong></div>';
+}
+
+function renderScene() {
+  const { lesson, index, step } = state;
+  get('stage-title').textContent = step === 4 ? 'Decision practice' : step === 0 ? 'Decision map' : 'Workflow';
+  const arrow = '<span class="arrow" aria-hidden="true">→</span>';
+  if (step === 0 || step === 4) {
+    const branches = lesson.branches.map(([condition, action]) =>
+      '<div class="branch">' + node('If you see', condition) +
+      '<span class="arrow" aria-hidden="true">↓</span>' + (step === 4 ? '' : node('Then', action, 'outcome')) + '</div>'
+    ).join('');
+    get('scene').innerHTML = node('Start here', lesson.question, 'primary decision') +
+      '<div class="stem" aria-hidden="true"></div><div class="branches">' + branches + '</div>';
+    get('stage-key').textContent = step === 4 ? 'Choose the action in the step guide.' : 'Follow the branch that matches the record.';
+  } else {
+    const [find, act, verify] = workflowSteps[index][step - 1];
+    const nodes = index === 0 && step === 1
+      ? [node('Find the booking', 'Refresh reservations', 'primary'), node('Check signing and keys', 'Open Move in'), node('If eligible and keys were never given', 'Cancel before key handover', 'caution')]
+      : [node('Find', find, 'primary'), node('Act', act), node('Verify', verify, 'outcome')];
+    get('scene').innerHTML = '<div class="track">' + nodes.join(arrow) + '</div>';
+    get('stage-key').textContent = index === 0 && step === 1
+      ? 'After cancellation, verify the booking status and unit availability separately.'
+      : 'The step guide shows what to do and how to verify the result.';
+  }
+  replay();
+}
+
+function replay() {
+  const scene = get('scene');
+  scene.classList.remove('motion');
+  void scene.offsetWidth;
+  scene.classList.add('motion');
+}
+
+function callout(label, value, warning = false) {
+  return '<div class="callout' + (warning ? ' warning' : '') + '"><div class="mono">' +
+    label + '</div><p>' + format(value) + '</p></div>';
+}
+
+function scenarioText(scenario) {
+  return '<p>' + format(scenario.action) + '</p>' + callout('Confirm the result', scenario.check);
+}
+
+function renderGuide() {
+  const { lesson, index, step, stepLabels } = state;
+  const kicker = '<p class="eyebrow mono">Step ' + (step + 1) + ' / 5 · ' + stepLabels[step] + '</p>';
+  const heading = title => '<h2 id="guide-title" tabindex="-1">' + format(title) + '</h2>';
+  let body;
+  if (step === 0) {
+    body = heading(lesson.question) +
+      '<p>Confirm the store, unit and record before making a change. If something may have saved or sent, check history before trying again.</p>' +
+      callout('Watch for', lesson.caution, true);
+  } else if (step === 4) {
+    const correct = index % lesson.branches.length;
+    const options = lesson.branches.map((_, choice) => {
+      return '<button type="button" class="option" aria-pressed="false" data-choice="' + choice +
+        '">' + format(lesson.branches[choice][1]) + '</button>';
+    }).join('');
+    body = heading('What would you do?') + '<p>On this record you see <strong>' +
+      format(lesson.branches[correct][0]) + '</strong>. Choose the matching action.</p>' +
+      '<div class="options">' + options + '</div><p class="feedback" id="feedback" role="status"></p>';
+  } else {
+    const scenario = lesson.scenarios[step - 1];
+    body = heading(scenario.title) + scenarioText(scenario);
+  }
+  const references = lesson.references.map(([name, url]) =>
+    '<a href="' + escapeHtml(url) + '" rel="noreferrer">' + escapeHtml(name) + '</a>'
+  ).join('');
+  get('guide').innerHTML = kicker + body + '<details><summary>Workflow sources</summary>' + references + '</details>';
+}
+
+function renderPrint() {
+  const { lesson, index } = state;
+  const branches = lesson.branches.map(([condition, action]) =>
+    '<li>' + format(condition) + ' → ' + format(action) + '</li>'
+  ).join('');
+  const scenarios = lesson.scenarios.map(scenario =>
+    '<section><h2>' + format(scenario.title) + '</h2>' + scenarioText(scenario) + '</section>'
+  ).join('');
+  const [condition, action] = lesson.branches[index % lesson.branches.length];
+  get('print-edition').innerHTML = '<p class="mono">STOR24 staff training · Lesson ' + (index + 1) +
+    ' of ' + lessons.length + '</p><h1>' + escapeHtml(lesson.title) + '</h1><p>' + format(lesson.intro) +
+    '</p><h2>' + format(lesson.question) + '</h2><ul>' + branches + '</ul>' + scenarios +
+    callout('Watch for', lesson.caution, true) + '<section><h2>Knowledge check</h2><p>If you see <strong>' +
+    format(condition) + '</strong>, what should you do?</p><p><strong>Answer</strong> ' +
+    format(action) + '</p></section><p>Workflow baseline 11 December 2026 · Internal training edition 15 December 2026</p>';
+}
+
+function render() {
+  const path = location.hash.startsWith('#/') ? location.hash.slice(2) : '';
+  const [requestedId, requestedStep] = path.split('/');
+  const found = lessons.findIndex(lesson => lesson.id === requestedId);
+  const index = Math.max(found, 0);
+  const parsed = Number(requestedStep);
+  const step = found >= 0 && Number.isInteger(parsed) && parsed >= 1 && parsed <= 5 ? parsed - 1 : 0;
+  const lesson = lessons[index];
+  const stepLabels = ['Overview', ...labels[index], 'Knowledge check'];
+  state = { lesson, index, step, stepLabels };
+  const group = groups.find(group => index < group.to);
+  document.title = lesson.title + ' · STOR24 Staff Training';
+  get('module').textContent = group.title + ' / Lesson ' + (index + 1) + ' of ' + lessons.length;
+  get('title').textContent = lesson.title;
+  get('intro').innerHTML = format(lesson.intro);
+  get('counter').textContent = 'Step ' + (step + 1) + ' of 5';
+  get('steps').innerHTML = stepLabels.map((label, target) =>
+    '<li><a href="' + route(lesson, target) + '"' + (target === step ? ' aria-current="step"' : '') +
+    '><span class="num">' + (target + 1) + '</span><span>' + escapeHtml(label) + '</span></a></li>'
+  ).join('');
+  get('back').disabled = step === 0;
+  get('next').disabled = step === 4 && index === lessons.length - 1;
+  get('next').textContent = step < 4 ? 'Next · ' + stepLabels[step + 1] + ' →' : 'Next lesson →';
+  renderLibrary();
+  renderScene();
+  renderGuide();
+  renderPrint();
+}
+
+function move(direction) {
+  const { lesson, index, step } = state;
+  const target = step + direction;
+  if (target >= 0 && target < 5) location.hash = route(lesson, target);
+  if (target === 5 && index < lessons.length - 1) location.hash = route(lessons[index + 1]);
+}
+
+get('lesson-picker').innerHTML = lessons.map((lesson, index) =>
+  '<option value="' + lesson.id + '">' + (index + 1) + '. ' + escapeHtml(lesson.title) + '</option>'
+).join('');
+get('lesson-picker').addEventListener('change', event => { location.hash = '#/' + event.target.value + '/1'; });
+get('back').addEventListener('click', () => move(-1));
+get('next').addEventListener('click', () => move(1));
+get('replay').addEventListener('click', replay);
+get('print').addEventListener('click', () => window.print());
+get('guide').addEventListener('click', event => {
+  const option = event.target.closest('button[data-choice]');
+  if (!option) return;
+  const { lesson, index } = state;
+  const correct = Number(option.dataset.choice) === index % lesson.branches.length;
+  get('guide').querySelectorAll('.option').forEach(button =>
+    button.setAttribute('aria-pressed', String(button === option))
+  );
+  if (correct) {
+    completed.add(lesson.id);
+    try { localStorage.setItem(storageKey, JSON.stringify([...completed])); } catch { /* Keep this session's progress. */ }
+    renderLibrary();
+  }
+  get('feedback').textContent = correct ? 'Correct. Lesson recorded as passed.' : 'Try again. Match the action to the stated condition.';
+});
+window.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented ||
+      event.target.matches('select, input, textarea, [contenteditable]')) return;
+  if (['ArrowLeft', 'ArrowRight', 'r', 'R'].includes(event.key)) {
+    event.preventDefault();
+    if (event.key === 'ArrowLeft') move(-1);
+    else if (event.key === 'ArrowRight') move(1);
+    else replay();
+  }
+});
+window.addEventListener('hashchange', () => {
+  const previous = state;
+  render();
+  if (previous.lesson !== state.lesson) get('main-content').focus({ preventScroll: true });
+  else get('guide-title').focus();
+});
+render();
+</script>
+</body>
+</html>

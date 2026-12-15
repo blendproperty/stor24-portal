@@ -2,6 +2,8 @@
 
 Internal staff reference. 11 December 2026. Workflow baseline 6f599739096379d3cfc632de041389d66628726a.
 
+Open the [interactive staff training edition](STOR24_STAFF_TRAINING.html) in a browser for diagrams, knowledge checks and printable lessons.
+
 Start by checking the exact store, unit and record. If a write or send may have happened, check saved history before trying again.
 
 ## Reservations and unit holds

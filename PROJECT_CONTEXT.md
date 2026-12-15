@@ -1,3 +1,12 @@
+## 2026-12-15 — Interactive STOR24 staff troubleshooting training
+
+- **Implementation.** Added the [interactive staff training edition](docs/STOR24_STAFF_TRAINING.html) alongside the existing handbook. The single HTML file contains 16 lessons, 48 troubleshooting scenarios, animated decision and action diagrams, 16 knowledge checks, browser-local completion tracking, and an A4 print view for each lesson. The material uses the handbook's 11 December workflow baseline, portal main at `6f599739096379d3cfc632de041389d66628726a`.
+- **Testing.** Chromium rendered all 80 step routes and 16 print bodies. Tested the reservation cancellation walkthrough, keyboard navigation, incorrect-answer feedback, all 16 correct quiz answers, progress across reloads, the mobile lesson selector and horizontal layout at 390 and 320 px. The desktop timeline fit at 1280 × 720. Chromium generated an A4 PDF from the Reservations and unit holds lesson. These checks exercise the training document.
+- **Commit and push.** Documentation update on `codex/staff-troubleshooting-handbook-20261211`. The standalone copy is provided for internal review.
+- **Merge.** Pending. The handbook and training edition remain on the documentation branch.
+- **Deployment and configuration.** Standalone file handoff. Portal rollout, sharing with staff and configuration changes are outside this handoff.
+- **Live production verification.** Training-content checks used the local browser. Current cause of the Midpoint 013 error, staff UAT and acceptance, real tenant sign-in and invitation acceptance, physical access and provider verification, Finance and billing approval, and existing data and training gates remain open.
+
 ## 2026-12-11 — STOR24 staff troubleshooting handbook
 
 - **Implementation.** Added the [staff troubleshooting text edition](docs/STOR24_STAFF_TROUBLESHOOTING.md) and prepared matching editable Word and print PDF editions for internal review. Covers 16 workflows and 48 scenarios, with decision diagrams in the formatted editions and an illustrated walkthrough of the reservation cancellation error using no customer personal information.
