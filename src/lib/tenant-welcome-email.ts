@@ -79,7 +79,7 @@ export async function sendTenantWelcome(customerId: string, organisationId: stri
     const evidence = historyEvidence(message);
     if (!evidence) throw new Error("WELCOME_HISTORY_REVIEW");
     const metadata = { source: "tenant_portal.welcome", sourceType: options.source.kind, sourceId: options.source.id, welcomeId: id, attempt: welcome.attempts, actorId: options.actorId ?? null, deliveryOutcome: "IN_PROGRESS", historyEvidence: evidence };
-    const log = await tx.communicationLog.create({ data: { organisationId, customerId, facilityId, channel: "EMAIL", direction: "OUTBOUND", messageType: "TENANT_PORTAL_WELCOME", provider: "email", recipientHash: privacyHash(email), idempotencyKey: `tenant-welcome-history:${id}:${welcome.attempts}`, status: "PENDING", attempts: 1, nextRetryAt: null, metadata } });
+    const log = await tx.communicationLog.create({ data: { organisationId, customerId, facilityId, channel: "EMAIL", direction: "OUTBOUND", messageType: invitation ? "TENANT_PORTAL_INVITATION" : "TENANT_PORTAL_WELCOME", provider: "email", recipientHash: privacyHash(email), idempotencyKey: `tenant-welcome-history:${id}:${welcome.attempts}`, status: "PENDING", attempts: 1, nextRetryAt: null, metadata } });
     return { state: "ready" as const, id, facilityId, message, logId: log.id, metadata };
   });
   if (attempt.state !== "ready") return attempt.state;

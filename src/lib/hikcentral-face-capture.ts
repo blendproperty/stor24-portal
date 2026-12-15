@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { activeWalkInPhoto, type WalkInPhotoBinding } from "@/lib/walk-in-photo";
@@ -9,7 +9,7 @@ import { HikCentralAccessProvider } from "@/lib/integrations/hikcentral-provider
 import { integrationEncryptionConfigured } from "@/lib/integrations/integration-secret-vault";
 import { emailProvider } from "@/lib/email";
 import { stor24AccessPhotoEmail } from "@/lib/email-templates";
-import { dlpRecipientHash } from "@/lib/request-security";
+import { dlpRecipientHash, privacyHash } from "@/lib/request-security";
 import { z } from "zod";
 import { requireLeasingCustomer } from "@/lib/leasing-customer-scope";
 import { requireFacility, type RequestScope } from "@/lib/scope";
@@ -100,15 +100,41 @@ export async function emailHikCentralFaceHandoff(scope: RequestScope, input: { f
   const { token, expiresAt } = await issueHikCentralFaceHandoff(scope, input, undefined, dlpRecipientHash(email));
   const url = new URL("/access/capture/email", process.env.APP_URL || "https://portal.stor24.co.za");
   url.hash = token;
+  const revoke = () => db.hikCentralFaceHandoff.deleteMany({ where: { tokenHash: tokenHash(token), usedAt: null } });
+  const metadata = { actorId: scope.userId };
+  // Store delivery evidence only. The recipient, message and upload link stay out of history.
+  const log = await db.communicationLog.create({ data: {
+    organisationId: scope.organisationId, facilityId: input.facilityId, customerId: input.customerId,
+    channel: "EMAIL", direction: "OUTBOUND", messageType: "ACCESS_PHOTO_LINK", provider: "email",
+    recipientHash: privacyHash(email), idempotencyKey: "access-photo-email:" + randomUUID(),
+    status: "PENDING", nextRetryAt: null, metadata,
+  } }).catch(async () => {
+    await revoke();
+    throw Error("REMOTE_PHOTO_HISTORY_UNAVAILABLE");
+  });
+  let accepted = false;
   try {
     await emailProvider().send({
       to: email, dlp: { organisationId: scope.organisationId, facilityId: input.facilityId, actorId: scope.userId, resourceId: input.customerId, approvedRecipient: email },
       ...stor24AccessPhotoEmail(url),
     });
+    accepted = true;
+  } catch { /* An ambiguous transport result does not prove delivery. */ }
+
+  const at = new Date();
+  try {
+    await db.$transaction(async tx => {
+      if (!accepted) await tx.hikCentralFaceHandoff.deleteMany({ where: { tokenHash: tokenHash(token), usedAt: null } });
+      await tx.communicationLog.update({ where: { id: log.id }, data: accepted
+        ? { status: "SUCCEEDED", sentAt: at }
+        : { status: "FAILED", failedAt: at, failureCode: "DELIVERY_UNCONFIRMED", failureMessage: "Photo email delivery could not be confirmed." },
+      });
+    });
   } catch {
-    await db.hikCentralFaceHandoff.deleteMany({ where: { tokenHash: tokenHash(token), usedAt: null } });
-    throw Error("REMOTE_PHOTO_DELIVERY_FAILED");
+    if (!accepted) await revoke();
+    throw Error("REMOTE_PHOTO_DELIVERY_REVIEW");
   }
+  if (!accepted) throw Error("REMOTE_PHOTO_DELIVERY_FAILED");
   return { expiresAt };
 }
 
