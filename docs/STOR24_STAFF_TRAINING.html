@@ -63,6 +63,51 @@ header .edition{margin-right:4px;color:#f5f3ea;text-underline-offset:.2em;font-s
 .credit{font-size:11px;color:var(--muted);margin:10px 0 0}
 @media(max-width:540px){header{flex-wrap:wrap}.brand .brand-mark{width:82px}.brand{gap:8px}header .edition{font-size:12px}.brand-label{font-size:13px}}
 @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.print-brand{background-image:var(--logo-dark);height:31px;margin-bottom:7px}}
+
+.stage{position:relative;isolation:isolate;background:radial-gradient(ellipse at 50% 42%,#fffef8 0%,#edeadd 80%);border-color:#d6d2c3;min-height:0}
+.stage-bar{z-index:2;margin:10px 13px 0}
+.scene{position:relative;height:clamp(265px,26vw,460px);padding:0;touch-action:pan-y;cursor:grab;user-select:none;overflow:hidden}
+.scene:active{cursor:grabbing}
+.scene:before{position:absolute;content:"";inset:0;background:repeating-linear-gradient(28deg,#837d601a 0 1px,transparent 1px 25px),repeating-linear-gradient(-28deg,#837d601a 0 1px,transparent 1px 25px);mask-image:radial-gradient(ellipse,#000 15%,transparent 74%)}
+.model,.solid,.prop{position:absolute;transform-style:preserve-3d;pointer-events:none}
+.model{left:50%;top:50%;width:0;height:0;transform-origin:0 0}
+.solid>.face{position:absolute;left:0;top:0;backface-visibility:hidden;overflow:hidden;box-shadow:inset 0 0 0 .55px #0714111c}
+.solid>.top{filter:brightness(1.09)}.solid>.side{filter:brightness(.78)}.solid>.bottom{filter:brightness(.65)}
+.model .face{display:grid;place-items:center;font-family:Satoshi,sans-serif;color:#071411}
+.model .sign{width:118px;height:32px;background:var(--logo-white) center/contain no-repeat}
+.door{width:100%;height:100%;background:repeating-linear-gradient(#ff783a 0 2px,#ff5a0a 2px 9px,#cf4100 9px 11px);border-bottom:6px solid #263b36}
+.door:after{content:"";position:absolute;bottom:11px;left:40%;width:20%;height:5px;border-radius:2px;background:#132721}
+.slate{background:repeating-linear-gradient(#bfc9c6 0 2px,#9ba9a5 2px 9px,#72827d 9px 11px)}
+.ticket{width:100%;height:100%;background:linear-gradient(90deg,transparent 38%,#f6d098 38% 59%,transparent 59%)}
+.ticket:after{content:"";position:absolute;right:4px;bottom:4px;width:20px;height:12px;background:repeating-linear-gradient(90deg,#26332f 0 1px,#fff 1px 3px);border:2px solid white}
+.panel-art{display:flex;flex-direction:column;width:100%;height:100%;text-align:left;background:#fffffa;padding:12px;gap:7px;line-height:1.1;font-weight:700}
+.panel-art b{font-size:17px;display:flex;align-items:center;gap:6px}
+.panel-art b:before{content:"";background:#ff5a0a;width:10px;height:10px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.panel-art .row{display:flex;align-items:center;justify-content:space-between;padding:5px 6px;background:#ebeee8;font-size:13px;border-radius:4px}
+.panel-art .selected{background:#ffddc5;box-shadow:inset 3px 0 #ff5a0a}
+.panel-art .bars{display:flex;align-items:end;gap:7px;flex:1;border-bottom:2px solid #73857c}
+.bars i{flex:1;background:#1a433b;border-radius:3px 3px 0 0}
+.bars i.hot,.cells i.hot{background:#ff5a0a}
+.cells{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;flex:1}
+.cells i{background:#d9e4de;display:grid;place-items:center;font:700 13px Satoshi;border-radius:3px}
+.model .tag{background:#071411;color:white;font-weight:800;letter-spacing:1px;display:grid;place-items:center;width:100%;height:100%}
+.model .glyph{font:800 25px Satoshi;color:white}
+.scene-tools{display:flex;align-items:center;gap:6px}
+.scene-tools button{font:700 13px Satoshi;padding:5px 10px;background:#fffdf6;border:1px solid #b9bcae;border-radius:12px}
+.scene-tools button:hover{background:#ffede1}
+.stage-key{font-size:13px;text-align:center;color:#243f37;margin:0 12px 11px}
+.routes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fffdf6;border-top:1px solid #d6d2c3;margin:0;text-align:left}
+.routes span{padding:10px;font-size:12px;overflow-wrap:anywhere}
+.routes span+span{border-left:1px solid #ddd9cd}
+.routes b{display:block;color:#071411;font-size:13px}
+.scene .model.play .lift{animation:rise .75s cubic-bezier(.18,.76,.3,1) both}
+.scene .model.play .bars i{transform-origin:bottom;animation:grow .65s ease both}
+.scene .model.play .flag{animation:pop .65s ease both}
+@keyframes rise{from{translate:0 -34px 0}to{translate:0 0 0}}
+@keyframes grow{from{transform:scaleY(.06)}to{transform:scaleY(1)}}
+@keyframes pop{from{translate:0 26px 0}to{translate:0 0 0}}
+@media(max-width:620px){.scene{height:clamp(195px,54vw,270px)}.routes span{padding:6px;font-size:11px}.routes b{font-size:11px}.stage-bar{margin:7px 8px 0}.stage-bar .mono{font-size:10px}.scene-tools button{padding:4px 7px}}
+@media(prefers-reduced-motion:reduce){.scene .model.play *{animation:none!important}}
 </style>
 </head>
 <body>
@@ -1229,43 +1274,239 @@ function renderLibrary() {
   get('lesson-picker').value = lesson.id;
 }
 
-function node(caption, title, classes = '') {
-  return '<div class="node ' + classes + '"><small>' + escapeHtml(caption) +
-    '</small><strong>' + format(title) + '</strong></div>';
+
+// Place the model in world coordinates. Y is vertical, with the floor at zero.
+const studio = get('scene');
+const camera = { yaw: -23, pitch: 24 };
+const ink = '#142c26', orange = '#ff5a0a', white = '#f8f6ea';
+const controls = document.createElement('div');
+controls.className = 'scene-tools';
+get('replay').before(controls);
+controls.innerHTML = '<button type="button" aria-label="Rotate left">↶</button><button type="button" aria-label="Rotate right">↷</button>';
+controls.append(get('replay'));
+const world = document.createElement('div');
+world.className = 'model';
+studio.replaceChildren(world);
+
+function frameModel() {
+  const angle = Math.abs(camera.yaw) * Math.PI / 180;
+  const span = 546 * Math.cos(angle) + 336 * Math.sin(angle);
+  const scale = Math.min(studio.clientWidth / (span + 32), studio.clientHeight / 427);
+  world.style.transform = 'scale3d(' + [scale,scale,scale].join(',') + ') rotateX(-' + camera.pitch +
+    'deg) rotateY(' + camera.yaw + 'deg) translateY(72px)';
+}
+new ResizeObserver(frameModel).observe(studio);
+function turn(delta) {
+  camera.yaw = Math.min(25, Math.max(-54, camera.yaw + delta));
+  frameModel();
+}
+controls.children[0].onclick = () => turn(-12);
+controls.children[1].onclick = () => turn(12);
+let lastX;
+studio.onpointerdown = event => {
+  studio.setPointerCapture(event.pointerId);
+  lastX = event.clientX;
+};
+studio.onpointermove = event => {
+  if (!studio.hasPointerCapture(event.pointerId)) return;
+  turn((event.clientX - lastX) * .32);
+  lastX = event.clientX;
+};
+
+function box(x,y,z,w,h,d,colour,front='',effect='',top='') {
+  const plane = (width,height,transform,kind,art='') =>
+    '<div class="face ' + kind + '" style="width:' + width + 'px;height:' + height +
+    'px;left:' + (-width/2) + 'px;top:' + (-height/2) + 'px;background:' + colour +
+    ';transform:' + transform + '">' + art + '</div>';
+  return '<div class="solid ' + effect + '" style="transform:translate3d(' + x + 'px,' + y + 'px,' + z + 'px)">' +
+    plane(w,h,'translateZ(' + d/2 + 'px)','front',front) +
+    plane(w,h,'rotateY(180deg) translateZ(' + d/2 + 'px)','back') +
+    plane(w,d,'rotateX(90deg) translateZ(' + h/2 + 'px)','top',top) +
+    plane(w,d,'rotateX(-90deg) translateZ(' + h/2 + 'px)','bottom') +
+    plane(d,h,'rotateY(90deg) translateZ(' + w/2 + 'px)','side') +
+    plane(d,h,'rotateY(-90deg) translateZ(' + w/2 + 'px)','side') + '</div>';
+}
+function shadow(x,z,w,d,depth=0) {
+  return '<div class="prop" style="width:' + w + 'px;height:' + d + 'px;left:' + (x-w/2) +
+    'px;top:' + (depth-d/2) + 'px;background:radial-gradient(ellipse,#0714114a,transparent 71%);transform:translateZ(' +
+    z + 'px) rotateX(90deg)"></div>';
+}
+function parcel(x,z,size,level=0) {
+  const tape = '<div class="ticket"></div>';
+  return shadow(x,z,size*1.7,size*1.6,-level-1) +
+    box(x,-level-size*.43,z,size,size*.86,size,'#d69d60',tape,'lift',tape);
+}
+function facility(focus,open) {
+  let art = shadow(0,0,820,530,34) + box(0,17,0,532,24,304,ink) +
+    box(0,3,0,534,8,306,'#cccfc2') + shadow(-82,-52,460,235,-2);
+  art += box(-84,-81,-76,335,162,135,'#e2e3d9') +
+    box(-84,-166,-76,348,11,147,ink) + box(-84,-174,-76,340,6,139,'#b9c3bf') +
+    box(-84,-141,-5,340,39,12,ink,'<div class="sign"></div>') +
+    box(-84,-119,-4,340,5,13,orange);
+  for(let rib=-241;rib<=78;rib+=20) art += box(rib,-178,-76,3,3,135,'#b4bfbb');
+  for(const x of [-191,-123]) {
+    art += box(x,-186,-95,53,17,45,'#8a9993','','',
+      '<div style="background:repeating-linear-gradient(#445a51 0 2px,#95a39e 2px 4px);width:80%;height:75%;border-radius:50%"></div>');
+  }
+  for(let i=0;i<3;i++) {
+    const x = -192 + i*108;
+    const active = focus === i;
+    art += box(x,-57,-4,100,114,10,ink) +
+      box(x,-58,2,91,106,3,'#354640') +
+      box(x,-110,9,36,14,5,ink,'<span class="tag">0' + (i+1) + '</span>');
+    if(active && open) art += parcel(x-16,20,34) + parcel(x+18,18,27);
+    const height = active && open ? 53 : 97;
+    art += box(x,-101+height/2,6,88,height,5,active?orange:'#a1b2ab',
+      '<div class="door ' + (active?'':'slate') + '"></div>',active?'lift':'');
+    art += box(x,-2,20,95,3,18,'#9fa8a0');
+  }
+  for(const x of [-243,-138,-30,77]) {
+    art += box(x,-20,33,8,40,8,orange) + box(x,-30,33,9,6,9,white) +
+      box(x,-2,33,14,4,14,ink);
+  }
+  for(let x=-240;x<50;x+=42) art += box(x,-1.5,125,22,1,4,white);
+  return art;
 }
 
-function renderScene() {
-  const { lesson, index, step } = state;
-  get('stage-title').textContent = step === 4 ? 'Decision practice' : step === 0 ? 'Decision map' : 'Workflow';
-  const arrow = '<span class="arrow" aria-hidden="true">→</span>';
-  if (step === 0 || step === 4) {
-    const branches = lesson.branches.map(([condition, action]) =>
-      '<div class="branch">' + node('If you see', condition) +
-      (step === 4 ? '' : '<span class="arrow" aria-hidden="true">↓</span>' + node('Then', action, 'outcome')) + '</div>'
-    ).join('');
-    get('scene').innerHTML = node('Start here', lesson.question, 'primary decision') +
-      '<div class="stem" aria-hidden="true"></div><div class="branches">' + branches + '</div>';
-    get('stage-key').textContent = step === 4 ? 'Choose the action in the step guide.' : 'Follow the branch that matches the record.';
+const displays = {
+  overview:['Dashboard','Occupancy','Accounts','Enquiries'],
+  payment:['Account','Charge','Receipt','Balance'],
+  document:['Agreement','Unit','Terms','Signature'],
+  access:['Access review','Identity','Photo','Door'],
+  message:['Messages','Contact','Channel','History'],
+  stock:['Stock count','On hand','Counted','Variance'],
+  booking:['Reservation','Active','Converted','Expired'],
+  report:['Performance','Occupancy','Rent','Period'],
+  admin:['Settings','Store','Role','Permissions'],
+  people:['Customer','Contact','Booking','Account'],
+  tasks:['Work list','Assigned','Due','Review'],
+  map:['Unit map','Store','Unit','Status'],
+  offline:['Device','Snapshot','Local work','Sync'],
+  web:['Find storage','Facility','Size','Quote']
+};
+function subject(text) {
+  const rules = [
+    ['offline',/offline|snapshot|sync conflict/],['access',/hik|photo|identity|door|reader|padlock/],
+    ['report',/graph|report|dashboard metric|performance|audit|export/],
+    ['stock',/stock|merchandise|package|packing|order fulfil|suppl/],
+    ['message',/messag|mail|sms|whatsapp|communication|invite|invitation|notic/],
+    ['payment',/payment|netcash|money|ledger|bank|debi|financ|billing|invoice|receip|balance|adjust|mri|collection|rent|settle|refund|prorat|account/],
+    ['document',/document|signing|signed|agreement|lease|form|mandate|paper/],
+    ['map',/map|inventory|transfer|unit type|unit rate/],
+    ['booking',/reserv|hold|booking|handover|move.in|move.out|arrival|cancel/],
+    ['admin',/setup|settings|permission|admin|security|role|integration|default|password|employee/],
+    ['people',/tenant|customer|lead|enquir|contact|follow.up/],
+    ['tasks',/checklist|job card|work|task|calendar|maintenance|incident|escalat/],
+    ['web',/web|public|storage|website/]
+  ];
+  return rules.find(([,pattern]) => pattern.test(text.toLowerCase()))?.[0] || 'overview';
+}
+function monitor(topic,focus,problem) {
+  const [title,...rows] = displays[topic];
+  let screen = '<div class="panel-art"><b>' + title + '</b>';
+  if (topic === 'overview' || topic === 'report') {
+    screen += '<div class="bars">' + [30,49,37,60,50,87,65,94].map((value,i) =>
+      '<i class="' + (i%3===focus?'hot':'') + '" style="height:' + value + '%"></i>').join('') +
+      '</div><div class="row">' + rows[focus] + '</div>';
+  } else if(topic === 'map' || topic === 'web') {
+    screen += '<div class="cells">' + Array.from({length:12},(_,i) =>
+      '<i class="' + (i===focus?'hot':'') + '">' + String(i+1).padStart(2,'0') + '</i>').join('') + '</div>';
   } else {
-    const [find, act, verify] = workflowSteps[index][step - 1];
-    const nodes = index === 0 && step === 1
-      ? [node('Find the booking', 'Refresh reservations', 'primary'), node('Check signing and keys', 'Open Move in'), node('If eligible and keys were never given', 'Cancel before key handover', 'caution')]
-      : [node('Find', find, 'primary'), node('Act', act), node('Verify', verify, 'outcome')];
-    get('scene').innerHTML = '<div class="track">' + nodes.join(arrow) + '</div>';
-    get('stage-key').textContent = index === 0 && step === 1
-      ? 'After cancellation, verify the booking status and unit availability separately.'
-      : 'The step guide shows what to do and how to verify the result.';
+    const data = topic === 'payment' ? ['R1 000','R400','R600'] : ['01','02','03'];
+    screen += rows.map((row,i) => '<div class="row ' + (i===focus?'selected':'') + '">' +
+      row + '<span>' + data[i] + '</span></div>').join('');
   }
+  screen += '</div>';
+  return shadow(159,58,240,122,-2) + box(157,-6,51,125,10,66,'#83948f') +
+    box(157,-52,55,28,85,16,ink) + box(157,-116,57,202,148,17,ink) +
+    box(157,-116,67,187,134,4,white,screen,'lift') +
+    box(157,-6,119,136,9,38,'#596f68','','','<div style="width:94%;height:80%;background:repeating-linear-gradient(90deg,transparent 0 8px,#637870 8px 10px),repeating-linear-gradient(#e6ebe4 0 5px,#637870 5px 7px)"></div>') +
+    (problem ? box(248,-183,78,34,34,10,'#a43625','<span class="glyph">!</span>','flag') : '');
+}
+
+function office(topic,focus) {
+  const finance = topic === 'payment';
+  let art = shadow(0,0,820,530,34) + box(0,17,0,532,24,304,ink) +
+    box(0,3,0,534,8,306,'#d7c4a3') + box(-5,-1,4,486,1,260,'#587268');
+  // Ring binders and a shelf sit behind the working papers.
+  art += box(-122,-14,-94,247,19,85,'#b17f51') +
+    box(-241,-82,-94,10,145,85,'#cc9966') + box(-3,-82,-94,10,145,85,'#cc9966');
+  const spines = finance ? ['BANK','EFT','RENT','VAT','CASH','MRI'] : ['A–D','E–H','I–L','M–P','Q–T','U–Z'];
+  spines.forEach((label,i) => {
+    const colour = i === focus ? orange : [ink,'#71928b','#c5c9bc'][i%3];
+    art += box(-215+i*37,-86,-94,34,124,72,colour,
+      '<div style="height:84px;display:grid;place-items:center;gap:9px"><b style="writing-mode:vertical-rl;background:#fffdf6;padding:5px 2px;font-size:13px">' +
+      label + '</b><i style="width:13px;height:13px;border:2px solid #c1cbc5;background:#14221e;border-radius:50%"></i></div>');
+  });
+  art += box(-122,-158,-94,250,12,89,'#c99b71') +
+    box(-122,-180,-97,163,38,16,ink,'<div class="sign"></div>');
+  if(finance) {
+    art += box(-158,-18,46,124,25,155,'#243834') +
+      box(-158,-32,-8,102,6,29,'#bcd4af','','','<b style="font-size:18px">R600.00</b>');
+    ['7','8','9','÷','4','5','6','×','1','2','3','−','0','.','=','+'].forEach((key,i) => {
+      art += box(-199+(i%4)*27,-35,22+Math.floor(i/4)*25,22,9,20,i%4===3?orange:white,'','',
+        '<b style="font-size:13px">' + key + '</b>');
+    });
+  } else {
+    art += box(-164,-12,53,135,13,151,'#d9a561') +
+      box(-164,-21,53,122,6,139,white,'','lift',
+        '<div class="panel-art"><b>File</b><div style="background:#9eb9ae;width:44px;height:39px;border-radius:50%"></div>' +
+        '<div class="row selected">Reference</div><div class="row">Store</div></div>') +
+      box(-164,-32,-13,43,14,16,ink);
+  }
+  return art;
+}
+
+function props(topic,focus,desk) {
+  let art = desk ? "" : parcel(-205,80,50) + parcel(-154,80,41) + parcel(-207,80,32,43);
+  const x = -49, z = 89;
+  art += shadow(x,z,155,105,-2);
+  if(topic === 'payment') {
+    for(let i=0;i<3;i++) {
+      const count = [5,2,3][i];
+      for(let n=0;n<count;n++) art += box(x-37+i*37,-6-n*9,z,33,8,48,i===focus?'#ffae28':'#d6bf77','','lift');
+    }
+  } else if(topic === 'access' || topic === 'admin') {
+    art += box(x,-36,z,64,61,29,orange,'<span class="glyph">●</span>','flag') +
+      box(x-19,-78,z,10,33,11,ink) + box(x+19,-78,z,10,33,11,ink) + box(x,-96,z,48,11,11,ink);
+  } else if(['document','tasks','booking','people','message','offline'].includes(topic)) {
+    const icon = {booking:'HOLD',message:'EMAIL',offline:'SYNC',people:'ID',tasks:'TASK',document:'LEASE'}[topic];
+    const lines = [0,1,2].map(i=>'<div style="height:5px;width:' + (i===2?55:90) + '%;background:' +
+      (i===focus?orange:'#b4c1bc') + '"></div>').join('');
+    art += box(x,-52,z,80,99,11,'#52665e') + box(x,-52,z+7,70,87,4,white,
+      '<div class="panel-art" style="padding:8px;font-size:13px">' + icon + lines + '</div>','flag') +
+      box(x,-99,z+10,33,9,8,orange);
+  } else art += parcel(x-16,z,43) + parcel(x+27,z,33);
+  return art;
+}
+function replay() {
+  world.classList.remove('play');
+  void world.offsetWidth;
+  world.classList.add('play');
+}
+function drawModel(topic,focus,problem,open) {
+  const desk = ['payment','document','people','admin','message','tasks','offline'].includes(topic);
+  world.innerHTML = (desk ? office(topic,focus) : facility(focus,open)) +
+    monitor(topic,focus,problem) + props(topic,focus,desk);
+  studio.setAttribute('role','img');
+  studio.setAttribute('aria-label',(desk ? 'Illustrative desk with a ' : 'Illustrative storage facility with a ') + displays[topic][0] + ' display. Drag to rotate.');
+  frameModel();
   replay();
 }
-
-function replay() {
-  const scene = get('scene');
-  scene.classList.remove('motion');
-  void scene.offsetWidth;
-  scene.classList.add('motion');
+function renderScene() {
+  const {lesson,index,step} = state;
+  const focus = step === 4 ? index%3 : Math.max(0,step-1);
+  const topic = ['booking','people','document','document','booking','payment','payment','payment','access','access','message','map','stock','admin','report','tasks'][index];
+  get('stage-title').textContent = '3D example · Drag to rotate';
+  const key = get('stage-key');
+  key.classList.toggle('routes',step!==4);
+  if(step===4) key.textContent = lesson.question;
+  else if(step===0) key.innerHTML = lesson.branches.map(([condition,action]) =>
+    '<span><b>' + format(condition) + '</b>' + format(action) + '</span>').join('');
+  else key.innerHTML = workflowSteps[index][step-1].map((action,i) =>
+    '<span><b>' + ['Find','Act','Verify'][i] + '</b>' + format(action) + '</span>').join('');
+  drawModel(topic,focus,true,false);
 }
-
 function callout(label, value, warning = false) {
   return '<div class="callout' + (warning ? ' warning' : '') + '"><div class="mono">' +
     label + '</div><p>' + format(value) + '</p></div>';

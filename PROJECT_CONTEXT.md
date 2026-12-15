@@ -1,3 +1,12 @@
+## 2026-12-15 — Interactive 3D training illustrations
+
+- **Implementation.** Replaced the text-only diagrams in both HTML courses with rotatable CSS 3D storage and office models. The models reuse topic-specific displays, props and example data across steps. Drag, rotation controls and replay work locally. Troubleshooting retains the decision routes and checks. A4 handouts remain text-based.
+- **Testing.** Chromium checked the step number, model geometry, display and horizontal bounds for all 412 operations and 80 troubleshooting steps. Visually inspected desktop facility and Finance examples and the 390px move-in lesson. Verified rotation controls and replay execution. Inline JavaScript syntax and Git diff checks passed.
+- **Commit and push.** Training documentation branch codex/staff-troubleshooting-handbook-20261211, following 22b0f39a.
+- **Merge.** Pending integration into main.
+- **Deployment and configuration.** Standalone internal HTML copies only. No portal release or configuration changes.
+- **Live production verification.** Local illustrative scenes only. Staff review, customer/device UAT, physical access, provider, Finance, billing, privacy, data and approval gates remain open, as does the Midpoint 013 diagnosis.
+
 ## 2026-12-15 — Full STOR24 Operations Platform training and official CI
 
 - **Implementation.** Added [Complete Operations Training](docs/STOR24_OPERATIONS_TRAINING.html) with 99 lessons and 412 steps. It includes all 92 maintained staff guides, a Midpoint warehouse dashboard lesson, four public website and online booking lessons, and two My STOR24 lessons. The course has task search, animated workflow diagrams, role and store guidance, review tracking and per-lesson printing. Updated the [16-lesson troubleshooting course](docs/STOR24_STAFF_TRAINING.html) with the same official STOR24 CI. Both standalone files embed the approved outlined logo, ink/cream/orange palette and official Satoshi 400/500/700 webfonts. The repository file named Satoshi Variable was verified to be a single static weight. Rebuild the catalogue and embedded assets with `npx tsx scripts/build-staff-training.ts`.
