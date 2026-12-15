@@ -3,7 +3,7 @@
 import {useRouter} from "next/navigation";
 import {useState} from "react";
 import type {dashboard} from "@/lib/academy-service";
-import {Award,ArrowUpRight,BookOpen,Users,ChevronRight} from "lucide-react";
+import {Award,ArrowUpRight,BookOpen,Users,ChevronRight,ChevronDown,Search,ShieldCheck} from "lucide-react";
 
 type Data=Awaited<ReturnType<typeof dashboard>>;
 type Sections=Data["mine"];
@@ -46,6 +46,11 @@ export function Academy({data,actor,initialTeam}:{initialTeam:boolean;data:Data;
   const router=useRouter();
   const [team,setTeam]=useState(initialTeam);
   const [search,setSearch]=useState("");
+  const [filter,setFilter]=useState("All");
+  const [opened,setOpened]=useState("");
+  const people=data.team.filter(p=>
+    (filter==="All" || (filter==="Enrolled")===(p.role!=="No access")) &&
+    (p.name+" "+p.stores).toLowerCase().includes(search.trim().toLowerCase()));
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const mine=totals(data.mine);
@@ -67,7 +72,7 @@ export function Academy({data,actor,initialTeam}:{initialTeam:boolean;data:Data;
     {data.manager&&<button aria-pressed={team} onClick={()=>setTeam(true)}><Users size={16}/> Team dashboard</button>}</div>
     <div className="academyHero">
       <div><small>STOR24 / Staff development</small><h1>{team?"Team dashboard":"Training Academy"}</h1>
-      <p>{team?"Participation by employee across both courses.":data.name+" · "+mine.percent+"% complete"}</p>
+      <p>{team?"Select an enrolled team member to view sections and certificates.":data.name+" · "+mine.percent+"% complete"}</p>
       {!team&&current&&<a href={launch(current,current.next)}>{mine.last?"Continue":"Start"} · {current.title} <ArrowUpRight size={17}/></a>}
       </div>
       <div className="academyStats">{(team?[[members.length,"Enrolled"],[active.length-graduates.length,"In progress"],[graduates.length,"Finished"]]:
@@ -75,19 +80,54 @@ export function Academy({data,actor,initialTeam}:{initialTeam:boolean;data:Data;
     </div>
     {!team?<><p>Open every Learn step and attempt each Practice exercise and knowledge check. Each activity counts once towards participation. Scores include retries. Expand a section for lesson details and verification.</p>
       <div className="academyGrid">{breakdown(data.mine,true)}</div></>:<>
-      {data.owner&&<p>Enrol active operations staff in both courses. Managers can see enrolled staff within their operations management scope. Removing access retains progress.</p>}
-      <input type="search" aria-label="Find staff or store" placeholder="Search staff or store" value={search} onChange={e=>setSearch(e.target.value)}/>
-      {error&&<p role="alert">{error}</p>}
-      <article>{data.team.filter(p=>(p.name+" "+p.stores).toLowerCase().includes(search.toLowerCase())).map(p=>{
-        const stats=totals(p.sections);
-        return <div key={p.id} className="academyPerson">
-          <div className="academySummary"><div><strong>{p.name}{p.id===actor?" (you)":""}</strong><br/>{p.stores}</div>
-          <span>{stats.percent}% · {stats.awards}/13 certificates</span><span>{stats.score} accuracy · {stats.attempts} attempts</span><span>{date(stats.last)}</span>
-          {data.owner&&!p.owner?<select disabled={busy} aria-label={"Academy access for "+p.name} value={p.role} onChange={e=>enrol(p.id,e.target.value)}>
-            <option>No access</option><option>Learner</option>{(p.canManage||p.role==="Manager")&&<option disabled={!p.canManage}>Manager</option>}
-          </select>:<span>{p.role}</span>}</div>
-          {p.role!=="No access"&&<details><summary>View sections and certificates</summary><div className="academyGrid">{breakdown(p.sections,false)}</div></details>}
-        </div>;
-      })}</article></>}
+      <div className="academyRoster">
+        <div className="rosterTools">
+          <h2>Team members <span aria-live="polite">{people.length}</span></h2>
+          {data.owner&&<div className="rosterFilters" role="group" aria-label="Filter by enrolment">
+            {["All","Enrolled","No access"].map(label=><button type="button" key={label} aria-pressed={filter===label} onClick={()=>setFilter(label)}>{label}</button>)}
+          </div>}
+          <label className="rosterFind"><Search size={17} aria-hidden="true"/>
+            <input type="search" aria-label="Find staff or store" placeholder="Search staff or store" value={search} onChange={e=>setSearch(e.target.value)}/>
+          </label>
+        </div>
+        {error&&<p role="alert">{error}</p>}
+        <div className="rosterLine rosterHead" aria-hidden="true">
+          <span>Team member</span><span>Progress</span><span>Practice</span><span>Last active</span><span>Access</span><span/>
+        </div>
+        {people.map(p=>{
+          const stats=totals(p.sections);
+          const enrolled=p.role!=="No access";
+          const expanded=enrolled&&opened===p.id;
+          const initials=p.name.trim().split(/\s+/).filter((_,i,words)=>!i||i===words.length-1).map(word=>word[0]).join("").toUpperCase();
+          const identity=<><span aria-hidden="true" className={"rosterAvatar tone"+(p.name.charCodeAt(0)%5)}>{initials}</span>
+            <span className="rosterName"><strong>{p.name}{p.id===actor&&<em>You</em>}</strong><span>{p.stores}</span></span></>;
+          return <div key={p.id} className="rosterEntry">
+            <div className="rosterLine">
+              {enrolled?<button className="rosterIdentity" type="button" aria-expanded={expanded}
+                aria-label={"View sections and certificates for "+p.name}
+                onClick={()=>setOpened(expanded?"":p.id)}>{identity}<ChevronRight className="rosterArrow" size={17}/></button>:
+                <div className="rosterIdentity">{identity}</div>}
+              <div className="rosterProgress">
+                {stats.last?<><div><strong>{stats.percent}%</strong><span><Award size={14} aria-hidden="true"/>{stats.awards}/{p.sections.length}<span className="sr-only"> certificates</span></span></div>
+                  <progress value={stats.percent} max={100} aria-label={"Participation for "+p.name}/></>:
+                  <span className={enrolled?"rosterBadge waiting":"rosterBadge"}>{enrolled?"Not started":"Not enrolled"}</span>}
+              </div>
+              <div className="rosterMetric" data-label="Practice" data-empty={!stats.attempts}>
+                {stats.attempts?<><strong>{stats.score} correct</strong><span>{stats.attempts} {stats.attempts===1?"attempt":"attempts"}</span></>:<span>—</span>}
+              </div>
+              <div className="rosterMetric" data-label="Last active" data-empty={!stats.last}>{stats.last?date(stats.last):"—"}</div>
+              <div className="rosterAccess">
+                {data.owner&&!p.owner?<label><select disabled={busy} aria-label={"Academy access for "+p.name} value={p.role} onChange={e=>enrol(p.id,e.target.value)}>
+                  <option>No access</option><option>Learner</option>{(p.canManage||p.role==="Manager")&&<option disabled={!p.canManage}>Manager</option>}
+                </select><ChevronDown size={15} aria-hidden="true"/></label>:
+                <span>{p.owner&&<ShieldCheck size={15} aria-hidden="true"/>}{p.role}</span>}
+              </div>
+            </div>
+            {expanded&&<div className="academyGrid">{breakdown(p.sections,false)}</div>}
+          </div>;
+        })}
+        {!people.length&&<div className="rosterEmpty">No team members match this view. <button onClick={()=>{setSearch("");setFilter("All");}}>Reset filters</button></div>}
+        {data.owner&&<footer>Access applies to both courses. Removing access keeps the employee’s progress.</footer>}
+      </div></>}
   </section>;
 }

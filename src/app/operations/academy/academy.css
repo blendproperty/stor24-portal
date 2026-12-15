@@ -4,7 +4,7 @@
 .academy h1,.academy h2{font-weight:800;line-height:1.12;letter-spacing:-.035em;margin:8px 0}
 .academy h1{font-size:clamp(32px,4vw,58px);color:white}
 .academy h2{font-size:26px}
-.academyTabs,.academyTabs button,.academyHero a,.academyGo,.academyStats,.academySummary,.academyRow,.lessonLine{display:flex;gap:10px;align-items:center}
+.academyTabs,.academyTabs button,.academyHero a,.academyGo,.academyStats,.academyRow,.lessonLine{display:flex;gap:10px;align-items:center}
 .academyTabs{margin-bottom:16px}
 .academyTabs button,.academyGo,.academyHero a,.academy select,.academy input{padding:10px 16px;border-radius:10px;background:white;border:1px solid #dce4df;cursor:pointer;font-weight:700}
 .academyTabs button[aria-pressed=true],.academyHero a{background:#ff691c;color:#111c17;border-color:#ff691c;width:fit-content}
@@ -15,20 +15,93 @@
 .academyGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:18px;align-items:start}
 .academy article{background:#fff;border:1px solid #dde5df;border-radius:18px;padding:clamp(12px,2vw,24px)}
 .academy progress{width:100%;height:10px;accent-color:#ff691c;margin:12px 0 18px;display:block}
-.academyRow,.academyPerson{border-top:1px solid #e0e6e1;padding:14px 0}
+.academyRow{border-top:1px solid #e0e6e1;padding:14px 0}
 .academyRow{align-items:baseline;flex-wrap:wrap}
 .academyRow details{flex:1;min-width:140px}
 .academy details[open]{flex-basis:100%}
 .academy summary{cursor:pointer;font-weight:750}
 .academy summary svg{display:inline}
 .academy summary b{color:#b03d06;margin-right:6px}
-.academyRow span,.academyPerson{font-size:14px}
+.academyRow span{font-size:14px}
 .academyGo{padding:6px 10px;font-size:13px;background:#e7f1e9;justify-content:center;min-width:80px}
 .academy a:hover,.academy details a{text-decoration:underline}
-.lessonLine,.academySummary{justify-content:space-between;gap:12px;padding:7px 0}
+.lessonLine{justify-content:space-between;gap:12px;padding:7px 0}
 .lessonLine span:last-child{white-space:nowrap}
-.academy input{width:min(400px,100%);margin:16px 0}
-.academySummary{flex-wrap:wrap}
-.academySummary strong{font-size:18px}
-.academyPerson>details>summary{color:#9e3c0a;margin:8px 0}
 @media(max-width:550px){.academyTabs button{padding:9px}.academyStats{gap:14px}.lessonLine{flex-wrap:wrap}.academy article article{padding:8px}}
+
+@font-face{font-family:AcademySatoshi;src:url(/brand/Satoshi-Handover-500.woff2) format("woff2");font-weight:400 599;font-display:swap}
+@font-face{font-family:AcademySatoshi;src:url(/brand/Satoshi-Handover-700.woff2) format("woff2");font-weight:600 900;font-display:swap}
+.academyRoster{container-type:inline-size;--rule:#e4eae8;--sub:#536860;margin-top:20px;background:white;border:1px solid #dce4df;border-radius:18px;box-shadow:0 4px 12px #14362705;font:500 14px/1.35 AcademySatoshi,sans-serif;color:#142d26}
+.academyRoster :is(input,select,button){font:inherit;color:inherit;margin:0;min-height:0}
+.academyRoster :is(select,button){cursor:pointer}
+.academyRoster :focus-visible{outline:2px solid #bc4309;outline-offset:2px}
+.rosterTools,.rosterFilters,.rosterFind,.rosterIdentity,.rosterAccess span,.rosterProgress>div,.rosterProgress>div>span,.rosterBadge,.rosterTools h2{display:flex;align-items:center;gap:9px}
+.rosterTools{padding:18px 24px;gap:16px;flex-wrap:wrap}
+.rosterTools h2{margin:0 auto 0 0;font:700 21px/1.3 AcademySatoshi,sans-serif;letter-spacing:-.035em}
+.rosterTools h2 span,.rosterName em{font:700 12px/1.5 AcademySatoshi,sans-serif;letter-spacing:0;padding:2px 8px;border-radius:7px;background:#edf2ef}
+.rosterFilters{background:#f2f5f4;padding:4px;border-radius:10px;gap:1px}
+.rosterFilters button{padding:6px 13px;border:0;border-radius:7px;background:transparent;font-weight:700;font-size:13px;color:var(--sub)}
+.rosterFilters button[aria-pressed=true]{background:white;color:#10251f;box-shadow:0 1px 4px #173a3026}
+.rosterFind{width:236px;position:relative;color:var(--sub)}
+.rosterFind svg{position:absolute;left:12px;pointer-events:none}
+.academy .academyRoster .rosterFind input[type=search]{width:100%;max-width:100%;padding-left:38px!important;border-color:#d9e3de;cursor:text}
+.rosterFind input::placeholder{color:#62746f}
+.rosterLine{position:relative;display:grid;grid-template-columns:minmax(0,2fr) minmax(140px,1.1fr) minmax(100px,.85fr) minmax(104px,.85fr) 126px 16px;align-items:center;gap:clamp(12px,2cqw,35px);padding:13px 24px;border-top:1px solid var(--rule);font-variant-numeric:tabular-nums}
+.rosterHead{background:#f6f8f7;color:var(--sub);font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;padding-block:11px}
+.rosterHead span:nth-child(5){text-align:center}
+.academyRoster .rosterIdentity{background:none;border:0;min-width:0;text-align:left;padding:0;gap:13px}
+.rosterIdentity[aria-expanded=true] .rosterArrow{transform:rotate(90deg)}
+.rosterArrow{position:absolute;right:24px;color:#315b4c}
+.rosterLine:has(button:hover),.rosterLine:has([aria-expanded=true]){background:#f6faf8}
+.rosterAvatar{width:39px;height:39px;display:grid;place-items:center;flex:none;border-radius:50%;font-size:14px;font-weight:700;background:#dcefe3;color:#20513c}
+.rosterAvatar.tone1{background:#ffeadb;color:#913909}
+.rosterAvatar.tone2{background:#e9e7fa;color:#56468a}
+.rosterAvatar.tone3{background:#e0ecfb;color:#2a5381}
+.rosterAvatar.tone4{background:#f7eeda;color:#7d5416}
+.rosterName{min-width:0;overflow-wrap:anywhere}
+.rosterName strong{display:block;font-size:15px;line-height:1.35}
+.rosterName em{display:inline-block;vertical-align:middle;margin-left:7px;color:#98400e;background:#ffede2}
+.rosterName>span,.rosterMetric>span{display:block;color:var(--sub);font-size:13px;margin-top:2px}
+.rosterBadge{display:inline-flex;padding:4px 10px;background:#f1f4f3;border-radius:30px;font-size:12px;color:var(--sub);gap:6px;font-weight:700}
+.rosterBadge:before{content:"";border-radius:50%;width:6px;height:6px;background:#95a49f}
+.rosterBadge.waiting{background:#fff0db;color:#86480c}
+.rosterBadge.waiting:before{background:#e4811f}
+.rosterMetric[data-empty=true],.rosterMetric[data-empty=true]>span{color:#84958e}
+.rosterProgress>div{justify-content:space-between}
+.rosterProgress>div>span{color:var(--sub);gap:3px;font-size:13px}
+.rosterProgress progress{margin:6px 0 0;accent-color:#207759;height:7px}
+.rosterAccess label{display:block;position:relative}
+.rosterAccess label svg{position:absolute;top:50%;right:11px;transform:translateY(-50%);pointer-events:none}
+.academyRoster .rosterAccess label select{appearance:none;width:100%;background:white;border:1px solid #d3dfd9;padding:9px 29px 9px 12px!important;font-weight:700;font-size:13px;border-radius:9px}
+.rosterAccess select:hover{border-color:#65897b}
+.rosterAccess span{justify-content:center;font-weight:700;color:#255845;gap:5px}
+.rosterEntry>.academyGrid{padding:12px;background:#f6faf8}
+.academyRoster footer,.rosterEmpty{border-top:1px solid var(--rule);padding:16px 24px;color:var(--sub);font-size:13px}
+.rosterEmpty button{text-decoration:underline}
+@container (max-width:810px){
+  .rosterTools{gap:12px;padding:16px}
+  .rosterHead{display:none}
+  .rosterFind,.rosterFind input{width:100%}
+  .rosterEntry .rosterLine{grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px}
+  .academyRoster .rosterIdentity{grid-column:1/-1;padding-right:20px}
+  .rosterArrow{right:16px}
+  .rosterProgress{grid-row:2;max-width:200px}
+  .rosterAccess{grid-column:2;grid-row:2;width:115px}
+  .rosterMetric[data-empty=true]{display:none}
+  .rosterMetric:before{content:attr(data-label);display:block;color:var(--sub);font-size:12px;margin-bottom:3px}
+  .rosterEntry>.academyGrid{padding:5px;grid-template-columns:minmax(0,1fr)}
+  .rosterFilters{max-width:100%}
+  .rosterFilters button{padding-inline:10px}
+  .academyRoster footer{padding:14px 16px}
+}
+
+.rosterProgress progress{appearance:none;border:0;background:#e6eeeb;border-radius:6px;overflow:hidden}
+.rosterProgress progress::-webkit-progress-bar{background:#e6eeeb}
+.rosterProgress progress::-webkit-progress-value{background:#22815b;border-radius:6px}
+.rosterProgress progress::-moz-progress-bar{background:#22815b;border-radius:6px}
+@container (max-width:300px){
+  .rosterEntry .rosterLine{padding:12px;gap:8px}
+  .rosterBadge{padding:4px 6px;gap:4px;font-size:11px}
+  .rosterAccess{width:106px}
+  .rosterProgress>div{gap:2px}
+}
