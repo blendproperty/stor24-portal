@@ -1,3 +1,12 @@
+## 2026-12-15 — Training Academy deployed and live owner views verified
+
+- **Implementation.** Private Academy at https://portal.stor24.co.za/operations/academy with 9 Operations and 4 Troubleshooting sections, persistent participation, scoped team reporting and automatic numbered awards. See docs/STOR24_ACADEMY.md.
+- **Testing.** All four PR checks passed at 648f6a2c. Exact-main GitHub runs CI 49488122817, security 49488122884, transaction checks 49488122778 and restricted runtime 49488122835 passed. Earlier Windows-only glob assertion remains distinct from successful Linux validation.
+- **Commit and push.** Verified remote candidate 648f6a2c including the dependency fix and PROJECT_CONTEXT.md. This post-release evidence follows the deployed commit on codex/academy-release-evidence-20261215.
+- **Merge.** PR #1046 squash merged into main as 040a682beb53d6d8660d5ae80b75f834189b3bd2. Verified identical release tree and context on origin/main.
+- **Deployment and configuration.** [Deploy to VPS run 49490584105](https://github.com/blendproperty/stor24-portal/actions/runs/49490584105) built stor24-crm:040a682beb, applied 20261215083000_training_academy and reached healthy at 09:48:45 SAST. Deployment used GitHub credentials. No manual configuration, staff enrolment or messages.
+- **Live production verification.** Public health HTTP 200 with app and database OK. Anonymous Academy page redirected to login and both course requests, JS and certificate endpoint returned 401 with private no-store headers. Signed-in Edge owner session displayed both course cards, all 13 sections, Team dashboard, search and enrolment controls. Both private Blueprints views rendered. Avoided generating real progress or certificates. Live learner and scoped manager UAT, cross-device progress writes, PDF issuance and QR destination, enrolment, privacy review and training acceptance remain open. Preserve prior unrelated provider, data, Finance, physical access and approval gates.
+
 ## 2026-12-15 — Academy release candidate, PR #1046
 
 - **Implementation and testing.** Security run 49484760059 flagged the existing ExcelJS unzipper pin. Updated only that dependency from 0.12.4 to 0.12.5. Repository dependency audit now reports no advisories and a synthetic ExcelJS XLSX export and reload preserved the numeric cell. No audit exclusions changed.
