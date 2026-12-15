@@ -2,7 +2,7 @@
 
 Internal staff reference. 11 December 2026. Workflow baseline 6f599739096379d3cfc632de041389d66628726a.
 
-Open the [interactive staff training edition](STOR24_STAFF_TRAINING.html) in a browser for diagrams, knowledge checks and printable lessons.
+Open the [interactive troubleshooting course](STOR24_STAFF_TRAINING.html) in a browser for diagrams, knowledge checks and printable lessons. The [complete operations training](STOR24_OPERATIONS_TRAINING.html) covers routine workflows across the staff platform, public booking and My STOR24.
 
 Start by checking the exact store, unit and record. If a write or send may have happened, check saved history before trying again.
 
