@@ -1,3 +1,12 @@
+## 2026-12-17 — Fillable STOR24 leases and shared error feedback
+
+- **Implementation.** Accept the 12-page November 2026 lease with its 48 expected text and checkbox widgets, including editors that leave the PDF Fields list empty. Keep original bytes, staff confirmation, authorisation, lease checks and static scan support. Reject other form layouts, extra annotations, scripts, actions and attachments. Field matching does not authenticate a lease or verify signatures. Explain specific upload failures, show the lease check in progress and preserve errors on refocus. Shared API and auth handlers used by 119 route files give recovery steps and recognised field labels. Custom error handlers and screens that discard server messages remain outside this coverage.
+- **Testing.** Local original PDF reproduced the prior rejection and passed the updated validator. The route passed identical bytes to a mock save and rejected missing confirmation, invalid content and oversized input. TypeScript, scoped ESLint and nine focused tests passed. Synthetic assisted signing including refocus and retry passed at 1440, 390 and 320 px. No customer PDF, field values or credentials committed.
+- **Commit and push.** Pushed 5bd89788 on codex/stor24-fillable-20261217 from e5f28fce for [PR #1049](https://github.com/blendproperty/stor24-portal/pull/1049). Security run 50027367727 blocked on inherited semver. Updated lockfile entries to 7.8.6 and 6.3.2. Both dependency audits now report zero findings locally. No policy exceptions added.
+- **Merge.** Pending review and CI.
+- **Deployment and configuration.** Pending. No migration or configuration change needed.
+- **Live production verification.** Pending. No live upload or account change. Staff must check all terms, initials and signatures on a completed agreement before saving. Staff acceptance, other PDF editor variants and existing operational, training, approval, provider and data gates remain open.
+
 ## 2026-12-15 — Academy team roster redesign
 
 - **Implementation.** Replaced independently spaced rows with aligned columns, store and staff identities, enrolment filters, empty states, participation meters and accessible employee detail toggles. Compact layouts use labelled cards. No access, enrolment or scoring logic changes.
