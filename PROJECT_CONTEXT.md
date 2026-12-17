@@ -1,3 +1,12 @@
+## 2026-12-17 — Dinner for Two business storage alternative for creative review
+
+- Implementation. New Blender dining table, parcel animation, storage shelves and dinner scene, fresh copy and original After Hours instrumental. Reused brand assets and production helpers only. Local Sitelink/output/dinner/STOR24 - Dinner for Two.mp4 and Dinner for Two.blend. Source, caption and review sheet in docs/marketing/dinner.
+- Testing. 288 new 3D frames plus four-second closing card. Reviewed sampled visuals and a mono score preview. Full MP4 decode and technical audio check, 384 frames at 24 fps, 1080 square, stereo AAC, 16 s. SHA256 bff3c82f9655bf20936db3383bb10ce0d2b3814a603f63bd983aed2f42774bee. Final device listening, illustrative scene and marketing approval remain open.
+- Commit and push. Follow-up to 5021e6a9 on codex/stor24-blender-concept-20261217. Media stays local.
+- Merge. Pending.
+- Deployment and configuration. Local production only. No publication or campaign changes.
+- Live verification. Public homepage responded HTTP 200. Advert unpublished. No audience results. Prior operational gates unchanged.
+
 ## 2026-12-17 — First Friend replaces Moving Home for creative review
 
 - Implementation. Entirely new Blender nursery, original teddy and keepsake storage scene, new copy and original Little Steps score. Only brand assets retained. Local Sitelink/output/first-friend/STOR24 - First Friend.mp4 and First Friend.blend. Source, caption and review sheet in docs/marketing/first-friend.
