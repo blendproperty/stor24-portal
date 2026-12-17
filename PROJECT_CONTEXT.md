@@ -1,3 +1,12 @@
+## 2026-12-17 — Sundays family piano story for creative review
+
+- Implementation. New Blender upright, family rooms and child pianist. Original fictional story and Her Song composition. Reused brand assets and production helpers only. Local Sitelink/output/sunday/STOR24 - Sundays.mp4 and Sundays.blend. Source, caption and review sheet in docs/marketing/sunday.
+- Testing. 204 new 3D frames at 12 fps plus four-second closing card. Reviewed sampled visuals and a mono score preview. Full MP4 decode and technical audio check, 504 frames at 24 fps, 1080 square, stereo AAC, 21 s. SHA256 c1939e78195cf3e8602aafa9b02cfcf2574cb6decc9335d491e3237976c06c4d. Final device listening, instrument storage suitability and marketing approval remain open.
+- Commit and push. Follow-up to 4afa6cdc on codex/stor24-blender-concept-20261217. Media stays local.
+- Merge. Pending.
+- Deployment and configuration. Local production only. No publication or campaign changes.
+- Live verification. Public site checked for personal storage, piano suitability unverified. Advert unpublished. No audience results. Prior operational gates unchanged.
+
 ## 2026-12-17 — Dinner for Two business storage alternative for creative review
 
 - Implementation. New Blender dining table, parcel animation, storage shelves and dinner scene, fresh copy and original After Hours instrumental. Reused brand assets and production helpers only. Local Sitelink/output/dinner/STOR24 - Dinner for Two.mp4 and Dinner for Two.blend. Source, caption and review sheet in docs/marketing/dinner.
