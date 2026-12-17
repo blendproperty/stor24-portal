@@ -1,3 +1,12 @@
+## 2026-12-17 — First Friend replaces Moving Home for creative review
+
+- Implementation. Entirely new Blender nursery, original teddy and keepsake storage scene, new copy and original Little Steps score. Only brand assets retained. Local Sitelink/output/first-friend/STOR24 - First Friend.mp4 and First Friend.blend. Source, caption and review sheet in docs/marketing/first-friend.
+- Testing. 288 new 3D frames plus five-second closing card. Reviewed sampled visuals and a mono score preview. Full MP4 decode and technical audio check, 408 frames at 24 fps, 1080 square, stereo AAC, 17 s. SHA256 77a2f649ae0e4a5973c16215217219094a02323fe4b6b37d4b6ad36e92f4fc26. Final device listening, illustrative scene and marketing approval remain open.
+- Commit and push. Follow-up to fc1ac3c4 on codex/stor24-blender-concept-20261217. Media stays local.
+- Merge. Pending.
+- Deployment and configuration. Local production only. No publication or campaign changes.
+- Live verification. Public homepage responded HTTP 200. Advert unpublished. No audience results. Prior operational gates unchanged.
+
 ## 2026-12-17 — Moving Home advert for review
 
 - Implementation. Local Sitelink/output/stor24-3d/STOR24-Moving-Home.mp4 combines the Blender unit reveal, a new overhead shot, packing and Midpoint footage and instrumental from the 15 December campaign. Source, caption and preview under docs/marketing/stor24-3d.
