@@ -1,3 +1,12 @@
+## 2026-12-17 — Room for Two twins reveal for creative review
+
+- Implementation. New Blender spare room, storage unit, nursery and twin mobiles. Original fictional story and In Pairs composition. Reused brand assets and production helpers only. Local Sitelink/output/two/STOR24 - Room for Two.mp4 and Room for Two.blend. Source, caption and review sheet in docs/marketing/two.
+- Testing. 168 new 3D frames at 12 fps plus four-second closing card. Reviewed sampled visuals and a mono score preview. Full MP4 decode and technical audio check, 432 frames at 24 fps, 1080 square, stereo AAC, 18 s. SHA256 1f2d82d7f7e1fc5516f225d22c292b769c99b5d90aa5c173f10a06b4664957bb. Final device listening, illustrative unit review and marketing approval remain open.
+- Commit and push. Follow-up to a2614db6 on codex/stor24-blender-concept-20261217. Media stays local.
+- Merge. Pending.
+- Deployment and configuration. Local production only. No publication or campaign changes.
+- Live verification. Public homepage responded HTTP 200. Advert unpublished. No audience results. Prior operational gates unchanged.
+
 ## 2026-12-17 — Sundays family piano story for creative review
 
 - Implementation. New Blender upright, family rooms and child pianist. Original fictional story and Her Song composition. Reused brand assets and production helpers only. Local Sitelink/output/sunday/STOR24 - Sundays.mp4 and Sundays.blend. Source, caption and review sheet in docs/marketing/sunday.
