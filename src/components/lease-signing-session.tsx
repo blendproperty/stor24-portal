@@ -20,9 +20,9 @@ export function LeaseSigningSession({ documentId, preferPaper = false }: { docum
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [mandateUrl, setMandateUrl] = useState<string | null>(null);
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     if (!documentId) { setError("Choose the saved lease from its account."); return; }
-    setBusy(true); setError(""); setCopied(false); setMandateUrl(null);
+    setBusy(true); if (!background) setError(""); setCopied(false); setMandateUrl(null);
     try {
       const response = await fetch(`/api/v1/documents/${encodeURIComponent(documentId)}/signing-session`, { cache: "no-store" });
       const payload = await response.json();
@@ -37,7 +37,7 @@ export function LeaseSigningSession({ documentId, preferPaper = false }: { docum
   }, [documentId]);
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
-    const refresh = () => { void load(); };
+    const refresh = () => { void load(true); };
     window.addEventListener("focus", refresh);
     return () => { window.clearTimeout(timer); window.removeEventListener("focus", refresh); };
   }, [load]);
@@ -63,12 +63,12 @@ export function LeaseSigningSession({ documentId, preferPaper = false }: { docum
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
-        throw new Error(payload?.error?.message ?? "The scan could not be uploaded. Refresh before trying again.");
+        throw new Error(payload?.error?.message ?? "The upload could not be confirmed. Check the saved agreement before trying again.");
       }
       setScan(null); setConfirmed(false);
       await load();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "The scan could not be uploaded.");
+      setError(error instanceof Error && !(error instanceof TypeError) ? error.message : "Connection lost. Check the account for a saved PDF before trying again.");
     } finally { setUploading(false); }
   }
   async function prepareMandate() {
@@ -88,7 +88,7 @@ export function LeaseSigningSession({ documentId, preferPaper = false }: { docum
   if (paperForm && session) return (
     <div className="page-stack">
       <PageHeader eyebrow="Lead to lease" title={paperHeading}
-        description="Attach the agreement the customer signed on paper." />
+        description="Attach the completed and signed STOR24 form or a scan of the signed agreement." />
       <section className="panel lease-signing-panel paper-agreement-panel" aria-label="Signed paper agreement" data-guide="assisted-signing">
         <header className="paper-agreement-customer">
           <h2>{session.paperCustomer || "Customer"}</h2>
@@ -98,7 +98,7 @@ export function LeaseSigningSession({ documentId, preferPaper = false }: { docum
         <form className="paper-agreement-form" aria-busy={uploading} onSubmit={event => { event.preventDefault(); void uploadScan(); }}>
           <div className="paper-agreement-file">
             <label htmlFor="signed-paper-pdf">Signed agreement PDF</label>
-            <p id="signed-paper-hint">Include all pages and signatures in one PDF, up to 8 MB.</p>
+            <p id="signed-paper-hint">Include all pages, initials and signatures in one unlocked PDF, up to 8 MB.</p>
             <input id="signed-paper-pdf" aria-describedby="signed-paper-hint" required type="file" accept="application/pdf,.pdf" disabled={uploading} onChange={event => {
               const file = event.target.files?.[0] ?? null;
               setConfirmed(false);
@@ -119,7 +119,7 @@ export function LeaseSigningSession({ documentId, preferPaper = false }: { docum
           {!session.paperAgreement && <p className="paper-agreement-note">Saving the scan closes the electronic signing link for this lease.</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="paper-agreement-actions">
-            <button className="button button-primary" disabled={busy || uploading || !scan || !confirmed}>{uploading ? "Saving scan..." : "Save signed agreement"}</button>
+            <button className="button button-primary" disabled={busy || uploading || !scan || !confirmed}>{uploading ? "Saving PDF..." : busy ? "Checking lease..." : "Save signed agreement"}</button>
             <a className="button button-secondary" href={`/operations/accounts?accountId=${encodeURIComponent(session.accountId)}`}>Back to account</a>
           </div>
         </form>
@@ -134,7 +134,7 @@ export function LeaseSigningSession({ documentId, preferPaper = false }: { docum
   );
   return <div className="page-stack">
     <PageHeader eyebrow="Lead to lease" title={session?.completed ? "Lease agreement signed" : !session && preferPaper ? paperHeading : "Review and sign now"}
-      description={!session && preferPaper ? "Attach the agreement the customer signed on paper." : "Complete agreement review and signing during the visit or call, then continue with this customer's account."} />
+      description={!session && preferPaper ? "Attach the completed and signed STOR24 form or a scan of the signed agreement." : "Complete agreement review and signing during the visit or call, then continue with this customer's account."} />
     <section className="panel lease-signing-panel" aria-label="Agreement signing session" data-guide="assisted-signing">
       {session && !session.paperAgreement && <><p>For a walk-in, let the customer review, initial and sign on the counter device. For a phone-in, share the customer signing link and stay on the call. The customer provides their own acceptance and signature.</p>
       <p>After customer signing, the authorised representative completes their signing step if required. BlendSign sends the completed agreement afterwards.</p></>}

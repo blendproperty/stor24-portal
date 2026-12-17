@@ -94,6 +94,11 @@ try {
     await save.click();
     await expect(page.getByRole('alert')).toHaveText('The electronic link could not be confirmed closed.');
     await expect(save).toBeEnabled();
+    const refreshed = page.waitForResponse(response => response.url().endsWith('/signing-session'));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await refreshed;
+    await expect(save).toBeEnabled();
+    await expect(page.getByRole('alert')).toHaveText('The electronic link could not be confirmed closed.');
     rejectPaper = false;
     await save.click();
     await expect(page.getByRole('link',{name:'Download signed agreement'})).toBeVisible();

@@ -1,6 +1,7 @@
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { currentRoleAccess } from "@/lib/current-role-access";
+import { unexpectedError, validationError } from "./api";
 import { ZodError } from "zod";
 
 export async function requireSession(options: { allowMfaSetup?: boolean } = {}) {
@@ -29,10 +30,10 @@ export async function requirePermission(permission: string, facilityId?: string)
 }
 
 export function authErrorResponse(error: unknown) {
-  if (error instanceof ZodError) return Response.json({ error: { code: "VALIDATION_ERROR", message: "The submitted data is invalid.", fields: error.flatten().fieldErrors } }, { status: 422 });
+  if (error instanceof ZodError) return validationError(error, true);
   const message = error instanceof Error ? error.message : "UNKNOWN";
-  if (message === "UNAUTHENTICATED") return Response.json({ error: { code: message, message: "Sign in is required." } }, { status: 401 });
-  if (message === "FORBIDDEN") return Response.json({ error: { code: message, message: "You do not have permission for this action." } }, { status: 403 });
+  if (message === "UNAUTHENTICATED") return Response.json({ error: { code: message, message: "Sign in again, then reopen this page." } }, { status: 401 });
+  if (message === "FORBIDDEN") return Response.json({ error: { code: message, message: "You do not have permission for this action. Check the selected store or ask a manager to review your access." } }, { status: 403 });
   if (message === "MFA_REQUIRED") return Response.json({ error: { code: message, message: "Complete two-step verification before using the staff portal." } }, { status: 403 });
-  return Response.json({ error: { code: "INTERNAL_ERROR", message: "The request could not be completed." } }, { status: 500 });
+  return Response.json({ error: { code: "INTERNAL_ERROR", message: unexpectedError } }, { status: 500 });
 }
