@@ -1,3 +1,12 @@
+## 2026-12-17 — Moving Home advert for review
+
+- Implementation. Local Sitelink/output/stor24-3d/STOR24-Moving-Home.mp4 combines the Blender unit reveal, a new overhead shot, packing and Midpoint footage and instrumental from the 15 December campaign. Source, caption and preview under docs/marketing/stor24-3d.
+- Testing. Full decode and sampled visual review, 600 frames of 1080 square H.264 at 30 fps with stereo AAC, 20 s. SHA256 1803e723716fdbea493f5ce4f6bdcfb9e4d8b70359c044a139699337639e0e35. Listening review, marketing and rights clearance remain open. Unit is illustrative.
+- Commit and push. Follow-up to b5a0b33b for codex/stor24-blender-concept-20261217. MP4 local only.
+- Merge. Pending.
+- Deployment and configuration. Local render only. No campaign scheduling or publishing.
+- Live verification. Confirmed address on stor24.co.za/storage/midpoint and availability prompt on homepage. Advert unpublished. Existing gates unchanged.
+
 ## 2026-12-17 — STOR24 3D self-storage concept
 
 - Implementation. Portable Blender 4.5.18 LTS on Brett's workstation. Rebuild source in docs/marketing/stor24-3d. Local editable scene and silent MP4 in Sitelink/output/stor24-3d. Illustrative geometry only.
