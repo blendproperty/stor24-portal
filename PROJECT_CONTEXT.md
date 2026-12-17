@@ -1,3 +1,12 @@
+## 2026-12-17 — STOR24 3D self-storage concept
+
+- Implementation. Portable Blender 4.5.18 LTS on Brett's workstation. Rebuild source in docs/marketing/stor24-3d. Local editable scene and silent MP4 in Sitelink/output/stor24-3d. Illustrative geometry only.
+- Testing. Reopened the saved scene in background mode and rendered 144 frames. FFprobe confirmed six seconds at 1080 square. Decoded MP4 and inspected frames 1, 44, 76 and 144. Local video SHA256 CA6CC8089425CF2B8839A2E923648018952B07AC3B7C07BB039A97AA130767F8.
+- Commit and push. Source and evidence staged for codex/stor24-blender-concept-20261217. Binary deliverables local only.
+- Merge. Pending.
+- Deployment and configuration. Local portable app only. No site or campaign changes.
+- Live verification. Unpublished. Facility accuracy and marketing approval remain open. Existing operational gates unchanged.
+
 ## 2026-12-15 — Academy team roster redesign
 
 - **Implementation.** Replaced independently spaced rows with aligned columns, store and staff identities, enrolment filters, empty states, participation meters and accessible employee detail toggles. Compact layouts use labelled cards. No access, enrolment or scoring logic changes.
